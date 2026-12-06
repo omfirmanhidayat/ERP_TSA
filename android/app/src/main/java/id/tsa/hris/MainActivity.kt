@@ -1,0 +1,541 @@
+package id.tsa.hris
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Toast
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
+import java.util.concurrent.Executors
+
+/** Holds the header, the navigation for the user's role, and the screens on top of each other. */
+class MainActivity : Activity() {
+    val session by lazy { Session(this) }
+    val api by lazy { Api(session) }
+    val files by lazy { Files(this) }
+
+    /** Attendance waiting for its photo. Survives the camera app pushing this app out of memory. */
+    var punch: Bundle? = null
+
+    private val workers = Executors.newFixedThreadPool(3)
+    private val main = Handler(Looper.getMainLooper())
+    private val screens = ArrayDeque<Screen>()
+    private var tabs: List<Tab> = emptyList()
+    private var tab: Tab? = null
+    private var waiting = 0
+    private var resumed = false
+    private var bars = Insets.NONE
+    private var keyboard = 0
+    private var unread = 0
+    private var target: String? = null
+    private var chatTarget: Pair<Int, String>? = null
+    private var chatUnread = 0
+    private val poll = object : Runnable {
+        override fun run() {
+            checkNotices()
+            main.postDelayed(this, 60_000)
+        }
+    }
+    private val chatPoll = object : Runnable {
+        override fun run() {
+            checkChat()
+            main.postDelayed(this, 8_000)
+        }
+    }
+    private val hideBubble = Runnable { bubbles.removeAllViews() }
+
+    private lateinit var root: LinearLayout
+    private lateinit var bubbles: FrameLayout
+    private lateinit var header: LinearLayout
+    private lateinit var body: FrameLayout
+    private lateinit var navigation: LinearLayout
+
+    override fun attachBaseContext(base: Context) {
+        java.util.Locale.setDefault(INDONESIAN)
+        val configuration = Session.themed(base, android.content.res.Configuration(base.resources.configuration).apply { setLocale(INDONESIAN) })
+        super.attachBaseContext(base.createConfigurationContext(configuration))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        punch = savedInstanceState?.getBundle("punch")
+        target = if (savedInstanceState == null) intent?.getStringExtra(Notices.TARGET) else null
+        chatTarget = if (savedInstanceState == null) chatOf(intent) else null
+        files.restore(savedInstanceState)
+        buildFrame()
+        if (session.token == null || session.profile == null) {
+            show(LoginScreen(this))
+        } else {
+            enter(Notices.tab(target) ?: savedInstanceState?.getString("tab")?.let { name -> Tab.entries.find { it.name == name } })
+            target = null
+            chatTarget?.let { (id, title) -> openChat(id, title) }
+            chatTarget = null
+        }
+    }
+
+    /** A tapped notification while the app is already open. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (session.profile == null) {
+            return
+        }
+        chatOf(intent)?.let { (id, title) ->
+            openChat(id, title)
+            return
+        }
+        val next = Notices.tab(intent.getStringExtra(Notices.TARGET)) ?: return
+        visit(next) { screenFor(next) }
+    }
+
+    private fun chatOf(intent: Intent?): Pair<Int, String>? {
+        val id = intent?.getIntExtra(Notices.CHAT, 0) ?: 0
+        return if (id > 0) id to (intent?.getStringExtra(Notices.CHAT_TITLE) ?: "Chat") else null
+    }
+
+    /** The list of chats with the conversation on top, so back leads to the list. */
+    fun openChat(id: Int, title: String) {
+        if (Chats.open == id) {
+            return
+        }
+        if (screens.lastOrNull() is ConversationScreen && screens.size > 1) {
+            back()
+        }
+        if (screens.lastOrNull() !is ChatsScreen) {
+            show(ChatsScreen(this))
+        }
+        show(ConversationScreen(this, id, title))
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        screens.lastOrNull()?.onShow()
+        refreshProfile()
+        main.postDelayed(poll, 60_000)
+        main.removeCallbacks(chatPoll)
+        main.post(chatPoll)
+    }
+
+    override fun onPause() {
+        resumed = false
+        main.removeCallbacks(poll)
+        main.removeCallbacks(chatPoll)
+        screens.lastOrNull()?.onHide()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        workers.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("tab", tab?.name)
+        outState.putBundle("punch", punch)
+        files.save(outState)
+    }
+
+    @Deprecated("The platform activity has no newer result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == WebScreen.FILES) {
+            screens.filterIsInstance<WebScreen>().lastOrNull()?.onFiles(resultCode, data)
+        } else {
+            files.onResult(requestCode, resultCode, data)
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        screens.lastOrNull()?.onPermission()
+    }
+
+    @Deprecated("The platform activity has no newer back callback on older Android")
+    override fun onBackPressed() {
+        when {
+            screens.lastOrNull()?.onBack() == true -> Unit
+            screens.size > 1 -> back()
+            tab != null && tab != tabs.first() -> open(tabs.first())
+            else -> {
+                @Suppress("DEPRECATION")
+                super.onBackPressed()
+            }
+        }
+    }
+
+    /** Do slow work away from the screen, then come back with its result. */
+    fun <T> background(work: () -> T, done: (Result<T>) -> Unit) {
+        val token = session.token
+        workers.execute {
+            val result = runCatching(work).recoverCatching {
+                if (it is ApiException) {
+                    throw it
+                }
+                Log.e("TSA", "Unexpected failure", it)
+                throw ApiException("Terjadi kesalahan di aplikasi. Coba lagi.")
+            }
+            main.post {
+                val status = (result.exceptionOrNull() as? ApiException)?.status
+                when {
+                    isDestroyed -> Unit
+                    status == 401 && token != null -> if (session.token == token) leave("Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.")
+                    else -> done(result)
+                }
+            }
+        }
+    }
+
+    /** Show the places this role may open. */
+    fun enter(first: Tab? = null) {
+        val profile = session.profile ?: return
+        tabs = profile.tabs
+        waiting = profile.waiting
+        unread = profile.unread
+        open(first?.takeIf { it in tabs } ?: tabs.first())
+        Notices.schedule(this)
+        askForNotifications()
+    }
+
+    /** Forget the account on this phone and go back to the login page. */
+    fun leave(message: String? = null) {
+        Notices.cancel(this)
+        session.close()
+        android.webkit.CookieManager.getInstance().removeAllCookies(null)
+        punch = null
+        chatUnread = 0
+        bubbles.removeAllViews()
+        tabs = emptyList()
+        tab = null
+        clear()
+        show(LoginScreen(this, message))
+    }
+
+    fun open(next: Tab) {
+        tab = next
+        clear()
+        show(screenFor(next))
+    }
+
+    fun screenFor(next: Tab): Screen = when (next) {
+        Tab.HOME -> HomeScreen(this)
+        Tab.ATTENDANCE -> AttendanceScreen(this)
+        Tab.REQUESTS -> RequestsScreen(this)
+        Tab.PAYSLIPS -> PayslipsScreen(this)
+        Tab.TEAM -> TeamScreen(this)
+        Tab.APPROVALS -> ApprovalsScreen(this)
+        Tab.ASSETS -> AssetsScreen(this)
+        Tab.MENU -> MenuScreen(this)
+        Tab.ACCOUNT -> AccountScreen(this)
+    }
+
+    /** Go to a tab, or on top of the current one when this role has no such tab. */
+    fun visit(next: Tab, screen: () -> Screen) = if (next in tabs) open(next) else show(screen())
+
+    fun show(screen: Screen) {
+        screens.lastOrNull()?.onHide()
+        screens.addLast(screen)
+        display(screen)
+    }
+
+    fun back() {
+        hideKeyboard()
+        screens.removeLast().onHide()
+        display(screens.last())
+    }
+
+    fun refreshProfile() {
+        if (session.token == null) {
+            return
+        }
+        background({ api.get("/me").getJSONObject("data") }) { result ->
+            result.onSuccess {
+                session.update(it)
+                val profile = session.profile ?: return@onSuccess
+                waiting = profile.waiting
+                unread = profile.unread
+                if (profile.tabs != tabs) {
+                    enter()
+                } else {
+                    drawNavigation()
+                    screens.lastOrNull()?.let { drawHeader(it) }
+                    screens.lastOrNull()?.onProfile(profile)
+                }
+            }
+        }
+        checkNotices()
+    }
+
+    /** New notifications go to the shade; the bell shows how many are unread. */
+    fun checkNotices() {
+        if (session.token == null) {
+            return
+        }
+        background({ Notices.check(this, session, api) }) { result ->
+            result.getOrNull()?.let {
+                unread = it.optInt("unread")
+                screens.lastOrNull()?.let { screen -> drawHeader(screen) }
+            }
+        }
+    }
+
+    /** Unread chats on the chat icon, and a bubble for a message that came in while the app is open. */
+    fun checkChat() {
+        if (session.token == null || session.profile == null) {
+            return
+        }
+        background({ Notices.checkChat(session, api) }) { result ->
+            val data = result.getOrNull() ?: return@background
+            val before = chatUnread
+            chatUnread = data.optInt("unread")
+            val incoming = data.objects("incoming").filter { it.optInt("conversation_id") != Chats.open }
+            incoming.lastOrNull()?.let { showBubble(it) }
+            if (before != chatUnread) {
+                screens.lastOrNull()?.let { drawHeader(it) }
+            }
+        }
+    }
+
+    private fun showBubble(message: JSONObject) {
+        main.removeCallbacks(hideBubble)
+        bubbles.removeAllViews()
+        val chatId = message.optInt("conversation_id")
+        val card = chatBubble(message) {
+            bubbles.removeAllViews()
+            openChat(chatId, message.text("title") ?: "Chat")
+        }
+        bubbles.addView(card, FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP).apply {
+            topMargin = header.height + dp(6)
+            leftMargin = bars.left + dp(10)
+            rightMargin = bars.right + dp(10)
+        })
+        card.translationY = -dp(24).toFloat()
+        card.alpha = 0f
+        card.animate().translationY(0f).alpha(1f).setDuration(180).start()
+        main.postDelayed(hideBubble, 5_000)
+    }
+
+    /** The bell after the notifications page marked them read. */
+    fun markAllRead() {
+        unread = 0
+    }
+
+    /** Light, dark or the phone's setting. The activity is rebuilt with the new colours. */
+    fun applyTheme(choice: String) {
+        if (choice != session.theme) {
+            session.theme = choice
+            recreate()
+        }
+    }
+
+    private fun askForNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            val store = getSharedPreferences(Session.STORE, MODE_PRIVATE)
+            if (!store.getBoolean("asked_notifications", false)) {
+                store.edit().putBoolean("asked_notifications", true).apply()
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+            }
+        }
+    }
+
+    fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun clear() {
+        hideKeyboard()
+        screens.lastOrNull()?.onHide()
+        screens.clear()
+    }
+
+    private fun display(screen: Screen) {
+        body.removeAllViews()
+        body.addView(screen.view, FrameLayout.LayoutParams(FULL, FULL))
+        drawHeader(screen)
+        drawNavigation()
+        if (resumed) {
+            screen.onShow()
+        }
+    }
+
+    private fun hideKeyboard() {
+        currentFocus?.let { getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(it.windowToken, 0) }
+    }
+
+    private fun buildFrame() {
+        // Header: glass over the sky. The tab bar below is glass too, with a hairline; the sky of the window shows behind.
+        Fonts.context = applicationContext
+        header = row { setBackgroundColor(getColor(R.color.chrome)) }
+        body = FrameLayout(this)
+        navigation = row { setBackgroundColor(getColor(R.color.glass)) }
+        root = column {
+            put(header)
+            put(body, height = 0, weight = 1f)
+            put(View(context).apply { setBackgroundColor(context.getColor(R.color.line_2)) }, height = 1)
+            put(navigation)
+        }
+        bubbles = FrameLayout(this).apply { clipChildren = false }
+        setContentView(FrameLayout(this).apply {
+            addView(root, FrameLayout.LayoutParams(FULL, FULL))
+            addView(bubbles, FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP))
+        })
+
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            keyboard = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            fit()
+            WindowInsetsCompat.CONSUMED
+        }
+    }
+
+    /** Keep clear of the system bars, and let the keyboard take the place of the navigation. */
+    private fun fit() {
+        val typing = keyboard > bars.bottom
+        header.setPadding(bars.left, bars.top, bars.right, 0)
+        navigation.setPadding(bars.left + dp(6), dp(4), bars.right + dp(6), bars.bottom + dp(4))
+        val covered = tabs.isEmpty() || screens.lastOrNull()?.hidesNavigation == true
+        navigation.visibility = if (covered || typing) View.GONE else View.VISIBLE
+        root.setPadding(0, 0, 0, if (typing) keyboard else if (covered) bars.bottom else 0)
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
+        WindowCompat.getInsetsController(window, root).apply {
+            isAppearanceLightStatusBars = !night
+            isAppearanceLightNavigationBars = !night
+        }
+    }
+
+    private fun drawHeader(screen: Screen) {
+        header.removeAllViews()
+        val profile = session.profile
+        if (screens.size == 1 && screen is HomeScreen && profile != null) {
+            // Beranda opens with who is signed in, as on the attendance card of the design.
+            header.put(label(profile.name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }, 15f, Weight.SEMIBOLD, R.color.chrome_ink).apply {
+                gravity = Gravity.CENTER
+                background = shape(R.color.chrome_tile, R.color.chrome_line, 22)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, 44, 44, start = 16)
+            header.fill(column {
+                setPadding(0, dp(10), 0, dp(10))
+                put(label(profile.name, 17f, Weight.SEMIBOLD, R.color.chrome_ink).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    isAccessibilityHeading = true
+                })
+                put(label(profile.employee?.text("job_title") ?: profile.role, 13f, color = R.color.chrome_muted).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, top = 1)
+            }, start = 12)
+        } else {
+            if (screens.size > 1) {
+                header.put(iconButton(R.drawable.ic_left, "Kembali", R.color.chrome_ink) { back() }, 48, 48, start = 4)
+            } else {
+                header.put(logo(), 57, 32, start = 14)
+            }
+            header.fill(label(screen.title, 17f, Weight.SEMIBOLD, R.color.chrome_ink).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                isAccessibilityHeading = true
+                gravity = Gravity.CENTER_VERTICAL
+                height = dp(48)
+            }, start = if (screens.size > 1) 4 else 12)
+        }
+        if (screens.size == 1 && tabs.isNotEmpty()) {
+            header.put(FrameLayout(this).apply {
+                addView(iconButton(R.drawable.ic_chat, if (chatUnread > 0) "Chat, $chatUnread belum dibaca" else "Chat", R.color.chrome_muted) { show(ChatsScreen(this@MainActivity)) }, FrameLayout.LayoutParams(dp(48), dp(48)))
+                if (chatUnread > 0) {
+                    addView(label(if (chatUnread > 99) "99+" else chatUnread.toString(), 10f, Weight.BOLD, R.color.white).apply {
+                        background = shape(R.color.wa_badge, radius = 8)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(4), 0, dp(4), 0)
+                        minWidth = dp(16)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, FrameLayout.LayoutParams(WRAP, dp(16), Gravity.TOP or Gravity.END).apply {
+                        topMargin = dp(8)
+                        marginEnd = dp(6)
+                    })
+                }
+            }, 48, 48)
+        }
+        if (screens.size == 1 && tabs.isNotEmpty() && screen !is NotificationsScreen) {
+            header.put(FrameLayout(this).apply {
+                addView(iconButton(R.drawable.ic_bell, if (unread > 0) "Notifikasi, $unread belum dibaca" else "Notifikasi", R.color.chrome_ink) { show(NotificationsScreen(this@MainActivity)) }, FrameLayout.LayoutParams(dp(48), dp(48)))
+                if (unread > 0) {
+                    addView(label(if (unread > 9) "9+" else unread.toString(), 10f, Weight.BOLD, R.color.white).apply {
+                        background = shape(R.color.danger, radius = 8)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(4), 0, dp(4), 0)
+                        minWidth = dp(16)
+                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    }, FrameLayout.LayoutParams(WRAP, dp(16), Gravity.TOP or Gravity.END).apply {
+                        topMargin = dp(8)
+                        marginEnd = dp(8)
+                    })
+                }
+            }, 48, 48)
+        }
+        if (screen.refreshable) {
+            header.put(iconButton(R.drawable.ic_refresh, "Muat ulang", R.color.chrome_muted) {
+                screen.load()
+                refreshProfile()
+            }, 48, 48)
+        }
+        header.put(View(this), 4, 1)
+    }
+
+    private fun drawNavigation() {
+        fit()
+        navigation.removeAllViews()
+        tabs.forEach { item ->
+            val active = item == tab
+            val ink = if (active) R.color.fiber_dark else R.color.muted
+            navigation.fill(FrameLayout(this).apply {
+                isSelected = active
+                addView(column {
+                    gravity = Gravity.CENTER
+                    put(icon(item.icon, ink), 22, 22)
+                    put(label(item.label, 11f, if (active) Weight.SEMIBOLD else Weight.REGULAR, ink).apply {
+                        maxLines = 1
+                        gravity = Gravity.CENTER
+                    }, top = 3)
+                }, FrameLayout.LayoutParams(FULL, dp(50)))
+                if (item == Tab.APPROVALS && waiting > 0) {
+                    addView(label(waiting.toString(), 10.5f, Weight.BOLD, R.color.navy).apply {
+                        background = shape(R.color.amber, radius = 8)
+                        gravity = Gravity.CENTER
+                        setPadding(dp(5), 0, dp(5), 0)
+                        minWidth = dp(16)
+                    }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
+                        topMargin = dp(3)
+                        marginStart = dp(28)
+                    })
+                }
+                contentDescription = item.label + if (item == Tab.APPROVALS && waiting > 0) ", $waiting menunggu" else ""
+                onTap {
+                    if (!active || screens.size > 1) {
+                        open(item)
+                    }
+                }
+            })
+        }
+    }
+}

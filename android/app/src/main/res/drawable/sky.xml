@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Latar jendela: kanvas dengan langit biru pucat di bagian atas yang memudar (cahaya navy di mode gelap). -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@color/mist" />
+    <item android:gravity="top" android:height="420dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="@color/sky_top" android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

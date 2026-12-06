@@ -1,0 +1,49 @@
+<resources>
+    <!-- Mode gelap seperti halaman "Harness": hitam #0a0a0a, kartu #0f0f0f bergaris putih tipis, cahaya navy di atas,
+         tombol utama pil putih. -->
+    <color name="surface">#0F0F0F</color>
+    <color name="pearl">#161616</color>
+    <color name="fiber">#3B6FE0</color>
+    <color name="fiber_dark">#8EB0F5</color>
+    <color name="fiber_soft">#15213A</color>
+    <color name="focus">#8EB0F5</color>
+    <color name="amber_ink">#F4C27C</color>
+    <color name="amber_soft">#392A10</color>
+    <color name="mist">#0A0A0A</color>
+    <color name="line">#2E3440</color>
+    <color name="line_2">#1D1D1D</color>
+    <color name="ink">#F2F2F2</color>
+    <color name="muted">#9A9A9A</color>
+    <color name="danger">#EF6B5E</color>
+    <color name="danger_soft">#3A1A1D</color>
+    <color name="ok">#4CC47C</color>
+    <color name="ok_soft">#10301F</color>
+    <color name="chrome">#0A0A0A</color>
+    <color name="chrome_tile">#B81E293A</color>
+    <color name="chrome_line">#2E3440</color>
+    <color name="status_present">#8EB0F5</color>
+    <color name="status_absent">#EF6B5E</color>
+    <color name="status_idle">#5B6585</color>
+    <color name="wa_green_dark">#00A884</color>
+    <color name="wa_bg">#0B141A</color>
+    <color name="wa_out">#005C4B</color>
+    <color name="wa_in">#202C33</color>
+    <color name="wa_text">#E9EDEF</color>
+    <color name="wa_muted">#8696A0</color>
+    <color name="wa_system">#182229</color>
+    <color name="wa_day">#182229</color>
+    <color name="wa_panel">#202C33</color>
+    <color name="wa_chip">#0A332C</color>
+    <color name="navy">#000000</color>
+    <color name="navy_2">#C8D3E6</color>
+    <color name="chrome_ink">#FFFFFF</color>
+    <color name="chrome_muted">#9A9A9A</color>
+    <color name="glass">#DB0F0F0F</color>
+    <color name="glass_edge">#12FFFFFF</color>
+    <color name="pill">#1E293A</color>
+    <color name="soft">#858585</color>
+    <color name="sky_top">#8C254163</color>
+    <color name="primary_fill">#FFFFFF</color>
+    <color name="primary_ink">#0A0A0A</color>
+    <color name="ripple">#338EB0F5</color>
+</resources>

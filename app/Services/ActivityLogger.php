@@ -1,0 +1,265 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\ActivityLog;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/**
+ * Writes the activity log. Every request that changes something is recorded once it succeeded,
+ * on the web and in the Android app, with a plain description of what was done.
+ */
+class ActivityLogger
+{
+    /** Requests that change nothing worth keeping, or are recorded on their own. */
+    private const SKIPPED = ['notifications.read', 'logout', 'mobile:POST login', 'mobile:POST logout', 'mobile:POST notifications/read'];
+
+    /** Fields never kept in the log. */
+    private const SECRET = '/pass|token|secret|signature|photo|selfie|image|file|_method|^_/i';
+
+    /**
+     * What each route does. Mobile routes have no name, so they are listed by method and path.
+     *
+     * @var array<string, array{0:string, 1:string, 2:string}> description, event, module
+     */
+    private const ROUTES = [
+        'account.password.update' => ['Mengganti password', 'update', 'account'],
+        'account.photo.update' => ['Mengganti foto profil', 'update', 'account'],
+        'access.permissions' => ['Mengubah akses per role', 'update', 'access'],
+        'access.roles.store' => ['Menambah role', 'create', 'access'],
+        'access.roles.update' => ['Mengubah nama role', 'update', 'access'],
+        'access.roles.destroy' => ['Menghapus role', 'delete', 'access'],
+        'access.accounts.update' => ['Mengubah role akun', 'update', 'access'],
+
+        'superuser.identity.update' => ['Mengubah identitas perusahaan', 'update', 'system'],
+        'superuser.appearance.update' => ['Mengubah logo dan warna aplikasi', 'update', 'system'],
+        'superuser.logo.destroy' => ['Menghapus logo aplikasi', 'delete', 'system'],
+        'superuser.texts.update' => ['Mengubah teks halaman masuk dan pengumuman', 'update', 'system'],
+        'superuser.database.rows.destroy' => ['Menghapus baris database', 'delete', 'system'],
+        'superuser.database.empty' => ['Mengosongkan tabel database', 'delete', 'system'],
+        'superuser.database.cleanup' => ['Membersihkan data lama', 'delete', 'system'],
+
+        'hris.me.check-in' => ['Absen masuk', 'action', 'hris'],
+        'hris.me.check-out' => ['Absen pulang', 'action', 'hris'],
+        'hris.me.corrections.store' => ['Mengajukan koreksi absensi', 'create', 'hris'],
+        'hris.attendance.update' => ['Mengubah absensi karyawan', 'update', 'hris'],
+        'hris.employees.store' => ['Menambah karyawan', 'create', 'hris'],
+        'hris.employees.update' => ['Mengubah data karyawan', 'update', 'hris'],
+        'hris.employees.destroy' => ['Menghapus karyawan', 'delete', 'hris'],
+        'hris.units.store' => ['Menambah unit organisasi', 'create', 'hris'],
+        'hris.units.update' => ['Mengubah unit organisasi', 'update', 'hris'],
+        'hris.units.destroy' => ['Menghapus unit organisasi', 'delete', 'hris'],
+        'hris.employees.account' => ['Mengatur akun login karyawan', 'update', 'hris'],
+        'hris.employees.sites' => ['Mengubah lokasi kerja karyawan', 'update', 'hris'],
+        'hris.employees.shift' => ['Mengubah jam kerja karyawan', 'update', 'hris'],
+        'hris.salary.assign' => ['Menambah komponen gaji karyawan', 'create', 'hris'],
+        'hris.salary.unassign' => ['Menghapus komponen gaji karyawan', 'delete', 'hris'],
+        'hris.salary.opening' => ['Mengubah saldo awal pajak karyawan', 'update', 'hris'],
+        'hris.cash-advances.store' => ['Mengajukan kasbon', 'create', 'hris'],
+        'hris.cash-advances.settings.save' => ['Mengubah aturan kasbon', 'update', 'hris'],
+        'hris.approvals.store' => ['Mengubah alur persetujuan', 'update', 'hris'],
+        'hris.holidays.store' => ['Menambah hari libur', 'create', 'hris'],
+        'hris.holidays.destroy' => ['Menghapus hari libur', 'delete', 'hris'],
+        'hris.payroll.store' => ['Membuat periode gaji', 'create', 'hris'],
+        'hris.payroll.calculate' => ['Menghitung gaji', 'action', 'hris'],
+        'hris.payroll.approve' => ['Menyetujui periode gaji', 'decide', 'hris'],
+        'hris.payroll.paid' => ['Menandai gaji sudah dibayar', 'action', 'hris'],
+        'hris.payroll.reopen' => ['Membuka ulang periode gaji', 'action', 'hris'],
+        'hris.payroll.destroy' => ['Menghapus periode gaji', 'delete', 'hris'],
+        'hris.payroll-components.store' => ['Menambah komponen gaji', 'create', 'hris'],
+        'hris.payroll-components.update' => ['Mengubah komponen gaji', 'update', 'hris'],
+        'hris.payroll-rules.store' => ['Mengubah aturan BPJS & PPh 21', 'update', 'hris'],
+        'hris.request-types.store' => ['Menambah jenis izin atau cuti', 'create', 'hris'],
+        'hris.request-types.update' => ['Mengubah jenis izin atau cuti', 'update', 'hris'],
+        'hris.positions.store' => ['Menambah jabatan', 'create', 'hris'],
+        'hris.positions.update' => ['Mengubah jabatan', 'update', 'hris'],
+        'hris.positions.destroy' => ['Menghapus jabatan', 'delete', 'hris'],
+        'hris.work-sites.destroy' => ['Menghapus lokasi kerja', 'delete', 'hris'],
+        'hris.work-shifts.destroy' => ['Menghapus jam kerja', 'delete', 'hris'],
+        'hris.request-types.destroy' => ['Menghapus jenis izin atau cuti', 'delete', 'hris'],
+        'hris.work-shifts.store' => ['Menambah jam kerja', 'create', 'hris'],
+        'hris.work-shifts.assign' => ['Menetapkan jam kerja karyawan', 'update', 'hris'],
+        'hris.work-sites.assign-unplaced' => ['Menempatkan karyawan di lokasi kerja', 'update', 'hris'],
+        'hris.work-shifts.update' => ['Mengubah jam kerja', 'update', 'hris'],
+        'hris.work-sites.store' => ['Menambah lokasi kerja', 'create', 'hris'],
+        'hris.work-sites.update' => ['Mengubah lokasi kerja', 'update', 'hris'],
+        'hris.work-sites.assign' => ['Menempatkan karyawan di lokasi kerja', 'update', 'hris'],
+
+        'asset.mine.store' => ['Meminta aset ke gudang', 'create', 'asset'],
+        'asset.mine.cancel' => ['Membatalkan permintaan aset', 'delete', 'asset'],
+        'asset.depreciation.store' => ['Menjalankan depresiasi', 'action', 'asset'],
+        'asset.depreciation.destroy' => ['Membatalkan depresiasi', 'delete', 'asset'],
+        'asset.categories.store' => ['Menambah kategori item', 'create', 'asset'],
+        'asset.categories.update' => ['Mengubah kategori item', 'update', 'asset'],
+        'asset.items.store' => ['Menambah item aset', 'create', 'asset'],
+        'asset.items.update' => ['Mengubah item aset', 'update', 'asset'],
+        'asset.branches.store' => ['Menambah aset cabang', 'create', 'asset'],
+        'asset.branches.update' => ['Mengubah aset cabang', 'update', 'asset'],
+
+        'mobile:POST password' => ['Mengganti password', 'update', 'account'],
+        'mobile:POST attendance/check-in' => ['Absen masuk', 'action', 'hris'],
+        'mobile:POST attendance/check-out' => ['Absen pulang', 'action', 'hris'],
+        'mobile:POST corrections' => ['Mengajukan koreksi absensi', 'create', 'hris'],
+        'mobile:POST leave-requests' => ['Mengajukan cuti', 'create', 'hris'],
+        'mobile:POST permit-requests' => ['Mengajukan izin', 'create', 'hris'],
+        'mobile:POST overtime-requests' => ['Mengajukan lembur', 'create', 'hris'],
+        'mobile:POST cash-advance-requests' => ['Mengajukan kasbon', 'create', 'hris'],
+        'mobile:POST asset-requests' => ['Meminta aset ke gudang', 'create', 'asset'],
+        'mobile:DELETE requests/{type}/{id}' => ['Membatalkan pengajuan', 'delete', 'hris'],
+    ];
+
+    private const ASSET_TRANSACTIONS = ['in' => 'aset masuk', 'out' => 'aset keluar', 'assignment' => 'serah terima aset', 'adjustment' => 'penyesuaian aset', 'lost' => 'aset hilang'];
+
+    private const FEATURES = ['leave' => 'Mengajukan cuti untuk karyawan', 'permit' => 'Mengajukan izin untuk karyawan', 'overtime' => 'Mengajukan lembur untuk karyawan', 'organization' => 'Menambah unit organisasi'];
+
+    /** Record a request that went through. Never stops the request when writing fails. */
+    public function request(Request $request, Response $response): void
+    {
+        $user = $request->user();
+        if (! $user instanceof User || in_array($request->method(), ['GET', 'HEAD', 'OPTIONS'], true) || $response->getStatusCode() >= 400 || $request->is('livewire/*', 'livewire-*/*')) {
+            return;
+        }
+        $mobile = $request->is('api/*');
+        $key = $this->key($request, $mobile);
+        if (in_array($key, self::SKIPPED, true) || ($request->hasSession() && in_array('errors', $request->session()->get('_flash.new', []), true))) {
+            return;
+        }
+        [$description, $event, $module] = $this->describe($request, $key);
+
+        $this->write([
+            'user_id' => $user->id, 'actor' => $user->name, 'event' => $event, 'module' => $module, 'description' => $description,
+            'subject' => $this->subject($request), 'result' => $this->result($request, $response), 'channel' => $mobile ? 'app' : 'web',
+            'method' => $request->method(), 'route' => $request->route()?->getName() ?? $request->route()?->uri(), 'properties' => $this->input($request) ?: null,
+        ], $request);
+    }
+
+    /** Logging in, logging out and failed attempts, on the web and in the app. */
+    public function account(string $event, ?User $user, Request $request, ?string $typed = null, ?string $note = null): void
+    {
+        $mobile = $request->is('api/*');
+        $this->write([
+            'user_id' => $user?->id, 'actor' => $user?->name ?? $typed, 'event' => $event, 'module' => 'account',
+            'description' => match ($event) {
+                'login' => $mobile ? 'Masuk lewat aplikasi Android' : 'Masuk ke web',
+                'logout' => $mobile ? 'Keluar dari aplikasi Android' : 'Keluar dari web',
+                default => 'Gagal masuk',
+            },
+            'subject' => $typed && ! $user ? 'Username '.$typed : null, 'result' => $note, 'channel' => $mobile ? 'app' : 'web',
+            'method' => $request->method(), 'route' => $request->route()?->getName() ?? $request->route()?->uri(),
+            'properties' => $mobile && $request->filled('device_name') ? ['perangkat' => Str::limit((string) $request->input('device_name'), 80)] : null,
+        ], $request);
+    }
+
+    /** @param array<string, mixed> $attributes */
+    private function write(array $attributes, Request $request): void
+    {
+        try {
+            ActivityLog::create($attributes + [
+                'url' => Str::limit($request->fullUrl(), 490, ''), 'ip_address' => $request->ip(),
+                'user_agent' => Str::limit((string) $request->userAgent(), 250, ''), 'created_at' => now(),
+            ]);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function key(Request $request, bool $mobile): string
+    {
+        if ($mobile) {
+            return 'mobile:'.$request->method().' '.Str::after((string) $request->route()?->uri(), 'api/mobile/');
+        }
+
+        return (string) $request->route()?->getName();
+    }
+
+    /** @return array{0:string, 1:string, 2:string} */
+    private function describe(Request $request, string $key): array
+    {
+        $decision = fn (string $what, string $module) => [($request->input('action') === 'rejected' ? 'Menolak ' : 'Menyetujui ').$what, 'decide', $module];
+
+        return match (true) {
+            isset(self::ROUTES[$key]) => self::ROUTES[$key],
+            $key === 'hris.approvals.decide', $key === 'mobile:POST approvals/{id}/action' => $decision('pengajuan', 'hris'),
+            $key === 'hris.attendance.corrections.decide', $key === 'mobile:POST corrections/{correction}/action' => $decision('koreksi absensi', 'hris'),
+            $key === 'asset.transactions.store' => ['Mencatat '.(self::ASSET_TRANSACTIONS[$request->route('type')] ?? 'transaksi aset'), 'create', 'asset'],
+            $key === 'hris.feature.store' => [self::FEATURES[$request->route('slug')] ?? 'Menambah data', 'create', 'hris'],
+            default => [match ($request->method()) {
+                'DELETE' => 'Menghapus data', 'PUT', 'PATCH' => 'Mengubah data', default => 'Mengirim data',
+            }.' di /'.ltrim($request->path(), '/'), match ($request->method()) {
+                'DELETE' => 'delete', 'PUT', 'PATCH' => 'update', default => 'action',
+            }, match (true) {
+                $request->is('asset/*') => 'asset', $request->is('hris/*', 'api/*') => 'hris', $request->is('settings/*') => 'access', default => 'system',
+            }],
+        };
+    }
+
+    /** The record the request was about, by name: the employee, the role, the asset item. */
+    private function subject(Request $request): ?string
+    {
+        foreach ($request->route()?->parameters() ?? [] as $value) {
+            if (! $value instanceof Model) {
+                continue;
+            }
+            $columns = $value->getAttributes();
+            foreach (['full_name', 'name', 'title', 'asset_tag', 'number', 'request_number', 'code'] as $field) {
+                if (filled($columns[$field] ?? null)) {
+                    return Str::limit((string) $columns[$field], 250);
+                }
+            }
+            if (method_exists($value, 'title')) {
+                return Str::limit((string) $value->title(), 250);
+            }
+        }
+        if ($request->routeIs('hris.positions.store') && $request->filled('name')) {
+            return Str::limit((string) $request->input('name'), 250);
+        }
+        if ($request->routeIs('hris.employees.store', 'access.roles.store') && $request->filled($request->routeIs('access.*') ? 'name' : 'full_name')) {
+            return Str::limit((string) $request->input($request->routeIs('access.*') ? 'name' : 'full_name'), 250);
+        }
+
+        return null;
+    }
+
+    /** The message the person saw after it was done. */
+    private function result(Request $request, Response $response): ?string
+    {
+        if ($response instanceof JsonResponse) {
+            $message = data_get($response->getData(true), 'message');
+        } elseif ($request->hasSession() && in_array('status', $request->session()->get('_flash.new', []), true)) {
+            $message = $request->session()->get('status');
+        }
+
+        return is_string($message ?? null) ? Str::limit($message, 490) : null;
+    }
+
+    /**
+     * What was filled in, without passwords, photos, signatures and files.
+     *
+     * @return array<string, mixed>
+     */
+    private function input(Request $request): array
+    {
+        $kept = [];
+        foreach (Arr::dot($request->except(['_token', '_method'])) as $field => $value) {
+            if (count($kept) >= 40 || preg_match(self::SECRET, (string) $field) || $value instanceof UploadedFile) {
+                continue;
+            }
+            if (is_string($value) && strlen($value) > 300) {
+                $value = Str::startsWith($value, 'data:') ? '[berkas]' : Str::limit($value, 300);
+            }
+            if (is_scalar($value) || $value === null) {
+                $kept[(string) $field] = $value;
+            }
+        }
+
+        return $kept;
+    }
+}

@@ -1,0 +1,88 @@
+@php
+    $settings = auth()->user()->can('hris.settings.manage');
+    $own = (bool) auth()->user()->employee;
+    $hr = fn (string $label, string $route, array $params = []) => $isHr ? [$label, route($route, $params)] : null;
+    $me = fn (string $label, string $route = 'hris.me') => $own ? [$label, route($route)] : null;
+    $inbox = $counts['approvals'] || $isHr ? ['Buka persetujuan', route('hris.approvals.inbox')] : null;
+
+    $processes = [
+        'onboarding' => [
+            'title' => 'Karyawan baru', 'summary' => 'Dari data diri sampai karyawan bisa absen dan digaji.',
+            'lanes' => ['hr' => 'HR', 'employee' => 'Karyawan'],
+            'steps' => [
+                ['lane' => 'hr', 'title' => 'Isi data karyawan', 'text' => 'Data diri, jabatan, unit, dan atasan langsung.', 'link' => $hr('Tambah karyawan', 'hris.employees.create')],
+                ['lane' => 'hr', 'title' => 'Tentukan lokasi kerja', 'text' => 'Tugaskan ke lokasi absen. Tanpa lokasi, karyawan tidak bisa absen.', 'link' => $settings ? ['Belum punya lokasi', route('hris.work-sites.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_site']],
+                ['lane' => 'hr', 'title' => 'Tentukan jam kerja', 'text' => 'Jam masuk, pulang, dan hari kerja. Keterlambatan dihitung dari sini.', 'link' => $settings ? ['Belum punya jam kerja', route('hris.work-shifts.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_shift']],
+                ['lane' => 'hr', 'title' => 'Buat akun login', 'text' => 'Pilih role, lalu sampaikan username dan kata sandinya.', 'link' => $hr('Belum punya akun', 'hris.employees.index', ['missing' => 'account']), 'count' => $counts['without_account']],
+                ['lane' => 'hr', 'title' => 'Atur gaji', 'text' => 'Gaji pokok, tunjangan, status pajak, dan nomor BPJS.', 'link' => $hr('Belum diatur', 'hris.payroll-components.index', ['unset' => 1])],
+                ['lane' => 'employee', 'title' => 'Masuk dan cek data', 'text' => 'Lewat web atau aplikasi Android. Data yang salah disampaikan ke HR.'],
+                ['lane' => 'employee', 'title' => 'Absen pertama', 'text' => 'Dari lokasi kerja yang sudah ditentukan.'],
+            ],
+            'notes' => ['Karyawan tanpa lokasi absen atau tanpa akun tidak bisa absen sendiri. Karyawan tanpa jam kerja sementara mengikuti jam kerja utama.', 'Menu Lokasi kerja dan Jam kerja & libur menampilkan angka berwarna selama masih ada karyawan aktif yang belum ditugaskan.'],
+        ],
+        'attendance' => [
+            'title' => 'Absensi harian', 'summary' => 'Setiap hari kerja, dan cara memperbaiki catatan yang keliru.',
+            'lanes' => ['employee' => 'Karyawan', 'system' => 'Sistem', 'lead' => 'Atasan atau HR'],
+            'steps' => [
+                ['lane' => 'employee', 'title' => 'Absen masuk', 'text' => 'Foto dan posisi GPS dari web atau aplikasi.', 'link' => $me('Absensi saya')],
+                ['lane' => 'system', 'title' => 'Cek lokasi dan jam', 'text' => 'Di luar radius ditolak. Lewat batas toleransi dicatat terlambat.'],
+                ['lane' => 'employee', 'title' => 'Absen pulang', 'text' => 'Cara yang sama saat selesai bekerja.'],
+                ['lane' => 'employee', 'title' => 'Ajukan koreksi', 'text' => 'Hanya bila lupa absen atau jamnya keliru, paling lama 31 hari ke belakang.', 'link' => $me('Lihat riwayat')],
+                ['lane' => 'lead', 'title' => 'Putuskan koreksi', 'text' => 'Disetujui: jam diperbarui. Ditolak: karyawan melihat alasannya.', 'link' => $isLead ? ['Koreksi masuk', route('hris.attendance.corrections')] : null, 'count' => $counts['corrections']],
+                ['lane' => 'lead', 'title' => 'Cek rekap bulanan', 'text' => 'Hari tanpa keterangan dibereskan sebelum gaji dihitung.', 'link' => $isLead ? ['Rekap bulanan', route('hris.attendance.recap')] : null],
+            ],
+            'notes' => ['Tidak ada yang bisa memutuskan koreksinya sendiri.', 'Hari kerja tanpa absen, cuti, atau izin dihitung tanpa keterangan dan tidak dibayar.'],
+        ],
+        'requests' => [
+            'title' => 'Cuti, izin, lembur, kasbon', 'summary' => 'Keempatnya memakai alur yang sama.',
+            'lanes' => ['employee' => 'Karyawan', 'system' => 'Sistem', 'approver' => 'Penyetuju', 'hr' => 'HR'],
+            'steps' => [
+                ['lane' => 'employee', 'title' => 'Kirim pengajuan', 'text' => 'Dari aplikasi Android, atau dicatat HR. Izin sakit perlu surat dokter. Kasbon dibatasi plafon dan wajib ditandatangani.'],
+                ['lane' => 'system', 'title' => 'Periksa aturan', 'text' => 'Sisa cuti, tanggal bentrok, dan batas lembur. Bila alurnya otomatis dan masih di bawah batas, langsung disetujui.'],
+                ['lane' => 'approver', 'title' => 'Setujui atau tolak', 'text' => 'Atasan langsung, atau sampai tiga lapis berurutan. Penolakan wajib diberi alasan.', 'link' => $inbox, 'count' => $counts['approvals']],
+                ['lane' => 'system', 'title' => 'Catat akibatnya', 'text' => 'Cuti dan izin masuk absensi. Hari izin yang tidak dibayar, lembur, dan angsuran kasbon masuk gaji.'],
+                ['lane' => 'employee', 'title' => 'Lihat hasilnya', 'text' => 'Status dan alasannya ada di aplikasi. Yang belum diputuskan bisa dibatalkan.'],
+                ['lane' => 'hr', 'title' => 'Transfer kasbon', 'text' => 'Keuangan mentransfer nominal dikurangi biaya admin dan mencetak buktinya. Potongannya masuk gaji bulan berjalan.', 'link' => $hr('Daftar kasbon', 'hris.cash-advances.index')],
+            ],
+            'notes' => [$settings ? 'Penyetuju diatur di <a class="link" href="'.route('hris.approvals.index').'">Alur persetujuan</a>, izin yang dibayar di <a class="link" href="'.route('hris.request-types.index').'">Jenis izin & cuti</a>.' : 'Penyetuju tiap jenis pengajuan ditentukan HR.'],
+        ],
+        'payroll' => [
+            'title' => 'Penggajian bulanan', 'summary' => 'Setelah bulan berakhir, dari absensi sampai slip gaji.',
+            'lanes' => ['hr' => 'HR', 'system' => 'Sistem', 'finance' => 'Keuangan', 'employee' => 'Karyawan'],
+            'steps' => [
+                ['lane' => 'hr', 'title' => 'Buat periode', 'text' => 'Satu periode untuk satu bulan.', 'link' => $hr('Periode gaji', 'hris.payroll.index')],
+                ['lane' => 'hr', 'title' => 'Bereskan data', 'text' => 'Koreksi, pengajuan, dan gaji yang belum diatur.', 'link' => $openPeriod ? [$openPeriod->title(), route('hris.payroll.show', $openPeriod)] : null],
+                ['lane' => 'system', 'title' => 'Hitung', 'text' => 'Hari dibayar, lembur, BPJS, PPh 21, dan angsuran kasbon.', 'link' => $settings ? ['Tarif yang dipakai', route('hris.payroll-rules.index')] : null],
+                ['lane' => 'hr', 'title' => 'Periksa', 'text' => 'Buka slip yang punya catatan. Bila ada yang berubah, hitung ulang.'],
+                ['lane' => 'finance', 'title' => 'Setujui', 'text' => 'Angka dikunci. Bisa dibuka kembali selama belum dibayar.'],
+                ['lane' => 'finance', 'title' => 'Transfer', 'text' => 'Unduh daftar transfer, bayar lewat bank, lalu tandai sudah dibayar.'],
+                ['lane' => 'employee', 'title' => 'Terima slip gaji', 'text' => 'Terlihat di web dan aplikasi begitu ditandai dibayar.'],
+            ],
+            'notes' => ['Gaji penuh didapat dari 25 hari dibayar, atau semua hari kerja bila bulan itu kurang dari 25. Libur nasional, cuti, dan izin berbayar ikut dibayar.', 'Pada Desember pajak dihitung ulang setahun, jadi potongannya bisa berbeda jauh dari bulan lain.'],
+        ],
+        'offboarding' => [
+            'title' => 'Karyawan keluar', 'summary' => 'Agar akses tertutup dan gaji terakhir benar.',
+            'lanes' => ['hr' => 'HR', 'system' => 'Sistem', 'employee' => 'Karyawan'],
+            'steps' => [
+                ['lane' => 'hr', 'title' => 'Ubah status jadi Resign', 'text' => 'Isi hari kerja terakhir di data karyawan.', 'link' => $hr('Data karyawan', 'hris.employees.index')],
+                ['lane' => 'system', 'title' => 'Tutup akses', 'text' => 'Akun web dan aplikasi langsung tidak bisa dipakai.'],
+                ['lane' => 'hr', 'title' => 'Hitung gaji terakhir', 'text' => 'Dibayar sampai hari terakhir. Pajaknya dihitung setahun.', 'link' => $hr('Periode gaji', 'hris.payroll.index')],
+                ['lane' => 'hr', 'title' => 'Selesaikan kasbon', 'text' => 'Sisa yang belum terpotong muncul sebagai catatan di slip.', 'link' => $hr('Daftar kasbon', 'hris.cash-advances.index')],
+                ['lane' => 'employee', 'title' => 'Terima slip terakhir', 'text' => 'Dicetak HR, karena akunnya sudah ditutup.'],
+            ],
+            'notes' => [],
+        ],
+    ];
+    $process = $processes[$active];
+@endphp
+<x-layouts.app title="Alur proses">
+    <x-page-head title="Alur proses" />
+    <div class="panel">
+        <nav class="tabs" aria-label="Proses">
+            @foreach ($available as $key)<a class="tab" href="{{ route('hris.guide', ['p' => $key]) }}" @if ($key === $active) aria-current="true" @endif>{{ $processes[$key]['title'] }}</a>@endforeach
+        </nav>
+        <div class="border-b border-line-2 px-4 py-3.5"><h2 class="panel-title">{{ $process['title'] }}</h2><p class="text-[13px] text-muted">{{ $process['summary'] }}</p></div>
+        <x-process-flow :lanes="$process['lanes']" :steps="$process['steps']" />
+        @if ($process['notes'])<ul class="grid gap-1.5 border-t border-line-2 px-4 py-3 text-[13px] text-muted">@foreach ($process['notes'] as $note)<li>{!! $note !!}</li>@endforeach</ul>@endif
+    </div>
+</x-layouts.app>

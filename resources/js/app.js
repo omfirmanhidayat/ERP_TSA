@@ -1,0 +1,744 @@
+const $ = (selector, root = document) => root.querySelector(selector);
+
+/* Angka di beranda menghitung naik sekali saat dibuka */
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.querySelectorAll('[data-count]').forEach((node) => {
+        const text = node.textContent.trim();
+        const goal = Number(text.replaceAll('.', '').replace(',', '.'));
+        const digits = text.split(',')[1]?.length ?? 0;
+        if (!goal) return;
+        const start = performance.now();
+        const step = (now) => {
+            const progress = Math.min(1, Math.max(0, (now - start) / 650));
+            node.textContent = progress === 1 ? text : (goal * (1 - (1 - progress) ** 3)).toLocaleString('id-ID', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+            if (progress < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    });
+}
+
+/* Menu samping di layar lebar: diciutkan jadi ikon saja, pilihan diingat di perangkat ini */
+const collapseButton = document.querySelector('[data-nav-collapse]');
+const showCollapse = () => {
+    const collapsed = document.documentElement.hasAttribute('data-nav-collapsed');
+    collapseButton.setAttribute('aria-expanded', String(!collapsed));
+    collapseButton.setAttribute('aria-label', collapsed ? 'Lebarkan menu' : 'Ciutkan menu');
+    collapseButton.title = collapseButton.getAttribute('aria-label');
+};
+collapseButton?.addEventListener('click', () => {
+    const collapsed = document.documentElement.toggleAttribute('data-nav-collapsed');
+    localStorage.setItem('nav', collapsed ? 'collapsed' : 'open');
+    showCollapse();
+});
+if (collapseButton) showCollapse();
+
+/* Menu samping di layar kecil */
+document.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-nav-toggle]');
+    if (toggle) {
+        document.documentElement.toggleAttribute('data-nav-open');
+        return;
+    }
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => {
+        if (!menu.contains(event.target)) menu.open = false;
+    });
+});
+
+document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    document.documentElement.removeAttribute('data-nav-open');
+    document.querySelectorAll('details[data-menu][open]').forEach((menu) => (menu.open = false));
+});
+
+/* Dialog: data-open="id" membuka (data-fill mengisi formulir, data-action mengganti tujuannya), data-close atau Esc menutup. Klik di luar tidak menutup agar isian tidak hilang; dialog bergoyang sebagai tanda */
+document.addEventListener('click', (event) => {
+    const opener = event.target.closest('[data-open]');
+    if (opener) {
+        const dialog = document.getElementById(opener.dataset.open);
+        if (opener.dataset.action) $('form', dialog).action = opener.dataset.action;
+        Object.entries(JSON.parse(opener.dataset.fill || '{}')).forEach(([name, value]) => {
+            dialog.querySelectorAll(`[name="${name}"]`).forEach((field) => {
+                if (field.type === 'checkbox') field.checked = Array.isArray(value) ? value.map(String).includes(field.value) : Boolean(value);
+                else if (field.type === 'radio') field.checked = field.value === String(value);
+                else field.value = value ?? '';
+            });
+            dialog.querySelectorAll(`[data-text="${name}"]`).forEach((node) => (node.textContent = value ?? ''));
+        });
+        formatMoney(dialog);
+        dialog.showModal();
+        return;
+    }
+    if (event.target.closest('[data-close]')) event.target.closest('dialog').close();
+    else if (event.target.matches('dialog.sheet, dialog.box')) {
+        event.target.classList.remove('nudge');
+        void event.target.offsetWidth;
+        event.target.classList.add('nudge');
+    }
+});
+document.querySelectorAll('dialog[data-autoopen]').forEach((dialog) => dialog.showModal());
+
+/* Rincian absensi dibuka di panel samping tanpa meninggalkan daftar */
+const panel = $('#panel');
+async function openPanel(url) {
+    const body = $('[data-panel-body]', panel);
+    body.innerHTML = '<p class="p-6 text-muted">Memuat…</p>';
+    if (!panel.open) panel.showModal();
+    try {
+        const response = await fetch(url, { headers: { 'X-Panel': '1' } });
+        if (!response.ok || response.redirected) throw new Error(String(response.status));
+        body.innerHTML = await response.text();
+    } catch {
+        location.assign(url);
+    }
+}
+document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.button) return;
+    const link = event.target.closest('a[data-panel]');
+    if (link && panel) {
+        event.preventDefault();
+        openPanel(link.href);
+        return;
+    }
+    const row = event.target.closest('tr[data-row]');
+    if (row && !event.target.closest('a, button, input, select, label')) $('a[data-main]', row)?.click();
+});
+
+/* Centang semua: data-check-group="nama[]" mencentang semua kotak bernama itu yang tampil */
+document.querySelectorAll('input[data-check-group]').forEach((all) => {
+    all.addEventListener('change', () => {
+        document.querySelectorAll(`input[type="checkbox"][name="${all.dataset.checkGroup}"]`).forEach((box) => {
+            if (box.offsetParent !== null) box.checked = all.checked;
+        });
+    });
+});
+
+/* Saringan langsung berlaku saat diganti */
+document.querySelectorAll('form[data-filter]').forEach((form) => {
+    form.addEventListener('change', (event) => {
+        const isDate = event.target.matches('input[type="date"], input[type="month"]');
+        if (event.target.matches('select') || (isDate && event.target.value)) form.requestSubmit();
+    });
+    form.addEventListener('submit', () => {
+        form.querySelectorAll('input, select').forEach((field) => (field.disabled = field.value === ''));
+        setTimeout(() => form.querySelectorAll('input, select').forEach((field) => (field.disabled = false)));
+    });
+});
+
+/* Nominal rupiah: titik ribuan saat diketik, angka polos saat dikirim */
+const groupDigits = (value) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, '.');
+const formatMoney = (root = document) => root.querySelectorAll('[data-money]').forEach((field) => (field.value = groupDigits(field.value)));
+formatMoney();
+document.addEventListener('input', (event) => {
+    if (!event.target.matches('[data-money]')) return;
+    const fromEnd = event.target.value.length - event.target.selectionEnd;
+    event.target.value = groupDigits(event.target.value);
+    const caret = Math.max(0, event.target.value.length - fromEnd);
+    event.target.setSelectionRange(caret, caret);
+});
+document.addEventListener('formdata', (event) => {
+    event.target.querySelectorAll('[data-money]').forEach((field) => event.formData.set(field.name, field.value.replace(/\D/g, '')));
+});
+
+/* Konfirmasi: form dengan data-confirm="pertanyaan" dikirim setelah tombol di dialog #confirm ditekan.
+   Pertanyaan yang diawali Hapus, Batalkan, atau Keluarkan memakai tombol merah. */
+const confirmDialog = $('#confirm');
+let confirmTarget = null;
+confirmDialog?.addEventListener('close', () => {
+    if (confirmDialog.returnValue === 'yes' && confirmTarget) {
+        const [form, submitter] = confirmTarget;
+        form.dataset.confirmed = '1';
+        form.requestSubmit(submitter && form.contains(submitter) ? submitter : undefined);
+    }
+    confirmTarget = null;
+});
+document.addEventListener('submit', (event) => {
+    const question = event.target.dataset?.confirm;
+    if (question && event.target.dataset.confirmed !== '1') {
+        event.preventDefault();
+        if (!confirmDialog) {
+            if (confirm(question)) {
+                event.target.dataset.confirmed = '1';
+                event.target.requestSubmit(event.submitter);
+            }
+            return;
+        }
+        const danger = /^(Hapus|Batalkan|Keluarkan|Tolak)/i.test(question);
+        const accept = $('[data-confirm-accept]', confirmDialog);
+        $('[data-confirm-text]', confirmDialog).textContent = question;
+        accept.textContent = event.target.dataset.confirmButton || (danger ? question.split(' ')[0].replace(/\W+$/, '') : 'Lanjutkan');
+        accept.classList.toggle('btn-danger', danger);
+        accept.classList.toggle('btn-primary', !danger);
+        $('[data-confirm-icon]', confirmDialog).classList.toggle('is-danger', danger);
+        confirmTarget = [event.target, event.submitter];
+        confirmDialog.returnValue = '';
+        confirmDialog.showModal();
+        accept.focus();
+        return;
+    }
+    if (event.target.dataset) {
+        delete event.target.dataset.confirmed;
+    }
+    if (event.target.method === 'post' && !event.defaultPrevented) {
+        const button = event.submitter;
+        if (button) setTimeout(() => (button.disabled = true));
+    }
+});
+
+/* Kolom tanggal berakhir hanya wajib untuk kontrak, magang, atau karyawan keluar */
+const employeeForm = $('[data-employee-form]');
+if (employeeForm) {
+    const type = employeeForm.elements.employment_type;
+    const status = employeeForm.elements.employment_status;
+    const end = employeeForm.elements.end_date;
+    const sync = () => {
+        const leaving = status.value === 'resigned';
+        end.required = leaving || ['contract', 'intern'].includes(type.value);
+        $('[data-end-label]', employeeForm).textContent = leaving ? 'Hari kerja terakhir' : 'Kontrak berakhir';
+    };
+    type.addEventListener('change', sync);
+    status.addEventListener('change', sync);
+    sync();
+
+    /* Jabatan dipilih: atasan langsung yang masih kosong diisi pemegang jabatan atasan defaultnya */
+    const position = $('[data-position-select]', employeeForm);
+    const manager = $('[data-manager-select]', employeeForm);
+    const unit = $('[data-unit-select]', employeeForm);
+    const unitWarning = $('[data-unit-warning]', employeeForm);
+    const unitFix = $('[data-unit-fix]', employeeForm);
+    /* Unit lain dari unit jabatan ditolak server: beri tahu sebelum disimpan */
+    const checkUnit = () => {
+        const chosen = position?.selectedOptions[0];
+        const positionUnit = chosen?.dataset.unit;
+        const mismatch = Boolean(unit && positionUnit && unit.value && unit.value !== positionUnit);
+        if (unitFix) unitFix.hidden = !mismatch;
+        if (!unitWarning) return;
+        unitWarning.hidden = !mismatch;
+        if (!mismatch) return;
+        const name = chosen.textContent.split(' · ')[0].trim();
+        const unitName = (id) => [...unit.options].find((option) => option.value === id)?.textContent.trim();
+        unitWarning.textContent = `Jabatan ${name} terdaftar di unit ${unitName(positionUnit)}. Pilih unit itu, pilih jabatan lain, atau ubah dulu unit jabatannya di Jabatan & unit.`;
+    };
+    position?.addEventListener('change', () => {
+        const positionUnit = position.selectedOptions[0]?.dataset.unit;
+        if (unit && positionUnit) unit.value = positionUnit;
+        checkUnit();
+    });
+    unit?.addEventListener('change', checkUnit);
+    checkUnit();
+    position?.addEventListener('change', () => {
+        const parent = position.selectedOptions[0]?.dataset.parent;
+        if (!manager || manager.value || !parent) return;
+        const match = [...manager.options].find((option) => option.dataset.position === parent);
+        if (match) manager.value = match.value;
+    });
+}
+
+/* Alur persetujuan: tampilkan pilihan yang sesuai dengan caranya */
+document.querySelectorAll('[data-approval-form]').forEach((form) => {
+    form.addEventListener('change', ({ target }) => {
+        if (target.name !== 'approval_mode') return;
+        form.querySelectorAll('[data-mode]').forEach((part) => {
+            part.hidden = part.dataset.mode !== target.value;
+            part.querySelectorAll('select, input').forEach((field) => (field.disabled = part.hidden));
+        });
+    });
+});
+
+/* Isi koordinat lokasi kerja dari posisi perangkat */
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-use-location]');
+    if (!button) return;
+    const form = button.closest('form');
+    const note = $('[data-location-note]', form);
+    note.textContent = 'Mencari posisi…';
+    navigator.geolocation?.getCurrentPosition(
+        ({ coords }) => {
+            form.elements.latitude.value = coords.latitude.toFixed(7);
+            form.elements.longitude.value = coords.longitude.toFixed(7);
+            note.textContent = `Posisi terisi, akurasi sekitar ${Math.round(coords.accuracy)} m.`;
+        },
+        () => (note.textContent = 'Posisi tidak bisa dibaca. Izinkan akses lokasi atau isi koordinat dari Google Maps.'),
+        { enableHighAccuracy: true, timeout: 15000 },
+    );
+});
+
+/* Absen dari web: posisi GPS + foto, diperiksa ulang di server */
+const clock = $('#clock-dialog');
+if (clock) {
+    const form = $('form', clock);
+    const video = $('video', clock);
+    const preview = $('[data-preview]', clock);
+    const position = $('[data-position]', clock);
+    const submit = $('[data-submit]', clock);
+    const shoot = $('[data-shoot]', clock);
+    const retake = $('[data-retake]', clock);
+    const upload = $('[data-upload]', clock);
+    const file = form.elements.photo;
+    const site = form.elements.work_site_id;
+    let stream = null;
+    let coords = null;
+    let insideRadius = false;
+
+    const metres = (a, b) => {
+        const rad = (degree) => (degree * Math.PI) / 180;
+        const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+        return Math.round(12742000 * Math.asin(Math.sqrt(h)));
+    };
+    const refresh = () => (submit.disabled = !(insideRadius && file.files.length));
+    const showDistance = () => {
+        if (!coords) return;
+        const { lat, lng, radius, name } = site.selectedOptions ? site.selectedOptions[0].dataset : site.dataset;
+        const distance = metres({ lat: coords.latitude, lng: coords.longitude }, { lat: +lat, lng: +lng });
+        insideRadius = distance <= +radius;
+        position.textContent = insideRadius
+            ? `${distance} m dari ${name}, di dalam radius.`
+            : `${distance.toLocaleString('id-ID')} m dari ${name}. Mendekatlah sampai kurang dari ${radius} m.`;
+        position.classList.toggle('text-danger', !insideRadius);
+        refresh();
+    };
+    const locate = () => {
+        coords = null;
+        insideRadius = false;
+        position.textContent = 'Mencari posisi Anda…';
+        position.classList.remove('text-danger');
+        const fail = (message) => {
+            position.textContent = message;
+            position.classList.add('text-danger');
+        };
+        if (!navigator.geolocation) return fail('Peramban ini tidak mendukung lokasi.');
+        navigator.geolocation.getCurrentPosition(
+            (result) => {
+                coords = result.coords;
+                form.elements.latitude.value = coords.latitude;
+                form.elements.longitude.value = coords.longitude;
+                form.elements.accuracy_meters.value = Math.min(1000, Math.round(coords.accuracy));
+                showDistance();
+            },
+            (error) => fail(error.code === 1 ? 'Akses lokasi ditolak. Izinkan lokasi untuk situs ini, lalu cari ulang.' : 'Posisi belum ditemukan. Coba cari ulang.'),
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+        );
+    };
+    const stopCamera = () => {
+        stream?.getTracks().forEach((track) => track.stop());
+        stream = null;
+    };
+    const startCamera = async () => {
+        preview.hidden = true;
+        retake.hidden = true;
+        file.value = '';
+        refresh();
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 720 }, audio: false });
+            if (!clock.open) return stopCamera();
+            video.srcObject = stream;
+            video.hidden = false;
+            shoot.hidden = false;
+            upload.hidden = true;
+        } catch {
+            video.hidden = true;
+            shoot.hidden = true;
+            upload.hidden = false;
+        }
+    };
+    const showPhoto = () => {
+        if (!file.files.length) return;
+        preview.src = URL.createObjectURL(file.files[0]);
+        preview.hidden = false;
+        video.hidden = true;
+        shoot.hidden = true;
+        refresh();
+    };
+
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('[data-clock]')) return;
+        clock.showModal();
+        locate();
+        startCamera();
+    });
+    shoot.addEventListener('click', () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        canvas.toBlob(
+            (blob) => {
+                const transfer = new DataTransfer();
+                transfer.items.add(new File([blob], 'selfie.jpg', { type: 'image/jpeg' }));
+                file.files = transfer.files;
+                stopCamera();
+                showPhoto();
+                retake.hidden = false;
+            },
+            'image/jpeg',
+            0.85,
+        );
+    });
+    retake.addEventListener('click', startCamera);
+    file.addEventListener('change', showPhoto);
+    site.addEventListener?.('change', showDistance);
+    $('[data-relocate]', clock).addEventListener('click', locate);
+    clock.addEventListener('close', stopCamera);
+}
+
+/* Kotak centang yang memunculkan isian lain */
+document.addEventListener('change', (event) => {
+    const target = event.target.dataset?.toggleTarget;
+    if (target) document.getElementById(target)?.classList.toggle('hidden', !event.target.checked);
+});
+
+/* Tanda tangan di layar: digambar dengan mouse, pena, atau jari, dikirim sebagai PNG */
+document.querySelectorAll('[data-signature]').forEach((box) => {
+    const canvas = box.querySelector('canvas');
+    const field = box.querySelector('input[type=hidden]');
+    const pen = canvas.getContext('2d');
+    let drawing = false;
+    let sized = false;
+    const fit = () => {
+        const ratio = window.devicePixelRatio || 1;
+        const { width, height } = canvas.getBoundingClientRect();
+        if (!width) return;
+        sized = true;
+        canvas.width = width * ratio;
+        canvas.height = height * ratio;
+        pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+        pen.lineWidth = 2.2;
+        pen.lineCap = 'round';
+        pen.lineJoin = 'round';
+        pen.strokeStyle = '#141b3a';
+        field.value = '';
+    };
+    const point = (event) => {
+        const area = canvas.getBoundingClientRect();
+        return [event.clientX - area.left, event.clientY - area.top];
+    };
+    canvas.addEventListener('pointerdown', (event) => {
+        if (!sized) fit();
+        drawing = true;
+        canvas.setPointerCapture(event.pointerId);
+        pen.beginPath();
+        pen.moveTo(...point(event));
+    });
+    canvas.addEventListener('pointermove', (event) => {
+        if (!drawing) return;
+        pen.lineTo(...point(event));
+        pen.stroke();
+    });
+    const stop = () => {
+        if (!drawing) return;
+        drawing = false;
+        field.value = canvas.toDataURL('image/png');
+    };
+    canvas.addEventListener('pointerup', stop);
+    canvas.addEventListener('pointercancel', stop);
+    box.querySelector('[data-signature-clear]')?.addEventListener('click', fit);
+    box.closest('dialog')?.addEventListener('toggle', () => requestAnimationFrame(fit));
+    requestAnimationFrame(fit);
+});
+
+/* Kasbon: plafon karyawan yang dipilih, biaya admin, dan yang diterima */
+document.querySelectorAll('[data-cash-advance]').forEach((form) => {
+    const rupiah = (value) => 'Rp ' + Math.round(value).toLocaleString('id-ID');
+    const fee = Number(form.dataset.fee) || 0;
+    const amount = form.querySelector('[data-amount]');
+    const show = (name, text) => form.querySelectorAll(`[data-calc="${name}"], [data-quote="${name}"]`).forEach((node) => (node.textContent = text));
+    const calculate = () => {
+        const value = Number(amount.value.replace(/\D/g, '')) || 0;
+        const cut = Math.round((value * fee) / 100);
+        show('amount', rupiah(value));
+        show('fee', '− ' + rupiah(cut));
+        show('net', rupiah(value - cut));
+    };
+    amount?.addEventListener('input', calculate);
+    calculate();
+    const employee = form.querySelector('[data-quote-employee]');
+    const box = form.querySelector('[data-quote-box]');
+    const quote = async () => {
+        box.classList.toggle('hidden', !employee.value);
+        if (!employee.value) return;
+        show('available', 'Menghitung…');
+        show('explain', '');
+        try {
+            const answer = await fetch(`${form.dataset.quoteUrl}/${employee.value}`, { headers: { Accept: 'application/json' } }).then((response) => response.json());
+            const basis = answer.basis === 'prorated' ? `${answer.paid_days} dari ${answer.full_days} hari kerja dibayar bulan ini` : 'gaji pokok sebulan';
+            show('available', rupiah(answer.available));
+            show('explain', `${answer.basis_label}: ${basis}, dasar ${rupiah(answer.base)} × ${answer.percent}%` + (answer.outstanding > 0 ? `, dikurangi kasbon belum terpotong ${rupiah(answer.outstanding)}.` : '.'));
+        } catch {
+            show('available', 'Tidak bisa dihitung');
+        }
+    };
+    employee?.addEventListener('change', quote);
+    if (employee?.value) quote();
+});
+
+/* Formulir transaksi aset: ganti cabang memuat ulang daftar, cari dan pilih unit, harga standar item */
+document.querySelectorAll('select[data-reload]').forEach((select) => {
+    select.addEventListener('change', () => {
+        const url = new URL(location.href);
+        url.searchParams.set(select.dataset.reload, select.value);
+        url.searchParams.delete('asset');
+        location.assign(url);
+    });
+});
+document.querySelectorAll('form[data-asset-form]').forEach((form) => {
+    const rows = [...form.querySelectorAll('tr[data-asset-row]')];
+    const boxes = () => rows.map((row) => row.querySelector('input[name="asset_ids[]"]'));
+    const counter = form.querySelector('[data-picked]');
+    const all = form.querySelector('[data-check-all]');
+    const count = () => {
+        if (counter) counter.textContent = `${boxes().filter((box) => box.checked).length} dipilih`;
+    };
+    form.querySelector('[data-asset-search]')?.addEventListener('input', (event) => {
+        const words = event.target.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+        rows.forEach((row) => (row.hidden = !words.every((word) => row.dataset.text.includes(word))));
+    });
+    all?.addEventListener('change', () => {
+        rows.filter((row) => !row.hidden).forEach((row) => (row.querySelector('input[name="asset_ids[]"]').checked = all.checked));
+        count();
+    });
+    form.addEventListener('change', (event) => {
+        if (event.target.name === 'asset_ids[]') count();
+    });
+    rows.forEach((row) => {
+        row.addEventListener('click', (event) => {
+            if (event.target.closest('a, input, label, button')) return;
+            const box = row.querySelector('input[name="asset_ids[]"]');
+            box.checked = !box.checked;
+            count();
+        });
+    });
+    const item = form.querySelector('[data-item-cost]');
+    item?.addEventListener('change', () => {
+        const cost = item.selectedOptions[0]?.dataset.cost;
+        const field = form.querySelector('[name="unit_cost"]');
+        if (field && cost && Number(cost) > 0 && !field.value) {
+            field.value = cost;
+            formatMoney(form);
+        }
+    });
+});
+document.querySelectorAll('form[data-fiscal-life]').forEach((form) => {
+    const lives = { 1: 48, 2: 96, 3: 192, 4: 240 };
+    form.querySelector('[data-fiscal]')?.addEventListener('change', (event) => {
+        if (lives[event.target.value]) form.querySelector('[name="useful_life_months"]').value = lives[event.target.value];
+    });
+});
+
+/* Mode terang, gelap, atau ikuti perangkat (setTheme ada di partials/theme) */
+const markTheme = () => document.querySelectorAll('[data-theme-set]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeSet === (document.documentElement.dataset.themeChoice || 'system'))));
+markTheme();
+document.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-theme-set]');
+    if (button && window.setTheme) {
+        window.setTheme(button.dataset.themeSet);
+        markTheme();
+    }
+});
+
+/* Tombol mata untuk menampilkan password */
+document.querySelectorAll('[data-reveal]').forEach((box) => {
+    const input = box.querySelector('input');
+    const button = box.querySelector('button');
+    button.addEventListener('click', () => {
+        const shown = input.type === 'password';
+        input.type = shown ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(shown));
+        button.setAttribute('aria-label', shown ? 'Sembunyikan password' : 'Tampilkan password');
+        box.querySelectorAll('[data-shown]').forEach((icon) => icon.classList.toggle('hidden', icon.dataset.shown !== String(shown)));
+    });
+});
+
+/* Bagan struktur organisasi: muat selebar layar saat dibuka, tombol − / + untuk mengubah ukuran,
+   lalu geser ke kartu puncak bila masih lebih lebar dari layar. */
+document.querySelectorAll('[data-org-scroll]').forEach((box) => {
+    const tree = box.querySelector('.org-tree');
+    const board = box.closest('.org-board');
+    const fitButton = board?.querySelector('[data-zoom=fit]');
+    if (!tree) {
+        return;
+    }
+    let scale = 1;
+    const apply = (value) => {
+        scale = Math.min(Math.max(Math.round(value * 100) / 100, 0.4), 1.5);
+        tree.style.zoom = scale;
+        const root = tree.querySelector('.org-card');
+        if (root && box.scrollWidth > box.clientWidth) {
+            const offset = root.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
+            box.scrollLeft = offset - (box.clientWidth - root.getBoundingClientRect().width) / 2;
+        }
+    };
+    const fit = () => {
+        tree.style.zoom = 1;
+        apply(Math.max(Math.min(1, box.clientWidth / tree.scrollWidth), 0.55));
+        fitButton?.setAttribute('aria-pressed', 'true');
+    };
+    board?.querySelectorAll('[data-zoom]').forEach((button) => button.addEventListener('click', () => {
+        if (button.dataset.zoom === 'fit') {
+            fit();
+            return;
+        }
+        apply(scale + (button.dataset.zoom === 'in' ? 0.1 : -0.1));
+        fitButton?.setAttribute('aria-pressed', 'false');
+    }));
+    fit();
+});
+/* Jam kerja: memilih "Libur 1 hari" mencentang semua hari lain sebagai hari kerja, dan mengisi nama bila masih kosong */
+document.querySelectorAll('[data-day-off]').forEach((select) => {
+    select.addEventListener('change', () => {
+        const form = select.form;
+        if (!select.value) {
+            return;
+        }
+        form.querySelectorAll('input[name="work_days[]"]').forEach((box) => (box.checked = box.value !== select.value));
+        const label = select.selectedOptions[0].textContent.trim();
+        const name = form.querySelector('[name="name"]');
+        const code = form.querySelector('[name="code"]');
+        if (name && !name.value) {
+            name.value = label;
+        }
+        if (code && !code.value) {
+            code.value = label.toUpperCase().replace(/\s+/g, '-');
+        }
+    });
+    select.form.querySelectorAll('input[name="work_days[]"]').forEach((box) => box.addEventListener('change', () => {
+        const off = [...select.form.querySelectorAll('input[name="work_days[]"]:not(:checked)')];
+        select.value = off.length === 1 ? off[0].value : '';
+    }));
+});
+
+// Number fields (NIK, NPWP, rekening, nomor HP): only digits, plus the characters named in data-digits.
+document.addEventListener('input', (event) => {
+    const field = event.target.closest?.('[data-digits]');
+    if (!field) {
+        return;
+    }
+    const extra = (field.dataset.digits || '').replace(/[-\]\^]/g, '\$&');
+    const cleaned = field.value.replace(new RegExp(`[^0-9${extra}]`, 'g'), '');
+    if (cleaned !== field.value) {
+        field.value = cleaned;
+    }
+});
+
+/* Chat: badge di header, gelembung pesan masuk, dan notifikasi desktop di semua halaman */
+const chatPoll = $('[data-chat-poll]');
+if (chatPoll) {
+    const badge = $('[data-chat-badge]');
+    const bubbles = $('[data-chat-bubbles]');
+    const pageTitle = document.title;
+    const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    const open = (id) => {
+        if (window.chatOpen) return window.chatOpen(id);
+        if (window.chatWidget) return window.chatWidget.open(id);
+        location.href = `${chatPoll.dataset.chatUrl}?c=${id}`;
+    };
+    const bubble = (message) => {
+        const note = document.createElement('div');
+        note.className = 'chat-toast';
+        note.setAttribute('role', 'button');
+        note.innerHTML = `<span class="chat-avatar" style="background:${escape(message.color)}">${escape(message.initials)}</span>
+            <div class="chat-toast-body"><p class="chat-toast-title">${escape(message.title)}</p>
+            <p class="chat-toast-text">${message.type === 'group' ? `<b>${escape(message.sender.split(' ')[0])}:</b> ` : ''}${escape(message.body)}</p></div>
+            <button type="button" class="-mt-1 -mr-1 rounded-full p-1 text-[#8696a0] hover:bg-black/5" aria-label="Tutup" data-dismiss>✕</button>`;
+        note.addEventListener('click', (event) => {
+            note.remove();
+            if (!event.target.closest('[data-dismiss]')) open(message.conversation_id);
+        });
+        bubbles.append(note);
+        while (bubbles.children.length > 3) bubbles.firstElementChild.remove();
+        setTimeout(() => note.remove(), 8000);
+    };
+    const tick = async () => {
+        const desktop = 'Notification' in window && Notification.permission === 'granted';
+        if (document.hidden && !desktop) return;
+        const since = Number(localStorage.getItem('chat-seen') || 0);
+        try {
+            const response = await fetch(`${chatPoll.dataset.url}?since=${since}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!response.ok) return;
+            const { data } = await response.json();
+            badge.hidden = data.unread === 0;
+            badge.textContent = data.unread > 99 ? '99+' : String(data.unread);
+            document.title = (data.unread ? `(${data.unread}) ` : '') + pageTitle;
+            window.chatUnread = data.unread;
+            window.dispatchEvent(new CustomEvent('chat:unread', { detail: data.unread }));
+            if (Number(localStorage.getItem('chat-seen') || 0) !== since) return;
+            localStorage.setItem('chat-seen', String(Math.max(since, data.latest_id)));
+            const openId = window.chatOpenConversation?.() ?? window.chatWidget?.openId();
+            for (const message of data.incoming) {
+                if (message.conversation_id === openId) continue;
+                if (document.hidden && desktop) {
+                    const shown = new Notification(message.title, { body: (message.type === 'group' ? `${message.sender}: ` : '') + message.body, tag: `chat-${message.conversation_id}` });
+                    shown.onclick = () => {
+                        window.focus();
+                        open(message.conversation_id);
+                    };
+                } else {
+                    bubble(message);
+                }
+            }
+        } catch {
+            /* dicoba lagi pada putaran berikutnya */
+        }
+    };
+    tick();
+    setInterval(tick, 6000);
+}
+
+if ($('[data-chat-app]')) {
+    import('./chat.js');
+}
+
+if ($('[data-chat-widget]')) {
+    import('./chat-widget.js');
+}
+
+if ($('[data-superuser]')) {
+    import('./superuser.js');
+}
+
+/* Gerak tombol: cahaya lembut mengikuti titik kursor atau sentuhan (--mx, --my), dan tetap menyala sebentar
+   setelah disentuh di layar sentuh, karena di sana tidak ada efek hover. */
+const PRESSABLE = '.btn, .btn-icon, .nav-item';
+const placeGlow = (event) => {
+    const target = event.target.closest?.(PRESSABLE);
+    if (!target) return null;
+    const rect = target.getBoundingClientRect();
+    target.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+    target.style.setProperty('--my', `${event.clientY - rect.top}px`);
+    return target;
+};
+document.addEventListener('pointermove', placeGlow, { passive: true });
+document.addEventListener('pointerdown', (event) => {
+    const target = placeGlow(event);
+    if (!target) return;
+    target.classList.add('is-pressed');
+    const release = () => setTimeout(() => target.classList.remove('is-pressed'), event.pointerType === 'touch' ? 260 : 0);
+    target.addEventListener('pointerup', release, { once: true });
+    target.addEventListener('pointercancel', release, { once: true });
+}, { passive: true });
+
+/* Buka menu lebih cepat: halaman tujuan diambil lebih dulu saat kursor berhenti di atas menu (65 ms) atau saat jari
+   mulai menyentuhnya, sehingga ketika klik selesai halamannya sudah siap. Hanya tautan menu (GET biasa). */
+const PREFETCHABLE = '.nav-item[href], [data-prefetch] a[href]';
+const prefetched = new Set();
+const prefetch = (link) => {
+    const url = new URL(link.href, location.href);
+    if (url.origin !== location.origin || url.href === location.href || prefetched.has(url.href) || navigator.connection?.saveData) return;
+    prefetched.add(url.href);
+    // Chrome dan WebView Android memakai aturan spekulasi (dipakai langsung saat halaman dibuka); peramban lain <link rel=prefetch>.
+    if (HTMLScriptElement.supports?.('speculationrules')) {
+        document.head.append(Object.assign(document.createElement('script'), { type: 'speculationrules', textContent: JSON.stringify({ prefetch: [{ urls: [url.href] }] }) }));
+    } else {
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: url.href, as: 'document' }));
+    }
+};
+let hoverTimer = null;
+document.addEventListener('pointerover', (event) => {
+    const link = event.target.closest?.(PREFETCHABLE);
+    if (!link || event.pointerType === 'touch') return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(() => prefetch(link), 65);
+});
+document.addEventListener('pointerout', () => clearTimeout(hoverTimer));
+document.addEventListener('touchstart', (event) => {
+    const link = event.target.closest?.(PREFETCHABLE);
+    if (link) prefetch(link);
+}, { passive: true });

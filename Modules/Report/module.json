@@ -1,0 +1,9 @@
+{
+    "name": "Report",
+    "alias": "report",
+    "description": "Reports for the Super Admin, starting with the activity log",
+    "keywords": [],
+    "priority": 2,
+    "providers": [],
+    "files": []
+}

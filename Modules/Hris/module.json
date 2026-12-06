@@ -1,0 +1,9 @@
+{
+    "name": "Hris",
+    "alias": "hris",
+    "description": "Human resources information system",
+    "keywords": [],
+    "priority": 0,
+    "providers": [],
+    "files": []
+}

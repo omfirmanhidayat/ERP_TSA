@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class WorkShift extends Model
+{
+    /** ISO weekday number => short label. */
+    public const DAYS = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 7 => 'Min'];
+
+    /** ISO weekday number => full name. */
+    public const DAY_NAMES = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
+
+    protected $fillable = ['code', 'name', 'start_time', 'end_time', 'late_tolerance_minutes', 'work_days', 'is_default', 'is_active'];
+
+    protected function casts(): array
+    {
+        return ['work_days' => 'array', 'is_default' => 'boolean', 'is_active' => 'boolean'];
+    }
+
+    public function employees(): HasMany
+    {
+        return $this->hasMany(Employee::class);
+    }
+
+    /** The shift used for employees without one of their own. */
+    public static function fallback(): ?self
+    {
+        return self::where('is_active', true)->orderByDesc('is_default')->orderBy('id')->first();
+    }
+
+    public function worksOn(CarbonInterface $date): bool
+    {
+        return in_array($date->dayOfWeekIso, array_map('intval', $this->work_days), true);
+    }
+
+    public function startsAt(CarbonInterface $date): CarbonImmutable
+    {
+        return CarbonImmutable::parse($date->toDateString().' '.$this->start_time);
+    }
+
+    public function endsAt(CarbonInterface $date): CarbonImmutable
+    {
+        return CarbonImmutable::parse($date->toDateString().' '.$this->end_time);
+    }
+
+    public function hours(): string
+    {
+        return substr($this->start_time, 0, 5).'–'.substr($this->end_time, 0, 5);
+    }
+
+    /** Readable day range, e.g. "Sen–Sab" or "Sen, Rab, Jum". */
+    public function dayRange(): string
+    {
+        $days = array_map('intval', $this->work_days);
+        sort($days);
+        if ($this->dayOff() !== null && $this->dayOff() !== 7) {
+            return 'Libur '.self::DAY_NAMES[$this->dayOff()];
+        }
+        if (count($days) > 2 && end($days) - $days[0] === count($days) - 1) {
+            return self::DAYS[$days[0]].'–'.self::DAYS[end($days)];
+        }
+
+        return implode(', ', array_map(fn (int $day) => self::DAYS[$day], $days));
+    }
+
+    /** The one day off when the shift works six days a week, otherwise null. */
+    public function dayOff(): ?int
+    {
+        $off = array_values(array_diff(array_keys(self::DAYS), array_map('intval', $this->work_days)));
+
+        return count($off) === 1 ? $off[0] : null;
+    }
+}

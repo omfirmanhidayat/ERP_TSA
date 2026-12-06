@@ -1,0 +1,60 @@
+<?php
+
+use App\Http\Controllers\Api\MobileAccountController;
+use App\Http\Controllers\Api\MobileAssetController;
+use App\Http\Controllers\Api\MobileAuthController;
+use App\Http\Controllers\Api\MobileHrisController;
+use App\Http\Controllers\Api\MobileTeamController;
+use App\Http\Controllers\MobileWebController;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('mobile')->group(function () {
+    Route::post('/login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
+
+    Route::middleware('mobile.token')->group(function () {
+        Route::post('/logout', [MobileAuthController::class, 'logout']);
+        Route::get('/me', [MobileHrisController::class, 'me']);
+        Route::post('/web-link', [MobileWebController::class, 'link']);
+
+        Route::get('/home', [MobileHrisController::class, 'home']);
+        Route::get('/attendance', [MobileHrisController::class, 'attendance']);
+        Route::get('/attendance/today', [MobileHrisController::class, 'attendanceToday']);
+        Route::post('/attendance/check-in', [MobileHrisController::class, 'checkIn']);
+        Route::post('/attendance/check-out', [MobileHrisController::class, 'checkOut']);
+        Route::get('/corrections', [MobileHrisController::class, 'corrections']);
+        Route::post('/corrections', [MobileHrisController::class, 'submitCorrection']);
+
+        Route::get('/reference-lists', [MobileHrisController::class, 'referenceLists']);
+        Route::get('/requests', [MobileHrisController::class, 'requests']);
+        Route::post('/leave-requests', [MobileHrisController::class, 'submitRequest'])->defaults('type', 'leave');
+        Route::post('/permit-requests', [MobileHrisController::class, 'submitRequest'])->defaults('type', 'permit');
+        Route::get('/cash-advance/quote', [MobileHrisController::class, 'cashAdvanceQuote']);
+        Route::post('/cash-advance-requests', [MobileHrisController::class, 'submitRequest'])->defaults('type', 'cash_advance');
+        Route::get('/assets', [MobileHrisController::class, 'assets']);
+        Route::post('/asset-requests', [MobileHrisController::class, 'submitRequest'])->defaults('type', 'asset');
+        Route::post('/overtime-requests', [MobileHrisController::class, 'submitRequest'])->defaults('type', 'overtime');
+        Route::delete('/requests/{type}/{id}', [MobileHrisController::class, 'cancelRequest'])->whereIn('type', ['leave', 'permit', 'cash_advance', 'overtime', 'asset'])->whereNumber('id');
+        Route::get('/requests/{type}/{id}/attachment', [MobileTeamController::class, 'attachment'])->whereIn('type', ['leave', 'permit'])->whereNumber('id');
+
+        Route::get('/payslips', [MobileHrisController::class, 'payslips']);
+        Route::get('/payslips/{item}', [MobileHrisController::class, 'payslip']);
+
+        Route::post('/password', [MobileAccountController::class, 'password'])->middleware('throttle:6,1,password');
+        Route::get('/notifications', [MobileAccountController::class, 'notifications']);
+        Route::post('/notifications/read', [MobileAccountController::class, 'markRead']);
+
+        Route::get('/asset-overview', [MobileAssetController::class, 'overview']);
+        Route::get('/asset-list', [MobileAssetController::class, 'index']);
+        Route::get('/asset-list/{asset}', [MobileAssetController::class, 'show'])->whereNumber('asset');
+        Route::get('/asset-requests', [MobileAssetController::class, 'requests']);
+
+        Route::get('/team', [MobileTeamController::class, 'index']);
+        Route::get('/approvals', [MobileTeamController::class, 'approvals']);
+        Route::post('/approvals/{id}/action', [MobileTeamController::class, 'decide'])->whereNumber('id');
+        Route::post('/corrections/{correction}/action', [MobileTeamController::class, 'decideCorrection']);
+
+        Route::prefix('chat')->name('mobile.chat.')->group(function () {
+            require base_path('routes/chat.php');
+        });
+    });
+});

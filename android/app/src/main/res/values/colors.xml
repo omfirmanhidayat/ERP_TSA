@@ -1,0 +1,59 @@
+<resources>
+    <!-- Mengikuti DESIGN.md (gaya DeepSeek): kanvas #f9f8f8 dengan langit biru pucat, kartu kaca putih tembus pandang,
+         satu warna kobalt untuk aksi utama, teks ink #1e232c. Nama warna lama dipertahankan agar semua layar tetap
+         memakai token yang sama; "chrome" kini header kaca langit (bukan bilah hitam). -->
+    <color name="white">#FFFFFF</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="pearl">#F3F5F9</color>
+    <color name="navy">#152443</color>
+    <color name="navy_2">#1E293A</color>
+    <color name="fiber">#3B6FE0</color>
+    <color name="fiber_dark">#2F5FC9</color>
+    <color name="fiber_soft">#E3EBFA</color>
+    <color name="focus">#4176E6</color>
+    <color name="sky">#BECFEA</color>
+    <color name="amber">#F2A541</color>
+    <color name="amber_ink">#8A5208</color>
+    <color name="amber_soft">#FDF3E3</color>
+    <color name="mist">#F9F8F8</color>
+    <color name="line">#C3CCD9</color>
+    <color name="line_2">#EAE9E9</color>
+    <color name="ink">#1E232C</color>
+    <color name="muted">#575757</color>
+    <color name="danger">#C0392B</color>
+    <color name="danger_soft">#FCEFED</color>
+    <color name="ok">#0F7A36</color>
+    <color name="ok_soft">#E9F6EE</color>
+    <!-- global-nav dan pita gelap di Beranda -->
+    <color name="chrome">#E6EDF8</color>
+    <color name="chrome_tile">#B8FFFFFF</color>
+    <color name="chrome_line">#C3CCD9</color>
+    <color name="chrome_ink">#152443</color>
+    <color name="chrome_muted">#575757</color>
+    <color name="status_present">#3B6FE0</color>
+    <color name="status_late">#D98A1F</color>
+    <color name="status_excused">#8FA8EE</color>
+    <color name="status_absent">#C0392B</color>
+    <color name="status_idle">#B4BDD2</color>
+    <color name="wa_green">#00A884</color>
+    <color name="wa_green_dark">#008069</color>
+    <color name="wa_badge">#25D366</color>
+    <color name="wa_bg">#EFEAE2</color>
+    <color name="wa_out">#D9FDD3</color>
+    <color name="wa_in">#FFFFFF</color>
+    <color name="wa_tick">#53BDEB</color>
+    <color name="wa_text">#111B21</color>
+    <color name="wa_muted">#667781</color>
+    <color name="wa_system">#FFF5C4</color>
+    <color name="wa_day">#FFFFFF</color>
+    <color name="wa_panel">#F0F2F5</color>
+    <color name="wa_chip">#E7FCE3</color>
+    <color name="glass">#DBFFFFFF</color>
+    <color name="glass_edge">#14152443</color>
+    <color name="pill">#E9EEF7</color>
+    <color name="soft">#81858C</color>
+    <color name="sky_top">#99BECFEA</color>
+    <color name="primary_fill">#3B6FE0</color>
+    <color name="primary_ink">#FFFFFF</color>
+    <color name="ripple">#2E3B6FE0</color>
+</resources>

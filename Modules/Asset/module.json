@@ -1,0 +1,9 @@
+{
+    "name": "Asset",
+    "alias": "asset",
+    "description": "Fixed assets: register, movements, hand-overs, losses and depreciation",
+    "keywords": [],
+    "priority": 1,
+    "providers": [],
+    "files": []
+}
