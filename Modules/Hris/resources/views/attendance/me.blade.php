@@ -5,7 +5,7 @@
     $step = ! $record?->check_in_at ? 'in' : (! $record->check_out_at ? 'out' : 'done');
     $clockLabel = $step === 'in' ? 'Absen masuk' : 'Absen pulang';
     $clockSites = $step === 'out' && $record->site ? collect([$record->site]) : $sites;
-    $canClock = $step !== 'done' && $clockSites->isNotEmpty();
+    $canClock = $step !== 'done' && $clockSites->isNotEmpty() && ($step !== 'in' || $checkIn['open']);
     $headline = match (true) {
         $step === 'done' => 'Absensi hari ini lengkap',
         $step === 'out' => 'Anda masuk pukul '.$record->check_in_at->format('H:i'),
@@ -35,6 +35,7 @@
                     @endif
                     @if ($record?->late_minutes)<span class="font-semibold text-amber-ink">Terlambat {{ $record->late_minutes }} menit.</span>@endif
                 </p>
+                @if ($step === 'in' && ! $checkIn['open'])<p class="mt-2 text-[13px] text-amber-ink">{{ $checkIn['message'] }}</p>@elseif ($step === 'in' && $checkIn['hours'])<p class="num mt-1 text-[12px] text-muted">Absen masuk bisa dilakukan pukul {{ $checkIn['hours'] }}.</p>@endif
                 @if ($step !== 'done' && $clockSites->isEmpty())<p class="mt-2 text-[13px] text-amber-ink">Lokasi absen Anda belum diatur. Hubungi HR.</p>@endif
             </div>
             @if ($canClock)<button type="button" data-clock class="btn btn-primary h-10 w-full px-5 text-sm sm:w-auto"><x-icon name="camera" />{{ $clockLabel }}</button>@endif
@@ -68,7 +69,7 @@
             @csrf
             <h2 class="text-base font-bold">Ajukan koreksi absensi</h2>
             <div class="mt-4 grid grid-cols-2 gap-4">
-                <x-field name="work_date" label="Tanggal" class="col-span-2"><x-input name="work_date" type="date" :min="$correctableFrom->toDateString()" :max="today()->toDateString()" required /></x-field>
+                <x-field name="work_date" label="Tanggal" class="col-span-2" :hint="$correctionRule"><x-input name="work_date" type="date" :min="$correctableFrom->toDateString()" :max="today()->toDateString()" required /></x-field>
                 <x-field name="check_in_time" label="Jam masuk"><x-input name="check_in_time" type="time" :value="substr($today->shift?->start_time ?? '', 0, 5)" required /></x-field>
                 <x-field name="check_out_time" label="Jam pulang"><x-input name="check_out_time" type="time" :value="substr($today->shift?->end_time ?? '', 0, 5)" /></x-field>
                 <x-field name="reason" label="Alasan" class="col-span-2"><textarea id="reason" name="reason" rows="3" required minlength="5" maxlength="1000" class="input">{{ old('reason') }}</textarea></x-field>

@@ -258,7 +258,7 @@ class ConversationScreen(app: MainActivity, private val id: Int, title: String) 
     }
     private val messages = app.column { setPadding(app.dp(10), app.dp(8), app.dp(10), app.dp(10)) }
     private val scroll = ScrollView(app).apply {
-        setBackgroundColor(app.getColor(R.color.wa_bg))
+        ChatWallpaper.into(app, this)
         isFillViewport = true
         addView(messages)
     }

@@ -151,8 +151,6 @@ abstract class RequestForm(app: MainActivity, protected val type: RequestType) :
         return app.api.post(type.path, values, attachment?.file).text("message") ?: "Pengajuan dikirim."
     }
 
-    override fun finished() = app.open(Tab.REQUESTS)
-
     protected open fun extra(): Map<String, String?> = emptyMap()
 
     override fun missing(): Pair<Field, String>? = when {

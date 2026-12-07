@@ -14,8 +14,8 @@ android {
         applicationId = "id.tsa.hris"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.8.0"
+        versionCode = 15
+        versionName = "0.8.5"
         buildConfigField("String", "API_BASE_URL", "\"${mobileApiBaseUrl.get()}\"")
     }
     buildTypes {

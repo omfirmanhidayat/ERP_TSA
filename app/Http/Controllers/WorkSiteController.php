@@ -36,9 +36,28 @@ class WorkSiteController extends Controller
         return redirect()->route('hris.work-sites.index')->with('status', 'Lokasi kerja disimpan.');
     }
 
+    /**
+     * The checklist of one site: the employees left checked work there from today, an unchecked one is released
+     * from this site only, so nobody has to be opened one by one.
+     */
     public function assign(Request $request, int $siteId): RedirectResponse
     {
-        return $this->place($request, WorkSite::findOrFail($siteId));
+        $site = WorkSite::findOrFail($siteId);
+        $data = $request->validate([
+            'employee_ids' => ['nullable', 'array'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
+        ]);
+        $chosen = array_values(array_unique(array_map('intval', $data['employee_ids'] ?? [])));
+        $current = $site->currentEmployees()->pluck('employees.id')->all();
+        $added = array_values(array_diff($chosen, $current));
+        $released = array_values(array_diff($current, $chosen));
+
+        DB::transaction(function () use ($site, $added, $released) {
+            $this->add($site, $added);
+            $this->release($site, $released);
+        });
+
+        return redirect()->route('hris.work-sites.index')->with('status', $this->summary($site, count($added), $released));
     }
 
     /** From the list of employees without a site: the site is picked in the form. */
@@ -70,16 +89,57 @@ class WorkSiteController extends Controller
         ], ['employee_ids.required' => 'Pilih minimal satu karyawan.']);
         $new = array_diff(array_map('intval', $data['employee_ids']), $site->currentEmployees()->pluck('employees.id')->all());
 
-        DB::transaction(function () use ($new, $site) {
-            foreach ($new as $employeeId) {
-                DB::table('employee_work_sites')->updateOrInsert(
-                    ['employee_id' => $employeeId, 'work_site_id' => $site->id, 'effective_from' => today()->toDateString()],
-                    ['effective_until' => null, 'updated_at' => now(), 'created_at' => now()],
-                );
-            }
-        });
+        DB::transaction(fn () => $this->add($site, $new));
 
         return redirect()->route('hris.work-sites.index')->with('status', count($new)." karyawan ditugaskan ke {$site->name}.");
+    }
+
+    /** @param  array<int, int>  $employeeIds */
+    private function add(WorkSite $site, array $employeeIds): void
+    {
+        foreach ($employeeIds as $employeeId) {
+            DB::table('employee_work_sites')->updateOrInsert(
+                ['employee_id' => $employeeId, 'work_site_id' => $site->id, 'effective_from' => today()->toDateString()],
+                ['effective_until' => null, 'updated_at' => now(), 'created_at' => now()],
+            );
+        }
+    }
+
+    /**
+     * End the assignment the same way the employee's own Lokasi kerja tab does: one that started before today keeps
+     * its history and ends yesterday, one that starts today or later is removed.
+     *
+     * @param  array<int, int>  $employeeIds
+     */
+    private function release(WorkSite $site, array $employeeIds): void
+    {
+        if ($employeeIds === []) {
+            return;
+        }
+        $today = today()->toDateString();
+        $rows = DB::table('employee_work_sites')->where('work_site_id', $site->id)->whereIn('employee_id', $employeeIds)
+            ->where(fn ($query) => $query->whereNull('effective_until')->orWhereDate('effective_until', '>=', $today))->get();
+        foreach ($rows as $row) {
+            $query = DB::table('employee_work_sites')->where('id', $row->id);
+            $row->effective_from >= $today
+                ? $query->delete()
+                : $query->update(['effective_until' => today()->subDay()->toDateString(), 'updated_at' => now()]);
+        }
+    }
+
+    /** @param  array<int, int>  $released */
+    private function summary(WorkSite $site, int $added, array $released): string
+    {
+        if ($added === 0 && $released === []) {
+            return "Tidak ada perubahan di {$site->name}.";
+        }
+        $parts = array_filter([
+            $added ? "{$added} karyawan ditugaskan ke {$site->name}" : null,
+            $released ? count($released)." karyawan dilepas dari {$site->name}" : null,
+        ]);
+        $stranded = $released ? Employee::withoutSite()->whereIn('employees.id', $released)->count() : 0;
+
+        return ucfirst(implode(', ', $parts)).'.'.($stranded ? " {$stranded} di antaranya belum punya lokasi lain, jadi belum bisa absen." : '');
     }
 
     /** @return array<string, mixed> */

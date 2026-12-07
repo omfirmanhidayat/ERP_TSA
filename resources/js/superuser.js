@@ -375,3 +375,85 @@ function drawDiagram({ tables, relations }) {
         drawLinesFor(found.name);
     });
 }
+
+/* Latar chat: memilih berkas langsung memilih "Unggah gambar sendiri"; pilihan "Tanpa gambar" menampilkan pola polos */
+$$('input[type="file"][data-pick-custom]').forEach((input) => {
+    input.addEventListener('change', () => {
+        const option = $('[data-mode-option="custom"]', input.closest('[data-logo-card]'));
+        if (input.files?.length && option) option.checked = true;
+    });
+});
+$$('[data-mode-option]').forEach((option) => {
+    option.addEventListener('change', () => {
+        const card = option.closest('[data-logo-card]');
+        const preview = $('[data-image-preview]', card);
+        const showPicture = option.value !== 'none' && !!preview?.getAttribute('src');
+        if (preview) preview.hidden = !showPicture;
+        $$('[data-image-empty]', card).forEach((node) => (node.hidden = showPicture));
+    });
+});
+
+/* Tombol [data-copy] menyalin teksnya ke papan klip */
+$$('[data-copy]').forEach((button) => {
+    button.addEventListener('click', async () => {
+        const label = button.innerHTML;
+        try {
+            await navigator.clipboard.writeText(button.dataset.copy);
+            button.textContent = 'Tersalin';
+        } catch {
+            window.prompt('Salin tautan ini:', button.dataset.copy);
+        }
+        setTimeout(() => (button.innerHTML = label), 1600);
+    });
+});
+
+/* Aplikasi mobile: APK dikirim per potongan 1 MB (batas unggah server 2 MB), lalu form diterbitkan dengan nomor unggahannya */
+$$('form[data-apk-upload]').forEach((form) => {
+    const input = $('[data-apk-file]', form);
+    const bar = $('[data-apk-bar]', form);
+    const progress = $('[data-apk-progress]', form);
+    const error = $('[data-apk-error]', form);
+    const submit = $('[data-apk-submit]', form);
+    const size = Number(form.dataset.chunkBytes);
+    const token = document.querySelector('meta[name="csrf-token"]')?.content ?? '';
+    const fail = (message) => {
+        error.textContent = message;
+        error.hidden = false;
+        submit.disabled = false;
+    };
+    input.addEventListener('change', () => {
+        $('[data-apk-name]', form).textContent = input.files[0]?.name ?? '';
+        error.hidden = true;
+    });
+    form.addEventListener('submit', async (event) => {
+        if ($('[data-upload-id]', form).value) return;
+        event.preventDefault();
+        const file = input.files[0];
+        if (!file) return fail('Pilih berkas APK terlebih dahulu.');
+        if (!file.name.toLowerCase().endsWith('.apk')) return fail('Pilih berkas berakhiran .apk.');
+        submit.disabled = true;
+        error.hidden = true;
+        progress.hidden = false;
+        const upload = crypto.randomUUID?.() ?? String(Date.now()) + Math.random().toString(16).slice(2);
+        const total = Math.max(1, Math.ceil(file.size / size));
+        for (let index = 0; index < total; index++) {
+            const body = new FormData();
+            body.append('upload', upload);
+            body.append('index', index);
+            body.append('chunk', file.slice(index * size, (index + 1) * size), 'chunk.bin');
+            let response;
+            try {
+                response = await fetch(form.dataset.chunkUrl, { method: 'POST', body, headers: { 'X-CSRF-TOKEN': token, Accept: 'application/json' } });
+            } catch {
+                return fail('Koneksi terputus saat mengunggah. Coba lagi.');
+            }
+            if (!response.ok) {
+                const data = await response.json().catch(() => ({}));
+                return fail(Object.values(data.errors ?? {})[0]?.[0] ?? data.message ?? 'Unggahan gagal. Coba lagi.');
+            }
+            bar.style.width = Math.round(((index + 1) / total) * 100) + '%';
+        }
+        $('[data-upload-id]', form).value = upload;
+        form.submit();
+    });
+});

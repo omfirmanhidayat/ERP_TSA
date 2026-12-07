@@ -8,6 +8,7 @@ use App\Models\AttendanceRecord;
 use App\Models\Employee;
 use App\Models\Holiday;
 use App\Models\User;
+use App\Models\WorkShift;
 use App\Models\WorkSite;
 use App\Services\AttendanceBoard;
 use App\Services\AttendanceRecorder;
@@ -65,6 +66,28 @@ class AttendanceTest extends TestCase
         $this->post('/hris/me/check-in', $this->position(['latitude' => -6.21]))->assertSessionHasErrors('location');
         $this->post('/hris/me/check-in', $this->position(['work_site_id' => $other->id]))->assertForbidden();
         $this->assertSame(0, AttendanceRecord::count());
+    }
+
+    public function test_check_in_is_only_open_inside_the_shift_window(): void
+    {
+        WorkShift::where('is_default', true)->update(['check_in_opens_minutes' => 30, 'check_in_closes_minutes' => 120]);
+        $employee = $this->employee('Karyawan');
+        $this->actingAs($employee->user);
+
+        $this->travelTo('2026-12-02 07:00:00');
+        $this->get('/hris/me')->assertOk()->assertSee('Absen masuk baru dibuka pukul 07.30.')->assertDontSee('data-clock', false);
+        $this->post('/hris/me/check-in', $this->position())->assertSessionHasErrors('attendance');
+
+        $this->travelTo('2026-12-02 10:01:00');
+        $token = $this->postJson('/api/mobile/login', ['username' => $employee->user->username, 'password' => 'password', 'device_name' => 'Uji'])->json('access_token');
+        $this->getJson('/api/mobile/attendance/today', ['Authorization' => "Bearer {$token}"])->assertJsonPath('check_in.open', false);
+        $this->post('/hris/me/check-in', $this->position())->assertSessionHasErrors('attendance');
+        $this->assertSame(0, AttendanceRecord::count());
+
+        $this->travelTo('2026-12-02 09:30:00');
+        $this->get('/hris/me')->assertSee('data-clock', false)->assertSee('07.30–10.00');
+        $this->post('/hris/me/check-in', $this->position())->assertSessionHasNoErrors();
+        $this->assertSame(1, AttendanceRecord::count());
     }
 
     public function test_lateness_counts_from_shift_start_once_tolerance_has_passed(): void

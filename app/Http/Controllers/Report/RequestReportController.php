@@ -27,23 +27,34 @@ class RequestReportController extends Controller
     public function index(Request $request, string $type): View
     {
         $month = HrisEmployeeController::month($request);
-        $all = $this->rows($request, $type, $month, false);
-        $approved = $all->where('status', 'approved');
 
         return view('report::requests', [
             'type' => $type, 'title' => self::TITLES[$type], 'month' => $month,
             'rows' => $this->rows($request, $type, $month, true),
-            'stats' => [
-                'total' => $all->count(), 'approved' => $approved->count(), 'pending' => $all->where('status', 'pending')->count(),
-                'rejected' => $all->whereIn('status', ['rejected', 'cancelled'])->count(),
-                'size' => $approved->sum('size'), 'people' => $approved->pluck('employee_id')->unique()->count(),
-            ],
+            'stats' => $this->stats($request, $type, $month),
             'kinds' => match ($type) {
                 'overtime' => collect(EmployeeRequests::OVERTIME_DAYS)->map(fn (array $day) => $day[0]),
                 default => DB::table("{$type}_types")->orderBy('name')->pluck('name', 'id'),
             },
             ...$this->filterOptions(),
         ]);
+    }
+
+    /**
+     * Every request of the type touching the month, by status; size is days for leave and permits, hours for overtime.
+     *
+     * @return array{total: int, approved: int, pending: int, rejected: int, size: float|int, people: int}
+     */
+    public function stats(Request $request, string $type, CarbonImmutable $month): array
+    {
+        $all = $this->rows($request, $type, $month, false);
+        $approved = $all->where('status', 'approved');
+
+        return [
+            'total' => $all->count(), 'approved' => $approved->count(), 'pending' => $all->where('status', 'pending')->count(),
+            'rejected' => $all->whereIn('status', ['rejected', 'cancelled'])->count(),
+            'size' => $approved->sum('size'), 'people' => $approved->pluck('employee_id')->unique()->count(),
+        ];
     }
 
     public function export(Request $request, string $type): BinaryFileResponse

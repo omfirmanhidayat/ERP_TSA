@@ -11,7 +11,7 @@
 
     $menu = [
         '' => [
-            ['Beranda', 'home', route('hris.index'), $is('hris.index'), $employeeArea],
+            ['Overview', 'home', route('hris.index'), $is('hris.index'), $employeeArea],
             ['Absensi saya', 'clock', route('hris.me'), $is('hris.me'), (bool) $user->employee],
             ['Slip gaji saya', 'receipt', route('hris.me.payslips'), $is('hris.me.payslips'), (bool) $user->employee],
             [$user->can('hris.employee.view') ? 'Karyawan' : 'Tim saya', 'users', route('hris.employees.index'), $is('hris.employees.*'), $employeeArea],
@@ -37,7 +37,7 @@
         'Pengaturan' => [
             ['Jabatan & unit', 'tag', route('hris.positions.index'), $is('hris.positions.*'), $settings],
             ['Unit organisasi', 'building', route('hris.feature', 'organization'), $feature('organization'), ! $settings && $user->can('hris.master_data.view')],
-            ['Lokasi kerja', 'pin', route('hris.work-sites.index'), $is('hris.work-sites.*'), $settings, $employeesWithoutSite ?? 0],
+            ['Lokasi kerja', 'pin', route('hris.work-sites.index'), $is('hris.work-sites.*'), $user->can('hris.work_sites.manage'), $employeesWithoutSite ?? 0],
             ['Jam kerja & libur', 'clock', route('hris.work-shifts.index'), $is('hris.work-shifts.*'), $settings, $employeesWithoutShift ?? 0],
             ['Jenis izin & cuti', 'door', route('hris.request-types.index'), $is('hris.request-types.*'), $settings],
             ['Alur persetujuan', 'route', route('hris.approvals.index'), $is('hris.approvals.index'), $settings],
@@ -80,6 +80,9 @@
         [$organizationReports, $attendanceReports, $requestReports, $payrollReports] = array_map(fn (string $permission) => $user->can($permission), App\Services\ReportPages::PERMISSIONS);
         $requestReport = fn (string $type) => request()->routeIs('report.requests') && request()->route('type') === $type;
         $menu = [
+            '' => [
+                ['Overview', 'home', route('report.index'), $is('report.index'), true],
+            ],
             'Organisasi' => [
                 ['Rank jabatan', 'list', route('report.ranks'), $is('report.ranks'), $organizationReports],
                 ['Struktur per jabatan', 'flow', route('report.structure.positions'), $is('report.structure.positions'), $organizationReports],
@@ -104,6 +107,13 @@
                 ['Identitas perusahaan', 'building', route('superuser.identity'), $is('superuser.identity'), true],
                 ['Logo & warna', 'image', route('superuser.appearance'), $is('superuser.appearance'), true],
                 ['Teks & pengumuman', 'megaphone', route('superuser.texts'), $is('superuser.texts'), true],
+                ['Latar chat', 'chat', route('superuser.chat-background'), $is('superuser.chat-background'), true],
+                ['Latar halaman masuk', 'lock', route('superuser.login-background'), $is('superuser.login-background'), true],
+            ],
+            'Sistem' => [
+                ['Modul', 'grid', route('superuser.modules'), $is('superuser.modules'), true],
+                ['Foto absen', 'camera', route('superuser.attendance-photos'), $is('superuser.attendance-photos'), true],
+                ['Aplikasi mobile', 'phone', route('superuser.mobile-app'), $is('superuser.mobile-app'), true],
             ],
             'Data' => [
                 ['Database', 'database', route('superuser.database.index'), $is('superuser.database.*'), true],
@@ -114,13 +124,21 @@
         ];
     }
     $menu = array_filter(array_map(fn ($items) => array_filter($items, fn ($item) => $item[4]), $menu));
-    $modules = array_filter([
+    $installed = app(App\Services\ModuleRegistry::class);
+    $modules = [
         'hris' => ['HRIS', $employeeArea ? route('hris.index') : route('hris.me'), $employeeArea || $user->employee || $boardArea],
         'asset' => ['Aset', $user->can('asset.view') ? route('asset.index') : route('asset.mine'), $user->can('asset.view') || $user->employee],
         'report' => ['Laporan', Route::has('report.index') ? route('report.index') : null, Route::has('report.index') && $user->can('report.access')],
-        'superuser' => ['Portal superuser', route('superuser.index'), $user->can('superuser')],
-    ], fn ($entry) => $entry[2]);
-    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module];
+    ];
+    /* A module added later joins the picker by itself when it has an "<alias>.index" route. */
+    foreach ($installed->all() as $installedModule) {
+        if (! isset($modules[$installedModule['alias']]) && Route::has($installedModule['alias'].'.index')) {
+            $modules[$installedModule['alias']] = [$installedModule['label'], route($installedModule['alias'].'.index'), ! $installedModule['permission'] || $user->can($installedModule['permission'])];
+        }
+    }
+    $modules['superuser'] = ['Portal superuser', route('superuser.index'), $user->can('superuser')];
+    $modules = array_filter($modules, fn ($entry, $key) => $entry[2] && $installed->isActive($key), ARRAY_FILTER_USE_BOTH);
+    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module] ?? 'grid';
     $moduleName = $isChat ? 'Chat' : ($modules[$module][0] ?? 'HRIS');
     /** Where this page sits, shown beside the module: group › page, then the page title when it is a detail page. */
     $crumbs = [];
@@ -150,6 +168,7 @@
     @fonts
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     @if ($accent = $brand->accentCss())<style>{{ $accent }}</style>@endif
+    @if ($chatWallpaper = $brand->chatBackgroundCss())<style>{{ $chatWallpaper }}</style>@endif
 </head>
 <body>
     <a href="#isi" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:p-3">Langsung ke isi</a>
@@ -224,6 +243,7 @@
                 <a href="{{ route('account.password') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Foto profil &amp; password</a>
                 @can('access.manage')<a href="{{ route('access.index') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Role & akses</a>@endcan
                 @can('superuser')<a href="{{ route('superuser.index') }}" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill"><x-icon name="shield" class="size-4 text-fiber-ink" />Portal superuser</a>@endcan
+                @if (app(App\Services\MobileAppRelease::class)->current())<a href="{{ route('mobile-app.download') }}" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill"><x-icon name="download" class="size-4 text-fiber-ink" />Unduh aplikasi Android</a>@endif
                 <div class="px-3 pt-2 pb-2"><p class="mb-1.5 text-xs text-muted">Tampilan</p><x-theme-switch class="w-full" compact /></div>
                 <form method="POST" action="{{ route('logout') }}" class="border-t border-line-2 pt-1">@csrf<button class="block w-full rounded-full px-3 py-1.5 text-left text-[13px] font-medium hover:bg-pill">Keluar</button></form>
             </div>
@@ -237,23 +257,64 @@
     @endunless
     @unless ($isChat)
     <div data-nav-toggle class="fixed inset-0 z-30 hidden bg-navy/45 group-data-[nav-open]/root:block lg:hidden!"></div>
-    <aside class="sidebar fixed top-0 bottom-0 left-0 z-40 w-60 -translate-x-full overflow-y-auto border-r border-line-2 bg-surface px-2.5 pt-2.5 pb-5 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin] transition-[translate,width] group-data-[nav-open]/root:translate-x-0 lg:top-12 lg:z-20 lg:w-52 lg:translate-x-0 lg:group-data-[nav-collapsed]/root:w-14 lg:group-data-[nav-collapsed]/root:px-2">
-        <nav aria-label="Menu {{ $module === 'asset' ? 'Aset' : 'HRIS' }}">
+    <aside class="sidebar fixed top-0 bottom-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-line-2 bg-surface p-2.5 transition-[translate,width] group-data-[nav-open]/root:translate-x-0 lg:top-14 lg:bottom-2 lg:left-2 lg:z-20 lg:w-60 lg:translate-x-0 lg:rounded-2xl lg:border lg:shadow-lg lg:shadow-navy/5 lg:group-data-[nav-collapsed]/root:w-16 lg:group-data-[nav-collapsed]/root:px-2">
+        <div class="nav-profile flex shrink-0 items-center gap-2.5 rounded-xl px-1.5 py-1.5">
+            <span class="relative shrink-0">
+                @if ($user->employee)<x-avatar :employee="$user->employee" class="size-9!" />@else<span class="inline-flex size-9 items-center justify-center rounded-full bg-fiber-soft text-xs font-bold text-navy-2" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 2)) }}</span>@endif
+                <span class="absolute right-0 bottom-0 size-2.5 rounded-full bg-ok ring-2 ring-surface" title="Online"></span>
+            </span>
+            <span class="nav-label min-w-0 leading-tight"><span class="block truncate text-[13.5px] font-semibold">{{ $user->name }}</span><span class="block truncate text-xs text-muted">{{ Str::headline($user->getRoleNames()->first() ?? 'Pengguna') }}</span></span>
+        </div>
+        <label class="nav-search relative mt-2 block shrink-0">
+            <span class="sr-only">Cari menu</span>
+            <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
+            <input type="search" data-nav-search placeholder="Cari menu…" autocomplete="off" class="h-9 w-full rounded-full border border-line-2 bg-mist/60 pr-3 pl-9 text-[13px] outline-none placeholder:text-soft focus:border-fiber/50">
+        </label>
+        <nav aria-label="Menu {{ $moduleName }}" class="mt-2 min-h-0 flex-1 overflow-y-auto pr-0.5 [scrollbar-color:var(--color-line)_transparent] [scrollbar-width:thin]">
             @foreach ($menu as $heading => $items)
-                @if ($heading)<p class="nav-title"><span class="nav-label">{{ $heading }}</span></p>@endif
-                @foreach ($items as $item)
-                    <a href="{{ $item[2] }}" class="nav-item" title="{{ $item[0] }}" @if ($item[3]) aria-current="page" @endif>
-                        <x-icon :name="$item[1]" class="size-4 shrink-0" /><span class="nav-label truncate">{{ $item[0] }}</span>
-                        @if (($item[5] ?? 0) > 0)<span class="nav-badge num ml-auto rounded bg-amber-soft px-1.5 text-xs leading-5 font-bold text-amber-ink">{{ $item[5] }}</span>@endif
-                    </a>
-                @endforeach
+                @php($groupOpen = collect($items)->contains(fn ($item) => $item[3]))
+                <div class="nav-section" @if ($heading) data-nav-section="{{ $module }}:{{ $heading }}" @endif @if ($groupOpen) data-has-current @endif>
+                    @if ($heading)
+                        <button type="button" class="nav-title nav-toggle" data-nav-group aria-expanded="true">
+                            <span class="nav-label">{{ $heading }}</span>
+                            @if (collect($items)->sum(fn ($item) => $item[5] ?? 0) > 0)<span class="nav-label nav-dot" aria-hidden="true"></span>@endif
+                            <x-icon name="down" class="nav-label nav-chevron ml-auto size-3.5" />
+                        </button>
+                    @endif
+                    <div class="nav-group"><div class="nav-group-inner">
+                        @foreach ($items as $item)
+                            <a href="{{ $item[2] }}" class="nav-item" title="{{ $item[0] }}" @if ($item[3]) aria-current="page" @endif>
+                                <x-icon :name="$item[1]" class="size-4 shrink-0" /><span class="nav-label truncate">{{ $item[0] }}</span>
+                                @if (($item[5] ?? 0) > 0)<span class="nav-badge num ml-auto rounded-full bg-danger px-1.5 text-[11px] leading-[18px] font-bold text-white">{{ $item[5] }}</span>@endif
+                            </a>
+                        @endforeach
+                    </div></div>
+                </div>
             @endforeach
+            <p class="nav-empty hidden px-2.5 py-3 text-[13px] text-muted" data-nav-empty>Menu tidak ditemukan.</p>
         </nav>
+        <div class="mt-2 shrink-0 border-t border-line-2 pt-2">
+            <button type="button" class="nav-item w-full" data-theme-flip aria-pressed="false" title="Mode gelap">
+                <x-icon name="moon" class="size-4 shrink-0" /><span class="nav-label">Mode gelap</span>
+                <span class="nav-label nav-switch ml-auto" aria-hidden="true"></span>
+            </button>
+        </div>
     </aside>
+    <script>
+        (() => {
+            const closed = (localStorage.getItem('nav-closed') || '').split('|');
+            document.querySelectorAll('[data-nav-section]').forEach((section) => {
+                if (closed.includes(section.dataset.navSection) && ! section.hasAttribute('data-has-current')) {
+                    section.setAttribute('data-closed', '');
+                    section.querySelector('[data-nav-group]').setAttribute('aria-expanded', 'false');
+                }
+            });
+        })();
+    </script>
     @endunless
     @endunless
 
-    <main id="isi" @class(['px-4 pt-4 pb-10' => ! $isChat, 'min-h-[calc(100dvh-3rem)] transition-[margin] lg:ml-52 lg:px-6 lg:group-data-[nav-collapsed]/root:ml-14' => ! $embedded && ! $isChat, 'min-h-dvh' => $embedded])>
+    <main id="isi" @class(['px-4 pt-4 pb-10' => ! $isChat, 'min-h-[calc(100dvh-3rem)] transition-[margin] lg:ml-[16.5rem] lg:px-6 lg:group-data-[nav-collapsed]/root:ml-20' => ! $embedded && ! $isChat, 'min-h-dvh' => $embedded])>
         <div @class(['mx-auto max-w-[1280px]' => ! $isChat])>
             @if (($announcement = $brand->get('announcement')) && ! $isChat)<p role="note" @class(['announcement mb-3 flex items-start gap-2.5 rounded-md border px-4 py-2.5 text-sm', 'is-'.$brand->get('announcement_tone')])><x-icon name="megaphone" class="mt-0.5 size-4" /><span>{{ $announcement }}</span></p>@endif
             @if (session('status'))<p role="status" class="mb-3 flex items-center gap-2.5 rounded-md border border-ok/25 bg-ok-soft px-4 py-2 text-[13px] font-medium text-ok"><x-icon name="check" />{{ session('status') }}</p>@endif

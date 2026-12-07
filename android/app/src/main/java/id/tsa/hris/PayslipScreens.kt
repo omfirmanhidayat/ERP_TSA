@@ -1,9 +1,64 @@
 package id.tsa.hris
 
+import android.os.SystemClock
 import org.json.JSONObject
+import java.time.LocalDate
+
+/** Payslips open for a few minutes after the birth date is typed; the key lives only in memory. */
+object PayslipLock {
+    private const val HEADER = "X-Payslip-Key"
+    private var until = 0L
+
+    fun isOpen(app: MainActivity): Boolean = app.api.headers.containsKey(HEADER) && SystemClock.elapsedRealtime() < until
+
+    fun open(app: MainActivity, key: String, seconds: Int) {
+        app.api.headers[HEADER] = key
+        until = SystemClock.elapsedRealtime() + (seconds - 15) * 1000L
+    }
+
+    fun close(app: MainActivity) {
+        app.api.headers.remove(HEADER)
+        until = 0L
+    }
+}
 
 class PayslipsScreen(app: MainActivity) : Screen(app, "Slip gaji") {
-    override fun load() = fetch("/payslips") { data ->
+    override fun load() {
+        if (!PayslipLock.isOpen(app)) {
+            PayslipLock.close(app)
+            redraw { askBirthDate() }
+            return
+        }
+        list()
+    }
+
+    /** The lock: the employee types their birth date, as HR recorded it, to see their pay. */
+    private fun askBirthDate() {
+        val birth = DateField(app, "birth_date", "Tanggal lahir", latest = LocalDate.now())
+        lateinit var send: ActionButton
+        send = app.button("Buka slip gaji", ButtonKind.PRIMARY, R.drawable.ic_key) {
+            val date = birth.date ?: return@button app.toast("Pilih tanggal lahir Anda.")
+            send.busy("Memeriksa…")
+            app.background({ app.api.post("/payslips/unlock", mapOf("birth_date" to date.toString())) }) { result ->
+                send.busy(null)
+                result.onSuccess {
+                    PayslipLock.open(app, it.text("key") ?: "", it.optInt("expires_in", 600))
+                    restart()
+                }.onFailure { app.toast(it.message ?: "") }
+            }
+        }
+        content.put(app.panel {
+            head("Slip gaji terkunci")
+            put(app.column {
+                pad(16, 14)
+                put(app.label("Masukkan tanggal lahir Anda untuk membuka slip gaji. Slip terkunci lagi setelah 10 menit.", 14f, color = R.color.muted))
+                put(birth, top = 12)
+                put(send, top = 14)
+            })
+        }, top = 4)
+    }
+
+    private fun list() = fetch("/payslips") { data ->
         val slips = data.objects("data")
         content.put(app.panel {
             if (slips.isEmpty()) {

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Nwidart\Modules\Facades\Module;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -34,9 +35,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        View::addNamespace('hris', base_path('Modules/Hris/resources/views'));
-        View::addNamespace('asset', base_path('Modules/Asset/resources/views'));
-        View::addNamespace('report', base_path('Modules/Report/resources/views'));
+        foreach (Module::all() as $module) {
+            if (is_dir($views = $module->getPath().'/resources/views')) {
+                View::addNamespace((string) $module->get('alias', $module->getLowerName()), $views);
+            }
+        }
         Paginator::defaultView('components.pagination');
 
         Gate::define('report.access', fn (User $user) => $user->hasAnyPermission(ReportPages::PERMISSIONS));
@@ -53,7 +56,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('pendingCorrections', $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0)
                 ->with('pendingApprovals', $user ? app(EmployeeRequests::class)->pendingFor($user)->count() : 0)
                 ->with('assetRequestsWaiting', $user?->can('asset.view') ? DB::table('asset_requests')->whereIn('status', ['pending', 'approved'])->count() : 0)
-                ->with('employeesWithoutSite', $user?->can('hris.settings.manage') ? Employee::withoutSite()->count() : 0)
+                ->with('employeesWithoutSite', $user?->can('hris.work_sites.manage') ? Employee::withoutSite()->count() : 0)
                 ->with('employeesWithoutShift', $user?->can('hris.settings.manage') ? Employee::withoutShift()->count() : 0);
         });
     }

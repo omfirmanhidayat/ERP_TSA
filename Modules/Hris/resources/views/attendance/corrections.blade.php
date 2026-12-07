@@ -4,6 +4,26 @@
 @endphp
 <x-layouts.app title="Koreksi absensi">
     <x-page-head title="Koreksi absensi" />
+    @can('hris.settings.manage')
+        <form method="POST" action="{{ route('hris.attendance.corrections.settings') }}" class="panel mb-3 flex flex-wrap items-end gap-x-6 gap-y-3 px-4 py-3">
+            @csrf
+            @method('PUT')
+            <div class="min-w-60 flex-1">
+                <p class="font-medium">Batas pengajuan koreksi</p>
+                <p class="text-sm text-muted">Karyawan bisa mengajukan koreksi sampai H+{{ $correctionDays }} dari tanggal absen. Lewat dari itu, tanggalnya tidak bisa dipilih di web maupun aplikasi Android.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5" role="group" aria-label="Pilihan cepat">
+                    @foreach (App\Services\AttendanceCorrections::CHOICES as $choice)
+                        <label class="choice px-3! py-1!"><input type="radio" class="sr-only" name="correction_days" value="{{ $choice }}" @checked($correctionDays === $choice)>H+{{ $choice }}</label>
+                    @endforeach
+                </div>
+                <label class="flex items-center gap-1.5 text-sm">atau H+<input type="number" name="correction_days_custom" min="1" max="{{ App\Services\AttendanceCorrections::MAX_DAYS }}" class="input w-20" value="{{ old('correction_days_custom', in_array($correctionDays, App\Services\AttendanceCorrections::CHOICES, true) ? '' : $correctionDays) }}" placeholder="…" aria-label="Batas lain dalam hari"></label>
+                <button class="btn btn-primary">Simpan</button>
+            </div>
+            @error('correction_days')<p class="error w-full">{{ $message }}</p>@enderror
+        </form>
+    @endcan
     <div class="panel">
         <nav class="tabs" aria-label="Status koreksi">
             @foreach (AttendanceCorrection::STATUSES as $key => $label)

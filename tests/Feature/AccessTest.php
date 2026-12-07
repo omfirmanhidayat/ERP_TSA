@@ -81,7 +81,7 @@ class AccessTest extends TestCase
     {
         $employee = Employee::whereNull('user_id')->first();
         $this->actingAs($this->user('hr.demo'));
-        $this->get(route('hris.employees.show', ['employee' => $employee, 'tab' => 'account']))->assertOk()->assertSee('Role diatur Super Admin');
+        $this->get(route('hris.employees.show', ['employee' => $employee, 'tab' => 'account']))->assertOk()->assertDontSee('Role diatur Super Admin')->assertDontSee('name="role"', false);
 
         $form = ['username' => 'akun.baru', 'account_email' => 'akun.baru@example.test', 'password' => 'Rahasia123'];
         $this->put(route('hris.employees.account', $employee), $form + ['role' => 'HR Admin'])->assertSessionHasErrors('role');

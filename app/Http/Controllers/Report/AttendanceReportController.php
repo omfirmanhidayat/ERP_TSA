@@ -28,19 +28,58 @@ class AttendanceReportController extends Controller
     {
         $month = HrisEmployeeController::month($request);
         $rows = $this->rows($request, $month);
-        $sum = fn (string $key) => $rows->sum(fn (object $row) => $row->totals[$key]);
 
         return view('report::attendance', [
             'month' => $month,
             'rows' => $rows,
-            'stats' => [
-                'employees' => $rows->count(),
-                'rate' => $rows->sum('due') > 0 ? round($rows->sum('attended') / $rows->sum('due') * 100, 1) : 0,
-                'late' => $sum('late'), 'late_minutes' => $sum('late_minutes'), 'absent' => $sum('absent'),
-                'excused' => $sum('leave') + $sum('permit'),
-            ],
+            'stats' => $this->stats($rows),
             ...$this->filterOptions(),
         ]);
+    }
+
+    /**
+     * The month's totals for the Overview, with the employees who most need a look (absent or late most often).
+     *
+     * @return array{stats: array<string, int|float>, watch: SupportCollection<int, object>}
+     */
+    public function summary(Request $request, CarbonImmutable $month): array
+    {
+        $rows = $this->rows($request, $month);
+
+        return [
+            'stats' => $this->stats($rows),
+            'watch' => $rows->filter(fn (object $row) => $row->totals['absent'] + $row->totals['late'] > 0)
+                ->sortByDesc(fn (object $row) => [$row->totals['absent'], $row->totals['late']])->take(5)->values(),
+        ];
+    }
+
+    /** @return array{checked_in: int, in_photos: int, out_photos: int, not_out: int} attendance photos of one day */
+    public function dayStats(CarbonImmutable $date): array
+    {
+        $day = AttendanceRecord::whereDate('work_date', $date->toDateString());
+
+        return [
+            'checked_in' => (clone $day)->whereNotNull('check_in_at')->count(),
+            'in_photos' => (clone $day)->whereNotNull('check_in_photo_path')->count(),
+            'out_photos' => (clone $day)->whereNotNull('check_out_photo_path')->count(),
+            'not_out' => (clone $day)->whereNotNull('check_in_at')->whereNull('check_out_at')->count(),
+        ];
+    }
+
+    /**
+     * @param  SupportCollection<int, object>  $rows
+     * @return array{employees: int, rate: float|int, late: int, late_minutes: int, absent: int, excused: int}
+     */
+    private function stats(SupportCollection $rows): array
+    {
+        $sum = fn (string $key) => $rows->sum(fn (object $row) => $row->totals[$key]);
+
+        return [
+            'employees' => $rows->count(),
+            'rate' => $rows->sum('due') > 0 ? round($rows->sum('attended') / $rows->sum('due') * 100, 1) : 0,
+            'late' => $sum('late'), 'late_minutes' => $sum('late_minutes'), 'absent' => $sum('absent'),
+            'excused' => $sum('leave') + $sum('permit'),
+        ];
     }
 
     public function export(Request $request): BinaryFileResponse
@@ -73,16 +112,10 @@ class AttendanceReportController extends Controller
                 ->orderBy('full_name')->paginate(24)->withQueryString();
 
         $latest = $view === 'employees' ? AttendanceRecord::whereIn('id', $records->pluck('latest_record_id')->filter())->get()->keyBy('id') : collect();
-        $day = AttendanceRecord::whereDate('work_date', $date->toDateString());
 
         return view('report::photos', [
             'view' => $view, 'date' => $date, 'records' => $records, 'latest' => $latest,
-            'stats' => [
-                'checked_in' => (clone $day)->whereNotNull('check_in_at')->count(),
-                'in_photos' => (clone $day)->whereNotNull('check_in_photo_path')->count(),
-                'out_photos' => (clone $day)->whereNotNull('check_out_photo_path')->count(),
-                'not_out' => (clone $day)->whereNotNull('check_in_at')->whereNull('check_out_at')->count(),
-            ],
+            'stats' => $this->dayStats($date),
             ...$this->filterOptions(),
         ]);
     }

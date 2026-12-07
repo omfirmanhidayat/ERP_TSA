@@ -51,6 +51,7 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::get('/recap', [AttendanceController::class, 'recap'])->name('recap');
         Route::get('/recap/export', [AttendanceController::class, 'export'])->name('export');
         Route::get('/corrections', [AttendanceCorrectionController::class, 'index'])->name('corrections');
+        Route::put('/corrections/settings', [AttendanceCorrectionController::class, 'saveSettings'])->middleware('can:hris.settings.manage')->name('corrections.settings');
         Route::post('/corrections/{correction}', [AttendanceCorrectionController::class, 'decide'])->name('corrections.decide');
         Route::get('/photos/{record}/{moment}', [AttendanceController::class, 'photo'])->whereIn('moment', ['in', 'out'])->name('photo');
         Route::get('/{employee}/{date}', [AttendanceController::class, 'show'])->where('date', '\d{4}-\d{2}-\d{2}')->name('show');
@@ -70,6 +71,15 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
     Route::get('/approvals', [ApprovalWorkflowController::class, 'inbox'])->name('approvals.inbox');
     Route::post('/approvals/{id}/decision', [HrisWorkspaceController::class, 'decide'])->name('approvals.decide');
 
+    Route::middleware('can:hris.work_sites.manage')->group(function () {
+        Route::get('/work-sites', [WorkSiteController::class, 'index'])->name('work-sites.index');
+        Route::post('/work-sites', [WorkSiteController::class, 'store'])->name('work-sites.store');
+        Route::put('/work-sites/{site}', [WorkSiteController::class, 'update'])->name('work-sites.update');
+        Route::delete('/work-sites/{site}', [WorkSiteController::class, 'destroy'])->name('work-sites.destroy');
+        Route::post('/work-sites/{siteId}/employees', [WorkSiteController::class, 'assign'])->whereNumber('siteId')->name('work-sites.assign');
+        Route::post('/work-sites/unplaced', [WorkSiteController::class, 'assignUnplaced'])->name('work-sites.assign-unplaced');
+    });
+
     Route::middleware('can:hris.settings.manage')->group(function () {
         Route::get('/approval-workflows', [ApprovalWorkflowController::class, 'index'])->name('approvals.index');
         Route::post('/approval-workflows', [ApprovalWorkflowController::class, 'store'])->name('approvals.store');
@@ -86,13 +96,6 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::post('/units', [PositionController::class, 'storeUnit'])->name('units.store');
         Route::put('/units/{unit}', [PositionController::class, 'updateUnit'])->name('units.update');
         Route::delete('/units/{unit}', [PositionController::class, 'destroyUnit'])->name('units.destroy');
-
-        Route::get('/work-sites', [WorkSiteController::class, 'index'])->name('work-sites.index');
-        Route::post('/work-sites', [WorkSiteController::class, 'store'])->name('work-sites.store');
-        Route::put('/work-sites/{site}', [WorkSiteController::class, 'update'])->name('work-sites.update');
-        Route::delete('/work-sites/{site}', [WorkSiteController::class, 'destroy'])->name('work-sites.destroy');
-        Route::post('/work-sites/{siteId}/employees', [WorkSiteController::class, 'assign'])->whereNumber('siteId')->name('work-sites.assign');
-        Route::post('/work-sites/unplaced', [WorkSiteController::class, 'assignUnplaced'])->name('work-sites.assign-unplaced');
 
         Route::get('/work-shifts', [WorkShiftController::class, 'index'])->name('work-shifts.index');
         Route::post('/work-shifts', [WorkShiftController::class, 'store'])->name('work-shifts.store');

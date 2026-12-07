@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Services\AttendancePhotoCleaner;
+use App\Services\Branding;
+use App\Services\DatabaseBrowser;
+use App\Services\MobileAppRelease;
+use App\Services\ModuleRegistry;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+/** Portal superuser: modules that can be switched on, attendance photo retention, and the Android app download. */
+class SuperuserSystemController extends Controller
+{
+    public function modules(ModuleRegistry $modules): View
+    {
+        return view('superuser.modules', ['modules' => $modules->all()]);
+    }
+
+    public function updateModules(Request $request, ModuleRegistry $modules): RedirectResponse
+    {
+        $aliases = array_column($modules->all(), 'alias');
+        $data = $request->validate(['modules' => ['array'], 'modules.*' => ['string', Rule::in($aliases)]]);
+        $changed = $modules->save($data['modules'] ?? []);
+
+        $parts = array_filter([
+            $changed['on'] ? 'Diaktifkan: '.implode(', ', $changed['on']).'.' : null,
+            $changed['off'] ? 'Dinonaktifkan: '.implode(', ', $changed['off']).'.' : null,
+        ]);
+
+        return back()->with('status', $parts ? implode(' ', $parts) : 'Tidak ada perubahan modul.');
+    }
+
+    public function photos(AttendancePhotoCleaner $cleaner): View
+    {
+        $previews = [];
+        foreach (array_keys(AttendancePhotoCleaner::CHOICES) as $days) {
+            $previews[$days] = $cleaner->preview($days);
+        }
+
+        return view('superuser.attendance-photos', [
+            'days' => $cleaner->days(),
+            'previews' => $previews,
+            'lastRun' => $cleaner->lastRun(),
+        ]);
+    }
+
+    public function updatePhotos(Request $request, Branding $brand): RedirectResponse
+    {
+        $data = $request->validate(['days' => ['required', Rule::in(['off', ...array_map('strval', array_keys(AttendancePhotoCleaner::CHOICES))])]]);
+        $brand->save(['attendance_photo_days' => $data['days'] === 'off' ? null : $data['days']]);
+
+        return back()->with('status', $data['days'] === 'off'
+            ? 'Foto absen disimpan selamanya. Penghapusan otomatis dimatikan.'
+            : 'Foto absen yang lebih dari '.AttendancePhotoCleaner::CHOICES[(int) $data['days']].' akan dihapus otomatis setiap hari pukul 01.30.');
+    }
+
+    public function prunePhotos(Request $request, AttendancePhotoCleaner $cleaner): RedirectResponse
+    {
+        $data = $request->validate(['days' => ['required', 'integer', Rule::in(array_keys(AttendancePhotoCleaner::CHOICES))]]);
+        $result = $cleaner->prune((int) $data['days']);
+
+        return back()->with('status', $result['photos'] > 0
+            ? "{$result['photos']} foto absen dari {$result['records']} catatan kehadiran dihapus, ".DatabaseBrowser::size($result['bytes']).' ruang kembali tersedia. Jam dan lokasi absen tetap tersimpan.'
+            : 'Tidak ada foto absen yang lebih dari '.AttendancePhotoCleaner::CHOICES[(int) $data['days']].'.');
+    }
+
+    public function mobileApp(MobileAppRelease $release): View
+    {
+        return view('superuser.mobile-app', ['current' => $release->current(), 'build' => $release->localBuild(), 'announced' => $release->announced()]);
+    }
+
+    public function uploadMobileAppChunk(Request $request, MobileAppRelease $release): JsonResponse
+    {
+        $data = $request->validate([
+            'upload' => ['required', 'string', 'max:64'],
+            'index' => ['required', 'integer', 'min:0'],
+            'chunk' => ['required', 'file', 'max:'.(int) (MobileAppRelease::CHUNK_BYTES / 1024 + 1)],
+        ]);
+
+        return response()->json(['received' => $release->receive($data['upload'], (int) $data['index'], $request->file('chunk'))]);
+    }
+
+    public function publishMobileApp(Request $request, MobileAppRelease $release): RedirectResponse
+    {
+        $data = $request->validate([
+            'source' => ['required', Rule::in(['upload', 'build'])],
+            'upload' => ['required_if:source,upload', 'nullable', 'string', 'max:64'],
+            'version' => ['required_if:source,upload', 'nullable', 'string', 'max:30', 'regex:/^[0-9A-Za-z.\- ]+$/'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+        ], ['upload.required_if' => 'Pilih berkas APK terlebih dahulu.', 'version.required_if' => 'Isi nomor versi aplikasi.'], ['version' => 'versi']);
+
+        $data['source'] === 'build'
+            ? $release->publishBuild($data['notes'] ?? null)
+            : $release->publishUpload($data['upload'], trim($data['version']), $data['notes'] ?? null);
+
+        return back()->with('status', 'Aplikasi Android versi '.$release->current()['version'].' siap diunduh.');
+    }
+
+    public function announceMobileApp(Request $request, MobileAppRelease $release): RedirectResponse
+    {
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:300']]);
+        $count = $release->announce($data['message'] ?? null);
+
+        return back()->with('status', "Notifikasi pembaruan versi {$release->current()['version']} dikirim ke {$count} akun, di web dan aplikasi Android.");
+    }
+
+    /** What the Android app needs to compare with its own version. */
+    public function mobileAppUpdate(MobileAppRelease $release): JsonResponse
+    {
+        return response()->json(['data' => $release->forMobile()]);
+    }
+
+    public function destroyMobileApp(MobileAppRelease $release): RedirectResponse
+    {
+        $release->remove();
+
+        return back()->with('status', 'Berkas aplikasi Android dihapus dari portal.');
+    }
+
+    /** The newest APK, for anyone signed in: employees open this link on their phone to install the app. */
+    public function downloadMobileApp(MobileAppRelease $release): BinaryFileResponse
+    {
+        $current = $release->current();
+        abort_unless($current, 404, 'Aplikasi Android belum diunggah oleh superuser.');
+
+        return response()->download((string) $release->path(), $current['file_name'], ['Content-Type' => 'application/vnd.android.package-archive']);
+    }
+}

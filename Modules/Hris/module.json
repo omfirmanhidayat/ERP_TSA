@@ -1,7 +1,11 @@
 {
     "name": "Hris",
     "alias": "hris",
+    "label": "HRIS",
     "description": "Human resources information system",
+    "summary": "Karyawan, absensi, pengajuan, penggajian, dan pengaturan SDM. Modul inti, selalu aktif.",
+    "icon": "users",
+    "core": true,
     "keywords": [],
     "priority": 0,
     "providers": [],

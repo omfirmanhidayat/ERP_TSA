@@ -35,6 +35,10 @@ class AttendanceRecorder
         $this->assertInsideGeofence($site, $position);
 
         $now = CarbonImmutable::now();
+        $state = $this->checkInState($employee, $now);
+        if (! $state['open']) {
+            throw ValidationException::withMessages(['attendance' => $state['message']]);
+        }
         $path = $this->images->store($photo, "attendance/{$employee->employee_number}");
 
         try {
@@ -98,6 +102,30 @@ class AttendanceRecorder
      *
      * @return array{status:string,late_minutes:int}
      */
+    /**
+     * Whether check-in is open now under the employee's shift. A holiday or a day off of the shift has no window.
+     *
+     * @return array{open: bool, message: ?string, hours: ?string}
+     */
+    public function checkInState(Employee $employee, ?CarbonImmutable $now = null): array
+    {
+        $now ??= CarbonImmutable::now();
+        $shift = $employee->shift ?? WorkShift::fallback();
+        $window = $shift?->checkInWindow($now);
+        if (! $window || Holiday::whereDate('holiday_date', $now->toDateString())->exists()) {
+            return ['open' => true, 'message' => null, 'hours' => null];
+        }
+        $hours = $shift->checkInHours();
+        if ($window['opens'] && $now->lt($window['opens'])) {
+            return ['open' => false, 'message' => 'Absen masuk baru dibuka pukul '.$window['opens']->format('H.i').'.', 'hours' => $hours];
+        }
+        if ($window['closes'] && $now->gt($window['closes'])) {
+            return ['open' => false, 'message' => 'Absen masuk sudah ditutup pukul '.$window['closes']->format('H.i').'. Ajukan koreksi absen bila Anda sudah bekerja.', 'hours' => $hours];
+        }
+
+        return ['open' => true, 'message' => null, 'hours' => $hours];
+    }
+
     public function punctuality(Employee $employee, CarbonImmutable $checkIn): array
     {
         $shift = $employee->shift ?? WorkShift::fallback();

@@ -223,7 +223,11 @@ class NotificationsScreen(app: MainActivity) : Screen(app, "Notifikasi") {
                 }
                 val tab = Notices.tab(notice.text("target"))
                 val dot = View(app).apply { background = app.shape(if (notice.optBoolean("read")) R.color.line else R.color.fiber, radius = 5) }
-                val open: (() -> Unit)? = tab?.let { next -> { app.visit(next) { app.screenFor(next) } } }
+                val open: (() -> Unit)? = if (notice.text("target") == AppUpdate.TARGET) {
+                    { AppUpdate.install(app) }
+                } else {
+                    tab?.let { next -> { app.visit(next) { app.screenFor(next) } } }
+                }
                 put(app.item(notice.text("title") ?: "", listOfNotNull(notice.text("body"), notice.text("when")).joinToString("\n"), lead = android.widget.FrameLayout(app).apply {
                     addView(dot, android.widget.FrameLayout.LayoutParams(app.dp(9), app.dp(9), Gravity.CENTER))
                     minimumWidth = app.dp(12)

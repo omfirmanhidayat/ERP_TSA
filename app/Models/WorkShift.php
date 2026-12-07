@@ -15,11 +15,11 @@ class WorkShift extends Model
     /** ISO weekday number => full name. */
     public const DAY_NAMES = [1 => 'Senin', 2 => 'Selasa', 3 => 'Rabu', 4 => 'Kamis', 5 => 'Jumat', 6 => 'Sabtu', 7 => 'Minggu'];
 
-    protected $fillable = ['code', 'name', 'start_time', 'end_time', 'late_tolerance_minutes', 'work_days', 'is_default', 'is_active'];
+    protected $fillable = ['code', 'name', 'start_time', 'end_time', 'late_tolerance_minutes', 'check_in_opens_minutes', 'check_in_closes_minutes', 'work_days', 'is_default', 'is_active'];
 
     protected function casts(): array
     {
-        return ['work_days' => 'array', 'is_default' => 'boolean', 'is_active' => 'boolean'];
+        return ['work_days' => 'array', 'is_default' => 'boolean', 'is_active' => 'boolean', 'check_in_opens_minutes' => 'integer', 'check_in_closes_minutes' => 'integer'];
     }
 
     public function employees(): HasMany
@@ -46,6 +46,38 @@ class WorkShift extends Model
     public function endsAt(CarbonInterface $date): CarbonImmutable
     {
         return CarbonImmutable::parse($date->toDateString().' '.$this->end_time);
+    }
+
+    /**
+     * When check-in may be done on a working day: from the opening (minutes before the start) until the closing (minutes
+     * after the start). Null on days off, where check-in stays open for overtime, and when neither limit is set.
+     *
+     * @return array{opens: ?CarbonImmutable, closes: ?CarbonImmutable}|null
+     */
+    public function checkInWindow(CarbonInterface $date): ?array
+    {
+        if (! $this->worksOn($date) || ($this->check_in_opens_minutes === null && $this->check_in_closes_minutes === null)) {
+            return null;
+        }
+        $start = $this->startsAt($date);
+
+        return [
+            'opens' => $this->check_in_opens_minutes !== null ? $start->subMinutes($this->check_in_opens_minutes) : null,
+            'closes' => $this->check_in_closes_minutes !== null ? $start->addMinutes($this->check_in_closes_minutes) : null,
+        ];
+    }
+
+    /** The check-in window in words, e.g. "07.00–12.00", or null without limits. */
+    public function checkInHours(): ?string
+    {
+        if ($this->check_in_opens_minutes === null && $this->check_in_closes_minutes === null) {
+            return null;
+        }
+        $start = CarbonImmutable::parse('2000-01-01 '.$this->start_time);
+        $opens = $this->check_in_opens_minutes !== null ? $start->subMinutes($this->check_in_opens_minutes)->format('H.i') : 'kapan saja';
+        $closes = $this->check_in_closes_minutes !== null ? $start->addMinutes($this->check_in_closes_minutes)->format('H.i') : 'selesai';
+
+        return $opens.'–'.$closes;
     }
 
     public function hours(): string

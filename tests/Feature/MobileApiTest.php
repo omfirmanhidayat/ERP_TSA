@@ -21,6 +21,9 @@ class MobileApiTest extends TestCase
     /** @var array<string, string> */
     private array $tokens = [];
 
+    /** @var array<string, array<string, string>> */
+    private array $payslipKeys = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -186,8 +189,21 @@ class MobileApiTest extends TestCase
         $this->assertSame('16:30', $correction->employee->attendance()->whereDate('work_date', '2026-12-04')->sole()->check_out_at->format('H:i'));
     }
 
+    public function test_payslips_open_with_the_birth_date(): void
+    {
+        $this->api('karyawan.demo', 'GET', '/payslips')->assertStatus(423);
+        $this->api('karyawan.demo', 'POST', '/payslips/unlock', ['birth_date' => '1900-01-01'])->assertUnprocessable()->assertJsonPath('errors.birth_date.0', 'Tanggal lahir tidak cocok.');
+        $birth = Employee::where('employee_number', 'TSA-0012')->value('birth_date')->toDateString();
+        $key = $this->api('karyawan.demo', 'POST', '/payslips/unlock', ['birth_date' => $birth])->assertOk()->json('key');
+        $this->api('karyawan.demo', 'GET', '/payslips', headers: ['HTTP_X_PAYSLIP_KEY' => $key])->assertOk();
+        $this->api('atasan.demo', 'GET', '/payslips', headers: ['HTTP_X_PAYSLIP_KEY' => $key])->assertStatus(423);
+        $this->travel(11)->minutes();
+        $this->api('karyawan.demo', 'GET', '/payslips', headers: ['HTTP_X_PAYSLIP_KEY' => $key])->assertStatus(423);
+    }
+
     public function test_payslips_are_own_and_paid_only(): void
     {
+        $this->unlockPayslips('karyawan.demo', 'TSA-0012');
         $list = $this->api('karyawan.demo', 'GET', '/payslips')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.title', 'November 2026')->json('data');
         $slip = $this->api('karyawan.demo', 'GET', "/payslips/{$list[0]['id']}")->assertOk()->json('data');
         $this->assertEquals($slip['net'], array_sum(array_column($slip['earnings'], 'amount')) - array_sum(array_column($slip['deductions'], 'amount')));
@@ -245,13 +261,22 @@ class MobileApiTest extends TestCase
     }
 
     /** @param array<string, mixed> $data */
-    private function api(string $username, string $method, string $path, array $data = []): TestResponse
+    /** @param array<string, string> $headers */
+    private function api(string $username, string $method, string $path, array $data = [], array $headers = []): TestResponse
     {
         $this->tokens[$username] ??= $this->token($username);
 
         return $this->call($method, '/api/mobile'.$path, $data, [], array_filter($data, fn ($value) => $value instanceof UploadedFile), [
-            'HTTP_AUTHORIZATION' => 'Bearer '.$this->tokens[$username], 'HTTP_ACCEPT' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer '.$this->tokens[$username], 'HTTP_ACCEPT' => 'application/json', ...($this->payslipKeys[$username] ?? []), ...$headers,
         ]);
+    }
+
+    /** Type the birth date once so later payslip calls of this account carry the key. */
+    private function unlockPayslips(string $username, string $employeeNumber): void
+    {
+        $birth = Employee::where('employee_number', $employeeNumber)->value('birth_date')->toDateString();
+        $key = $this->api($username, 'POST', '/payslips/unlock', ['birth_date' => $birth])->assertOk()->json('key');
+        $this->payslipKeys[$username] = ['HTTP_X_PAYSLIP_KEY' => $key];
     }
 
     private function token(string $username): string

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AccessController;
 use App\Http\Controllers\AccountPasswordController;
+use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\EmployeePhotoController;
 use App\Http\Controllers\MobileWebController;
@@ -9,22 +10,21 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SuperuserActivityController;
 use App\Http\Controllers\SuperuserController;
 use App\Http\Controllers\SuperuserDatabaseController;
+use App\Http\Controllers\SuperuserSystemController;
 use Illuminate\Support\Facades\Route;
 use Nwidart\Modules\Facades\Module;
 
-if (Module::isEnabled('Hris')) {
-    require base_path('Modules/Hris/routes/web.php');
-}
-
-if (Module::isEnabled('Asset')) {
-    require base_path('Modules/Asset/routes/web.php');
-}
-
-if (Module::isEnabled('Report')) {
-    require base_path('Modules/Report/routes/web.php');
+// Every module folder brings its own routes, so a module added later works without touching this file. A module the
+// superuser switched off keeps its routes; EnsureModuleIsActive closes its pages.
+foreach (Module::getOrdered() as $module) {
+    if (is_file($routes = $module->getPath().'/routes/web.php')) {
+        require $routes;
+    }
 }
 
 Route::get('/branding/logo/{variant}', [SuperuserController::class, 'logo'])->whereIn('variant', ['light', 'dark'])->name('branding.logo');
+Route::get('/branding/chat-background/{variant}', [ChatBackgroundController::class, 'show'])->whereIn('variant', ['wide', 'mobile'])->name('branding.chat-background');
+Route::get('/branding/login-background', [ChatBackgroundController::class, 'login'])->name('branding.login-background');
 Route::get('/mobile/open/{token}', [MobileWebController::class, 'open'])->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:30,1')->name('mobile.open');
 
 Route::middleware('auth')->group(function () {
@@ -36,6 +36,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/account/password', [AccountPasswordController::class, 'update'])->name('account.password.update');
     Route::post('/account/photo', [EmployeePhotoController::class, 'update'])->name('account.photo.update');
     Route::get('/employees/{employee}/photo', [EmployeePhotoController::class, 'show'])->name('employees.photo');
+    Route::get('/mobile-app/download', [SuperuserSystemController::class, 'downloadMobileApp'])->name('mobile-app.download');
     Route::get('/notifications/{id}', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
 
@@ -57,6 +58,20 @@ Route::middleware('auth')->group(function () {
         Route::delete('/logo/{variant}', [SuperuserController::class, 'destroyLogo'])->whereIn('variant', ['light', 'dark'])->name('logo.destroy');
         Route::get('/texts', [SuperuserController::class, 'texts'])->name('texts');
         Route::put('/texts', [SuperuserController::class, 'updateTexts'])->name('texts.update');
+        Route::get('/chat-background', [SuperuserController::class, 'chatBackground'])->name('chat-background');
+        Route::post('/chat-background', [SuperuserController::class, 'updateChatBackground'])->name('chat-background.update');
+        Route::get('/login-background', [SuperuserController::class, 'loginBackground'])->name('login-background');
+        Route::post('/login-background', [SuperuserController::class, 'updateLoginBackground'])->name('login-background.update');
+        Route::get('/modules', [SuperuserSystemController::class, 'modules'])->name('modules');
+        Route::put('/modules', [SuperuserSystemController::class, 'updateModules'])->name('modules.update');
+        Route::get('/attendance-photos', [SuperuserSystemController::class, 'photos'])->name('attendance-photos');
+        Route::put('/attendance-photos', [SuperuserSystemController::class, 'updatePhotos'])->name('attendance-photos.update');
+        Route::post('/attendance-photos/prune', [SuperuserSystemController::class, 'prunePhotos'])->name('attendance-photos.prune');
+        Route::get('/mobile-app', [SuperuserSystemController::class, 'mobileApp'])->name('mobile-app');
+        Route::post('/mobile-app/chunk', [SuperuserSystemController::class, 'uploadMobileAppChunk'])->name('mobile-app.chunk');
+        Route::post('/mobile-app', [SuperuserSystemController::class, 'publishMobileApp'])->name('mobile-app.publish');
+        Route::post('/mobile-app/announce', [SuperuserSystemController::class, 'announceMobileApp'])->name('mobile-app.announce');
+        Route::delete('/mobile-app', [SuperuserSystemController::class, 'destroyMobileApp'])->name('mobile-app.destroy');
         Route::get('/activity', [SuperuserActivityController::class, 'index'])->name('activity');
         Route::get('/activity/export', [SuperuserActivityController::class, 'export'])->name('activity.export');
         Route::get('/database', [SuperuserDatabaseController::class, 'index'])->name('database.index');

@@ -35,7 +35,7 @@ class AccessController extends Controller
      */
     public const CATALOG = [
         'HRIS: karyawan' => [
-            'hris.employee.view' => ['Lihat semua karyawan', 'Menu Beranda dan Karyawan'],
+            'hris.employee.view' => ['Lihat semua karyawan', 'Menu Overview dan Karyawan'],
             'hris.employee.manage' => ['Tambah dan ubah karyawan', 'Data karyawan, gaji pokok, akun login'],
             'hris.employee.delete' => ['Hapus karyawan', 'Menghapus karyawan dari daftar beserta akun login dan role-nya; riwayat absensi dan gaji tetap tersimpan'],
             'hris.team.view' => ['Lihat tim sendiri', 'Menu Tim saya; koreksi dan absensi bawahan'],
@@ -54,7 +54,8 @@ class AccessController extends Controller
         'HRIS: penggajian dan pengaturan' => [
             'hris.payroll.view' => ['Penggajian', 'Menu Periode gaji dan slip gaji karyawan'],
             'hris.master_data.view' => ['Lihat unit organisasi', 'Menu Unit organisasi'],
-            'hris.settings.manage' => ['Pengaturan HRIS', 'Lokasi kerja, jam kerja, jenis izin, alur persetujuan, komponen gaji, BPJS & PPh 21'],
+            'hris.settings.manage' => ['Pengaturan HRIS', 'Jabatan & unit, jam kerja, jenis izin, alur persetujuan, komponen gaji, BPJS & PPh 21'],
+            'hris.work_sites.manage' => ['Lokasi kerja', 'Menu Lokasi kerja: tambah dan ubah lokasi, centang atau lepas karyawan yang bertugas di sana'],
         ],
         'Aset' => [
             'asset.view' => ['Lihat aset', 'Menu Overview, Daftar aset, Permintaan, Transaksi, Depresiasi'],

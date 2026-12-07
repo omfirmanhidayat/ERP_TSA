@@ -28,8 +28,25 @@ class AttendanceCorrectionController extends Controller
             'corrections' => $corrections,
             'records' => $records,
             'status' => $status,
+            'correctionDays' => app(AttendanceCorrections::class)->days(),
             'counts' => AttendanceCorrection::reviewableBy($user)->toBase()->groupBy('status')->selectRaw('status, COUNT(*) as total')->pluck('total', 'status'),
         ]);
+    }
+
+    /** How many days after the attendance date an employee may still ask for a correction (H+n). */
+    public function saveSettings(Request $request, AttendanceCorrections $corrections): RedirectResponse
+    {
+        if (filled($request->input('correction_days_custom'))) {
+            $request->merge(['correction_days' => $request->input('correction_days_custom')]);
+        }
+        $data = $request->validate(
+            ['correction_days' => ['required', 'integer', 'min:1', 'max:'.AttendanceCorrections::MAX_DAYS]],
+            ['correction_days.min' => 'Batas koreksi paling sedikit H+1.', 'correction_days.max' => 'Batas koreksi paling lama H+'.AttendanceCorrections::MAX_DAYS.'.'],
+            ['correction_days' => 'batas koreksi'],
+        );
+        $corrections->saveDays((int) $data['correction_days']);
+
+        return back()->with('status', 'Batas koreksi disimpan. '.$corrections->rule().' Lewat dari itu karyawan tidak bisa mengajukan koreksi, di web maupun aplikasi Android.');
     }
 
     public function decide(Request $request, AttendanceCorrection $correction, AttendanceCorrections $corrections): RedirectResponse

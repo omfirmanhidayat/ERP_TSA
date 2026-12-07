@@ -1,7 +1,10 @@
 {
     "name": "Asset",
     "alias": "asset",
+    "label": "Aset",
     "description": "Fixed assets: register, movements, hand-overs, losses and depreciation",
+    "summary": "Daftar aset, aset masuk dan keluar, serah terima ke karyawan, aset hilang, dan depresiasi.",
+    "icon": "box",
     "keywords": [],
     "priority": 1,
     "providers": [],

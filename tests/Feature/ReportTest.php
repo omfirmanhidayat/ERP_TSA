@@ -50,13 +50,13 @@ class ReportTest extends TestCase
     public function test_each_role_opens_only_the_reports_it_was_given(): void
     {
         $this->actingAs(User::where('username', 'hr.demo')->firstOrFail());
-        $this->get(route('report.index'))->assertRedirect(route('report.structure.employees'));
+        $this->get(route('report.index'))->assertOk()->assertSee('Overview')->assertSee('Perlu perhatian')->assertSee('Cuti, izin, dan lembur')->assertSee('Organisasi')->assertSee('Kasbon dan payroll');
         $this->get(route('report.attendance'))->assertOk()->assertSee('Kasbon &amp; payroll', false)->assertDontSee('Log aktivitas');
         $this->get(route('report.requests.export', ['type' => 'leave']))->assertOk()->assertDownload();
         $this->get(route('superuser.activity'))->assertForbidden();
 
         $this->actingAs(User::where('username', 'finance.demo')->firstOrFail());
-        $this->get(route('report.index'))->assertRedirect(route('report.cash-payroll'));
+        $this->get(route('report.index'))->assertOk()->assertSee('Kasbon dan payroll')->assertDontSee('Perlu perhatian')->assertDontSee('Cuti, izin, dan lembur')->assertDontSee('Jabatan terisi');
         $this->get(route('report.cash-payroll'))->assertOk()->assertDontSee('Struktur per karyawan');
         $this->get(route('report.cash-payroll.export'))->assertOk()->assertDownload();
         foreach (['report.ranks', 'report.attendance', 'report.photos', 'superuser.activity'] as $name) {

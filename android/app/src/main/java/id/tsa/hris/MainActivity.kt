@@ -82,6 +82,9 @@ class MainActivity : Activity() {
             show(LoginScreen(this))
         } else {
             enter(Notices.tab(target) ?: savedInstanceState?.getString("tab")?.let { name -> Tab.entries.find { it.name == name } })
+            if (target == AppUpdate.TARGET) {
+                AppUpdate.install(this)
+            }
             target = null
             chatTarget?.let { (id, title) -> openChat(id, title) }
             chatTarget = null
@@ -96,6 +99,10 @@ class MainActivity : Activity() {
         }
         chatOf(intent)?.let { (id, title) ->
             openChat(id, title)
+            return
+        }
+        if (intent.getStringExtra(Notices.TARGET) == AppUpdate.TARGET) {
+            AppUpdate.install(this)
             return
         }
         val next = Notices.tab(intent.getStringExtra(Notices.TARGET)) ?: return
@@ -206,14 +213,17 @@ class MainActivity : Activity() {
         tabs = profile.tabs
         waiting = profile.waiting
         unread = profile.unread
-        open(first?.takeIf { it in tabs } ?: tabs.first())
+        open(tabs.first())
+        first?.takeIf { it != tabs.first() }?.let { visit(it) { screenFor(it) } }
         Notices.schedule(this)
         askForNotifications()
+        AppUpdate.check(this)
     }
 
     /** Forget the account on this phone and go back to the login page. */
     fun leave(message: String? = null) {
         Notices.cancel(this)
+        PayslipLock.close(this)
         session.close()
         android.webkit.CookieManager.getInstance().removeAllCookies(null)
         punch = null
@@ -518,7 +528,7 @@ class MainActivity : Activity() {
                         gravity = Gravity.CENTER
                     }, top = 3)
                 }, FrameLayout.LayoutParams(FULL, dp(50)))
-                if (item == Tab.APPROVALS && waiting > 0) {
+                if (item == Tab.MENU && waiting > 0) {
                     addView(label(waiting.toString(), 10.5f, Weight.BOLD, R.color.navy).apply {
                         background = shape(R.color.amber, radius = 8)
                         gravity = Gravity.CENTER
@@ -529,7 +539,7 @@ class MainActivity : Activity() {
                         marginStart = dp(28)
                     })
                 }
-                contentDescription = item.label + if (item == Tab.APPROVALS && waiting > 0) ", $waiting menunggu" else ""
+                contentDescription = item.label + if (item == Tab.MENU && waiting > 0) ", $waiting menunggu" else ""
                 onTap {
                     if (!active || screens.size > 1) {
                         open(item)

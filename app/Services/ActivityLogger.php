@@ -20,7 +20,7 @@ use Throwable;
 class ActivityLogger
 {
     /** Requests that change nothing worth keeping, or are recorded on their own. */
-    private const SKIPPED = ['notifications.read', 'logout', 'mobile:POST login', 'mobile:POST logout', 'mobile:POST notifications/read'];
+    private const SKIPPED = ['notifications.read', 'superuser.mobile-app.chunk', 'logout', 'mobile:POST login', 'mobile:POST logout', 'mobile:POST notifications/read'];
 
     /** Fields never kept in the log. */
     private const SECRET = '/pass|token|secret|signature|photo|selfie|image|file|_method|^_/i';
@@ -43,12 +43,21 @@ class ActivityLogger
         'superuser.appearance.update' => ['Mengubah logo dan warna aplikasi', 'update', 'system'],
         'superuser.logo.destroy' => ['Menghapus logo aplikasi', 'delete', 'system'],
         'superuser.texts.update' => ['Mengubah teks halaman masuk dan pengumuman', 'update', 'system'],
+        'superuser.chat-background.update' => ['Mengubah latar chat', 'update', 'system'],
+        'superuser.login-background.update' => ['Mengubah latar halaman masuk', 'update', 'system'],
+        'superuser.modules.update' => ['Mengubah modul yang aktif', 'update', 'system'],
+        'superuser.attendance-photos.update' => ['Mengubah batas simpan foto absen', 'update', 'system'],
+        'superuser.attendance-photos.prune' => ['Menghapus foto absen lama', 'delete', 'system'],
+        'superuser.mobile-app.publish' => ['Menerbitkan aplikasi Android', 'create', 'system'],
+        'superuser.mobile-app.announce' => ['Mengirim notifikasi pembaruan aplikasi Android', 'create', 'system'],
+        'superuser.mobile-app.destroy' => ['Menghapus berkas aplikasi Android', 'delete', 'system'],
         'superuser.database.rows.destroy' => ['Menghapus baris database', 'delete', 'system'],
         'superuser.database.empty' => ['Mengosongkan tabel database', 'delete', 'system'],
         'superuser.database.cleanup' => ['Membersihkan data lama', 'delete', 'system'],
 
         'hris.me.check-in' => ['Absen masuk', 'action', 'hris'],
         'hris.me.check-out' => ['Absen pulang', 'action', 'hris'],
+        'hris.attendance.corrections.settings' => ['Mengubah batas hari koreksi absensi', 'update', 'hris'],
         'hris.me.corrections.store' => ['Mengajukan koreksi absensi', 'create', 'hris'],
         'hris.attendance.update' => ['Mengubah absensi karyawan', 'update', 'hris'],
         'hris.employees.store' => ['Menambah karyawan', 'create', 'hris'],
@@ -91,7 +100,7 @@ class ActivityLogger
         'hris.work-shifts.update' => ['Mengubah jam kerja', 'update', 'hris'],
         'hris.work-sites.store' => ['Menambah lokasi kerja', 'create', 'hris'],
         'hris.work-sites.update' => ['Mengubah lokasi kerja', 'update', 'hris'],
-        'hris.work-sites.assign' => ['Menempatkan karyawan di lokasi kerja', 'update', 'hris'],
+        'hris.work-sites.assign' => ['Mengatur karyawan di lokasi kerja', 'update', 'hris'],
 
         'asset.mine.store' => ['Meminta aset ke gudang', 'create', 'asset'],
         'asset.mine.cancel' => ['Membatalkan permintaan aset', 'delete', 'asset'],

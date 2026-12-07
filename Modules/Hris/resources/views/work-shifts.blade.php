@@ -15,11 +15,11 @@
         <section class="panel min-w-0">
             <div class="panel-head">
                 <h2 class="panel-title">Jam kerja</h2>
-                <button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.store') }}" data-fill="{{ json_encode(['_method' => 'POST', 'shift_id' => '', 'heading' => 'Tambah jam kerja', 'code' => '', 'name' => '', 'start_time' => '09:00', 'end_time' => '17:00', 'late_tolerance_minutes' => 30, 'work_days[]' => [1, 2, 3, 4, 5, 6], 'day_off' => '7', 'is_default' => false]) }}"><x-icon name="plus" class="size-4" />Tambah jam kerja</button>
+                <button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.store') }}" data-fill="{{ json_encode(['_method' => 'POST', 'shift_id' => '', 'heading' => 'Tambah jam kerja', 'code' => '', 'name' => '', 'start_time' => '09:00', 'end_time' => '17:00', 'late_tolerance_minutes' => 30, 'check_in_opens_minutes' => 60, 'check_in_closes_hours' => 4, 'work_days[]' => [1, 2, 3, 4, 5, 6], 'day_off' => '7', 'is_default' => false]) }}"><x-icon name="plus" class="size-4" />Tambah jam kerja</button>
             </div>
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th>Nama</th><th>Jam</th><th>Hari</th><th>Toleransi</th><th>Dipakai</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+                    <thead><tr><th>Nama</th><th>Jam</th><th>Hari</th><th>Toleransi</th><th>Bisa absen masuk</th><th>Dipakai</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
                     <tbody>
                         @foreach ($shifts as $shift)
                             <tr>
@@ -27,8 +27,9 @@
                                 <td class="num whitespace-nowrap">{{ $shift->hours() }}</td>
                                 <td class="whitespace-nowrap">{{ $shift->dayRange() }}</td>
                                 <td class="num whitespace-nowrap">{{ $shift->late_tolerance_minutes }} menit</td>
+                                <td class="num whitespace-nowrap">{{ $shift->checkInHours() ?? 'Kapan saja' }}</td>
                                 <td class="num whitespace-nowrap">{{ $shift->employees_count }} orang</td>
-                                <td class="text-right whitespace-nowrap"><button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.update', $shift) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'shift_id' => $shift->id, 'heading' => 'Ubah '.$shift->name, 'code' => $shift->code, 'name' => $shift->name, 'start_time' => substr($shift->start_time, 0, 5), 'end_time' => substr($shift->end_time, 0, 5), 'late_tolerance_minutes' => $shift->late_tolerance_minutes, 'work_days[]' => $shift->work_days, 'day_off' => $shift->dayOff() ?? '', 'is_default' => $shift->is_default]) }}">Ubah</button>@can('hris.settings.delete')<form method="POST" action="{{ route('hris.work-shifts.destroy', $shift) }}" class="ml-1 inline-flex align-middle" data-confirm="Hapus {{ $shift->name }}? Tindakan ini tidak bisa dibatalkan.">@csrf @method('DELETE')<button class="btn-icon border-transparent text-muted hover:text-danger" aria-label="Hapus {{ $shift->name }}"><x-icon name="trash" class="size-4" /></button></form>@endcan</td>
+                                <td class="text-right whitespace-nowrap"><button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.update', $shift) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'shift_id' => $shift->id, 'heading' => 'Ubah '.$shift->name, 'code' => $shift->code, 'name' => $shift->name, 'start_time' => substr($shift->start_time, 0, 5), 'end_time' => substr($shift->end_time, 0, 5), 'late_tolerance_minutes' => $shift->late_tolerance_minutes, 'check_in_opens_minutes' => $shift->check_in_opens_minutes, 'check_in_closes_hours' => $shift->check_in_closes_minutes !== null ? $shift->check_in_closes_minutes / 60 : '', 'work_days[]' => $shift->work_days, 'day_off' => $shift->dayOff() ?? '', 'is_default' => $shift->is_default]) }}">Ubah</button>@can('hris.settings.delete')<form method="POST" action="{{ route('hris.work-shifts.destroy', $shift) }}" class="ml-1 inline-flex align-middle" data-confirm="Hapus {{ $shift->name }}? Tindakan ini tidak bisa dibatalkan.">@csrf @method('DELETE')<button class="btn-icon border-transparent text-muted hover:text-danger" aria-label="Hapus {{ $shift->name }}"><x-icon name="trash" class="size-4" /></button></form>@endcan</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -79,6 +80,8 @@
                     @error('work_days')<p class="error">{{ $message }}</p>@enderror
                 </fieldset>
                 <x-field name="late_tolerance_minutes" label="Toleransi terlambat (menit)" class="col-span-2" hint="Lewat dari toleransi, keterlambatan dihitung sejak jam masuk."><x-input name="late_tolerance_minutes" type="number" min="0" max="120" required class="input max-w-32" /></x-field>
+                <x-field name="check_in_opens_minutes" label="Absen masuk dibuka (menit sebelum jam masuk)" hint="Kosongkan bila boleh absen kapan saja sebelum jam masuk."><x-input name="check_in_opens_minutes" type="number" min="0" max="720" class="input max-w-32" /></x-field>
+                <x-field name="check_in_closes_hours" label="Batas absen masuk (jam setelah jam masuk)" hint="Lewat dari batas ini tombol absen masuk hilang. Kosongkan bila tanpa batas."><x-input name="check_in_closes_hours" type="number" min="0.5" max="12" step="0.5" class="input max-w-32" /></x-field>
                 <label class="col-span-2 flex items-center gap-2.5 text-[13px]"><input type="checkbox" class="check" name="is_default" value="1" @checked(old('is_default'))> Jadikan jam kerja utama</label>
             </div>
             <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Simpan jam kerja</button></div>

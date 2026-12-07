@@ -36,13 +36,25 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
 
     private fun draw(profile: Profile): Unit = redraw {
         val modules = profile.modules
+        content.put(app.label("Menu", 28f, Weight.SEMIBOLD), top = 4)
+        content.put(app.label("Semua yang bisa Anda buka sebagai ${profile.role}.", 15f, color = R.color.muted), top = 4, bottom = 4)
+        if (profile.shortcuts.isNotEmpty()) {
+            content.put(app.panel {
+                head("Untuk Anda")
+                put(app.menuGrid(profile.shortcuts.map { tab ->
+                    val badge = if (tab == Tab.APPROVALS && profile.waiting > 0) " (${profile.waiting})" else ""
+                    MenuTile(tab.label + badge, tab.icon) { app.show(app.screenFor(tab)) }
+                }))
+            }, top = 12)
+        }
         if (modules.isEmpty()) {
-            content.put(empty("Tidak ada modul tambahan untuk akun ini."))
+            if (profile.shortcuts.isEmpty()) {
+                content.put(empty("Tidak ada menu tambahan untuk akun ini."))
+            }
             return@redraw
         }
         chosen = chosen.coerceIn(0, modules.lastIndex)
-        content.put(app.label(profile.role, 28f, Weight.SEMIBOLD), top = 4)
-        content.put(app.label("Semua modul dan pengaturan yang bisa Anda buka.", 15f, color = R.color.muted), top = 4, bottom = 12)
+        content.put(app.label("Modul dan pengaturan", 17f, Weight.SEMIBOLD), top = 18, bottom = 4)
         if (modules.size > 1) {
             content.put(app.tabs(modules.map { it.text("name") ?: "" }, chosen) {
                 chosen = it

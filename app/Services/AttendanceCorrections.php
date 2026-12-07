@@ -14,14 +14,41 @@ use Illuminate\Validation\ValidationException;
 /** Asking for a corrected check-in or check-out, and deciding on it. Web and mobile share it. */
 class AttendanceCorrections
 {
-    public const WINDOW_DAYS = 31;
+    /** How many days back a correction may go when HR has not chosen: the date itself up to H+31. */
+    public const DEFAULT_DAYS = 31;
 
-    public function __construct(private readonly AttendanceRecorder $recorder, private readonly Notices $notices) {}
+    public const MAX_DAYS = 90;
+
+    /** Quick choices on the settings form; any number from 1 to MAX_DAYS is accepted. */
+    public const CHOICES = [1, 2, 3, 7, 14, 31];
+
+    public const SETTING = 'attendance_correction_days';
+
+    public function __construct(private readonly AttendanceRecorder $recorder, private readonly Notices $notices, private readonly Branding $brand) {}
+
+    /** A correction may be asked until this many days after the attendance date (H+n), set by HR on the Koreksi page. */
+    public function days(): int
+    {
+        $days = (int) $this->brand->get(self::SETTING);
+
+        return $days >= 1 && $days <= self::MAX_DAYS ? $days : self::DEFAULT_DAYS;
+    }
+
+    public function saveDays(int $days): void
+    {
+        $this->brand->save([self::SETTING => (string) $days]);
+    }
 
     /** First date an employee may still ask to correct. */
     public function earliest(Employee $employee): CarbonImmutable
     {
-        return CarbonImmutable::today()->subDays(self::WINDOW_DAYS)->max($employee->join_date);
+        return CarbonImmutable::today()->subDays($this->days())->max($employee->join_date);
+    }
+
+    /** The rule in words, for forms and refusals. */
+    public function rule(): string
+    {
+        return 'Koreksi absen paling lambat H+'.$this->days().', yaitu '.$this->days().' hari setelah tanggal absen.';
     }
 
     public function submit(Request $request, Employee $employee): AttendanceCorrection
@@ -32,7 +59,7 @@ class AttendanceCorrections
             'check_out_time' => [Rule::requiredIf($request->input('work_date') !== today()->toDateString()), 'nullable', 'date_format:H:i', 'after:check_in_time'],
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ], [
-            'work_date.after_or_equal' => 'Koreksi hanya bisa diajukan untuk '.self::WINDOW_DAYS.' hari terakhir.',
+            'work_date.after_or_equal' => 'Tanggal ini sudah lewat batas koreksi. '.$this->rule(),
             'check_out_time.after' => 'Jam pulang harus setelah jam masuk.',
         ]);
         if (AttendanceCorrection::where('employee_id', $employee->id)->whereDate('work_date', $data['work_date'])->where('status', 'pending')->exists()) {

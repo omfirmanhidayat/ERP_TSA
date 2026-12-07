@@ -27,11 +27,19 @@ use App\Services\TeamOverview;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /** What an employee does for themselves in the Android app. */
 class MobileHrisController extends Controller
 {
+    private const PAYSLIP_KEY = 'payslip-key:';
+
+    private const PAYSLIP_MINUTES = 10;
+
     public function __construct(private readonly EmployeeRequests $requests, private readonly AttendanceBoard $board) {}
 
     public function me(Request $request): JsonResponse
@@ -96,6 +104,7 @@ class MobileHrisController extends Controller
         return [
             'data' => $this->day($today), 'title' => $today->date->translatedFormat('l, j F Y'),
             'shift' => $today->shift ? ['name' => $today->shift->name, 'starts' => substr($today->shift->start_time, 0, 5), 'ends' => substr($today->shift->end_time, 0, 5)] : null,
+            'check_in' => app(AttendanceRecorder::class)->checkInState($employee),
             'work_sites' => $employee->currentSites()->orderBy('name')->get()->map(fn (WorkSite $site) => [
                 'id' => $site->id, 'name' => $site->name, 'latitude' => $site->latitude, 'longitude' => $site->longitude, 'radius' => $site->geofence_radius_meters,
             ]),
@@ -160,6 +169,7 @@ class MobileHrisController extends Controller
 
         return response()->json([
             'month' => $month->format('Y-m'), 'title' => $month->translatedFormat('F Y'), 'is_current' => $month->isSameMonth($today),
+            'correctable_from' => $earliest->toDateString(), 'correction_rule' => $corrections->rule(),
             'totals' => ['present' => $totals['present'] + $totals['late'], 'late' => $totals['late'], 'away' => $totals['leave'] + $totals['permit'], 'absent' => $totals['absent']],
             'data' => array_values(array_map(fn (AttendanceDay $day) => $this->day($day) + [
                 'can_correct' => $day->date->betweenIncluded($earliest, $today) && ! in_array($day->date->toDateString(), $pending, true),
@@ -168,11 +178,16 @@ class MobileHrisController extends Controller
         ]);
     }
 
-    public function corrections(Request $request): JsonResponse
+    public function corrections(Request $request, AttendanceCorrections $corrections): JsonResponse
     {
-        $rows = AttendanceCorrection::where('employee_id', $this->employee($request)->id)->with('reviewer')->latest()->limit(30)->get();
+        $employee = $this->employee($request);
+        $rows = AttendanceCorrection::where('employee_id', $employee->id)->with('reviewer')->latest()->limit(30)->get();
 
-        return response()->json(['data' => $rows->map(fn (AttendanceCorrection $row) => self::correction($row) + ['note' => $row->review_note, 'reviewer' => $row->reviewer?->name])]);
+        return response()->json([
+            'data' => $rows->map(fn (AttendanceCorrection $row) => self::correction($row) + ['note' => $row->review_note, 'reviewer' => $row->reviewer?->name]),
+            'correctable_from' => $corrections->earliest($employee)->toDateString(),
+            'correction_rule' => $corrections->rule(),
+        ]);
     }
 
     public function submitCorrection(Request $request, AttendanceCorrections $corrections): JsonResponse
@@ -245,13 +260,42 @@ class MobileHrisController extends Controller
         return response()->json(['message' => 'Pengajuan dibatalkan.']);
     }
 
+    /**
+     * Payslips open after the employee types their birth date. The answer is a key good for ten minutes, sent back
+     * in the X-Payslip-Key header; five wrong dates in ten minutes lock the form for a while.
+     */
+    public function unlockPayslips(Request $request): JsonResponse
+    {
+        $employee = $this->employee($request);
+        $request->validate(['birth_date' => ['required', 'date_format:Y-m-d']], [], ['birth_date' => 'tanggal lahir']);
+        $attempts = 'payslip-unlock:'.$employee->id;
+        if (RateLimiter::tooManyAttempts($attempts, 5)) {
+            throw ValidationException::withMessages(['birth_date' => 'Terlalu banyak percobaan. Coba lagi dalam '.ceil(RateLimiter::availableIn($attempts) / 60).' menit.']);
+        }
+        if (! $employee->birth_date) {
+            throw ValidationException::withMessages(['birth_date' => 'Tanggal lahir Anda belum tercatat. Minta HR melengkapinya agar slip gaji bisa dibuka.']);
+        }
+        if ($employee->birth_date->toDateString() !== $request->string('birth_date')->toString()) {
+            RateLimiter::hit($attempts, 600);
+            throw ValidationException::withMessages(['birth_date' => 'Tanggal lahir tidak cocok.']);
+        }
+        RateLimiter::clear($attempts);
+        $key = Str::random(48);
+        Cache::put(self::PAYSLIP_KEY.hash('sha256', $key), $employee->id, now()->addMinutes(self::PAYSLIP_MINUTES));
+
+        return response()->json(['key' => $key, 'expires_in' => self::PAYSLIP_MINUTES * 60]);
+    }
+
     public function payslips(Request $request): JsonResponse
     {
+        $this->ensurePayslipsUnlocked($request);
+
         return response()->json(['data' => PayrollController::paidItems($this->employee($request)->id)->map(fn (PayrollItem $item) => $this->payslipSummary($item))]);
     }
 
     public function payslip(Request $request, PayrollItem $item): JsonResponse
     {
+        $this->ensurePayslipsUnlocked($request);
         abort_unless($item->employee_id === $this->employee($request)->id && $item->period->status === 'paid', 404, 'Slip gaji tidak ditemukan.');
         $snapshot = $item->calculation_snapshot;
         $tax = $snapshot['tax'];
@@ -276,6 +320,14 @@ class MobileHrisController extends Controller
     {
         return ['id' => $row->id, 'date' => $row->work_date->translatedFormat('l, j F Y'), 'check_in' => substr($row->check_in_time, 0, 5),
             'check_out' => $row->check_out_time ? substr($row->check_out_time, 0, 5) : null, 'reason' => $row->reason, 'status' => $row->status];
+    }
+
+    /** 423 until the birth date has been typed in the last ten minutes. */
+    private function ensurePayslipsUnlocked(Request $request): void
+    {
+        $key = (string) $request->header('X-Payslip-Key');
+        $unlocked = $key !== '' && Cache::get(self::PAYSLIP_KEY.hash('sha256', $key)) === $this->employee($request)->id;
+        abort_unless($unlocked, 423, 'Slip gaji terkunci. Masukkan tanggal lahir Anda untuk membukanya.');
     }
 
     private function employee(Request $request): Employee

@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -22,6 +23,9 @@ class SuperuserController extends Controller
 {
     /** Uploaded logos are brought down to this longest side, in pixels. */
     public const LOGO_SIDE = 800;
+
+    /** Uploaded chat wallpapers are brought down to this longest side, in pixels. */
+    public const CHAT_BACKGROUND_SIDE = 2400;
 
     private const LOGO_RULES = ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'];
 
@@ -133,6 +137,74 @@ class SuperuserController extends Controller
         $this->brand->save($data);
 
         return back()->with('status', filled($data['announcement'] ?? null) ? 'Teks disimpan dan pengumuman tampil untuk semua pengguna.' : 'Teks disimpan.');
+    }
+
+    public function chatBackground(): View
+    {
+        return view('superuser.chat-background', ['brand' => $this->brand]);
+    }
+
+    /** Each wallpaper: the picture that comes with the app, an uploaded one, or the plain pattern. */
+    public function updateChatBackground(Request $request, ImageCompressor $images): RedirectResponse
+    {
+        $rules = [];
+        foreach (array_keys(Branding::CHAT_BACKGROUNDS) as $variant) {
+            $rules["mode_{$variant}"] = ['required', Rule::in(['default', 'custom', 'none'])];
+            $rules["file_{$variant}"] = ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'];
+        }
+        $data = $request->validate($rules, ['file_wide.image' => 'Latar harus berupa gambar PNG, JPG, atau WebP.', 'file_mobile.image' => 'Latar harus berupa gambar PNG, JPG, atau WebP.'], [
+            'file_wide' => 'latar layar lebar', 'file_mobile' => 'latar ponsel', 'mode_wide' => 'pilihan layar lebar', 'mode_mobile' => 'pilihan ponsel',
+        ]);
+
+        $values = [];
+        foreach (Branding::CHAT_BACKGROUNDS as $variant => $key) {
+            $current = $this->brand->get($key);
+            if ($data["mode_{$variant}"] === 'custom' && $request->hasFile("file_{$variant}")) {
+                $values[$key] = $images->store($request->file("file_{$variant}"), Branding::LOGO_DIRECTORY, maxSide: self::CHAT_BACKGROUND_SIDE);
+                $this->removeFile($current);
+            } elseif ($data["mode_{$variant}"] === 'custom') {
+                if ($this->brand->chatBackgroundMode($variant) !== 'custom') {
+                    throw ValidationException::withMessages(["file_{$variant}" => 'Pilih gambar untuk latar '.($variant === 'wide' ? 'layar lebar' : 'ponsel').' terlebih dahulu.']);
+                }
+            } else {
+                $values[$key] = $data["mode_{$variant}"];
+                $this->removeFile($current);
+            }
+        }
+        $this->brand->save($values);
+
+        return back()->with('status', 'Latar chat disimpan. Tampil di halaman chat, jendela chat, dan aplikasi Android.');
+    }
+
+    public function loginBackground(): View
+    {
+        return view('superuser.login-background', ['brand' => $this->brand]);
+    }
+
+    /** The picture beside the sign-in form: the one that comes with the app, an uploaded one, or a plain dark panel. */
+    public function updateLoginBackground(Request $request, ImageCompressor $images): RedirectResponse
+    {
+        $data = $request->validate([
+            'mode' => ['required', Rule::in(['default', 'custom', 'none'])],
+            'file' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
+        ], ['file.image' => 'Latar harus berupa gambar PNG, JPG, atau WebP.'], ['file' => 'gambar latar', 'mode' => 'pilihan latar']);
+
+        $current = $this->brand->get('login_background');
+        if ($data['mode'] === 'custom' && $request->hasFile('file')) {
+            $value = $images->store($request->file('file'), Branding::LOGO_DIRECTORY, maxSide: self::CHAT_BACKGROUND_SIDE);
+            $this->removeFile($current);
+        } elseif ($data['mode'] === 'custom') {
+            if ($this->brand->loginBackgroundMode() !== 'custom') {
+                throw ValidationException::withMessages(['file' => 'Pilih gambar latar terlebih dahulu.']);
+            }
+            $value = $current;
+        } else {
+            $value = $data['mode'];
+            $this->removeFile($current);
+        }
+        $this->brand->save(['login_background' => $value]);
+
+        return back()->with('status', 'Latar halaman masuk disimpan.');
     }
 
     /** The uploaded logo, open to everyone because the sign-in page shows it. */

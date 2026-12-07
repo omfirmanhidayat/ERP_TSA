@@ -17,8 +17,8 @@
     ];
     $turned = 0;
 @endphp
-<x-layouts.app title="Beranda">
-    <x-page-head title="Beranda" :meta="$today->translatedFormat('l, j F Y')">
+<x-layouts.app title="Overview">
+    <x-page-head title="Overview" :meta="$today->translatedFormat('l, j F Y')">
         <a href="{{ route('hris.attendance.index') }}" class="btn">Absensi hari ini</a>
         @can('create', App\Models\Employee::class)
             <a href="{{ route('hris.employees.create') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" />Tambah karyawan</a>

@@ -1,5 +1,9 @@
 <?php
 
+use App\Http\Middleware\AuthenticateMobileToken;
+use App\Http\Middleware\EnsureEmployeeIsActive;
+use App\Http\Middleware\EnsureModuleIsActive;
+use App\Http\Middleware\RecordActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,11 +17,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->appendToGroup('web', App\Http\Middleware\RecordActivity::class);
-        $middleware->appendToGroup('api', App\Http\Middleware\RecordActivity::class);
+        $middleware->appendToGroup('web', RecordActivity::class);
+        $middleware->appendToGroup('api', RecordActivity::class);
+        $middleware->appendToGroup('web', EnsureModuleIsActive::class);
         $middleware->alias([
-            'mobile.token' => App\Http\Middleware\AuthenticateMobileToken::class,
-            'employee.active' => App\Http\Middleware\EnsureEmployeeIsActive::class,
+            'mobile.token' => AuthenticateMobileToken::class,
+            'employee.active' => EnsureEmployeeIsActive::class,
+            'module' => EnsureModuleIsActive::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -29,20 +29,47 @@ class CashPayrollReportController extends Controller
         $month = HrisEmployeeController::month($request);
         $advances = $this->advances($request, $month);
         $items = $this->payrollItems($request, $month);
-        $approved = $advances->where('status', 'approved');
 
         return view('report::cash-payroll', [
             'month' => $month, 'advances' => $advances, 'items' => $items,
-            'periods' => PayrollPeriod::whereBetween('ends_on', [$month->toDateString(), $month->endOfMonth()->toDateString()])->orderBy('ends_on')->get(),
-            'stats' => [
-                'advances' => $approved->sum('amount'), 'advance_count' => $approved->count(), 'pending' => $advances->where('status', 'pending')->count(),
-                'deducted' => $items->sum('cash_advance'),
-                'outstanding' => (float) DB::table('cash_advance_repayments')->join('cash_advance_requests', 'cash_advance_requests.id', '=', 'cash_advance_repayments.cash_advance_request_id')
-                    ->where('cash_advance_requests.status', 'approved')->where('cash_advance_repayments.status', 'planned')->sum('cash_advance_repayments.amount'),
-                'gross' => $items->sum('gross_amount'), 'net' => $items->sum('net_amount'), 'tax' => $items->sum('income_tax'), 'people' => $items->count(),
-            ],
+            'periods' => $this->periods($month),
+            'stats' => $this->statsFrom($advances, $items),
             ...$this->filterOptions(),
         ]);
+    }
+
+    /**
+     * The month's cash advances and payroll totals for the Overview, with the payroll periods ending in it.
+     *
+     * @return array{stats: array<string, float|int>, periods: \Illuminate\Database\Eloquent\Collection<int, PayrollPeriod>}
+     */
+    public function summary(Request $request, CarbonImmutable $month): array
+    {
+        return ['stats' => $this->statsFrom($this->advances($request, $month), $this->payrollItems($request, $month)), 'periods' => $this->periods($month)];
+    }
+
+    /** @return \Illuminate\Database\Eloquent\Collection<int, PayrollPeriod> */
+    private function periods(CarbonImmutable $month): \Illuminate\Database\Eloquent\Collection
+    {
+        return PayrollPeriod::whereBetween('ends_on', [$month->toDateString(), $month->endOfMonth()->toDateString()])->orderBy('ends_on')->get();
+    }
+
+    /**
+     * @param  Collection<int, object>  $advances
+     * @param  Collection<int, PayrollItem>  $items
+     * @return array<string, float|int>
+     */
+    private function statsFrom(Collection $advances, Collection $items): array
+    {
+        $approved = $advances->where('status', 'approved');
+
+        return [
+            'advances' => $approved->sum('amount'), 'advance_count' => $approved->count(), 'pending' => $advances->where('status', 'pending')->count(),
+            'deducted' => $items->sum('cash_advance'),
+            'outstanding' => (float) DB::table('cash_advance_repayments')->join('cash_advance_requests', 'cash_advance_requests.id', '=', 'cash_advance_repayments.cash_advance_request_id')
+                ->where('cash_advance_requests.status', 'approved')->where('cash_advance_repayments.status', 'planned')->sum('cash_advance_repayments.amount'),
+            'gross' => $items->sum('gross_amount'), 'net' => $items->sum('net_amount'), 'tax' => $items->sum('income_tax'), 'people' => $items->count(),
+        ];
     }
 
     public function export(Request $request): BinaryFileResponse

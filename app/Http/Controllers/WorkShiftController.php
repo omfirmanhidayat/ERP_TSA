@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class WorkShiftController extends Controller
@@ -96,10 +97,18 @@ class WorkShiftController extends Controller
             'start_time' => ['required', 'date_format:H:i'],
             'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
             'late_tolerance_minutes' => ['required', 'integer', 'min:0', 'max:120'],
+            'check_in_opens_minutes' => ['nullable', 'integer', 'min:0', 'max:720'],
+            'check_in_closes_hours' => ['nullable', 'numeric', 'min:0.5', 'max:12'],
             'work_days' => ['required', 'array', 'min:1'],
             'work_days.*' => ['integer', 'between:1,7'],
             'is_default' => ['nullable', 'boolean'],
         ], ['work_days.required' => 'Pilih minimal satu hari kerja.', 'end_time.after' => 'Jam pulang harus setelah jam masuk di hari yang sama.']);
+        $closesHours = $data['check_in_closes_hours'] ?? null;
+        unset($data['check_in_closes_hours']);
+        $data['check_in_closes_minutes'] = $closesHours !== null ? (int) round($closesHours * 60) : null;
+        if ($data['check_in_closes_minutes'] !== null && $data['check_in_closes_minutes'] < (int) $data['late_tolerance_minutes']) {
+            throw ValidationException::withMessages(['check_in_closes_hours' => 'Batas absen masuk tidak boleh lebih pendek dari toleransi terlambat.']);
+        }
         $data['work_days'] = array_values(array_unique(array_map('intval', $data['work_days'])));
         $data['is_default'] = $shift->is_default || $request->boolean('is_default');
 

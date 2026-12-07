@@ -11,7 +11,7 @@
             'lanes' => ['hr' => 'HR', 'employee' => 'Karyawan'],
             'steps' => [
                 ['lane' => 'hr', 'title' => 'Isi data karyawan', 'text' => 'Data diri, jabatan, unit, dan atasan langsung.', 'link' => $hr('Tambah karyawan', 'hris.employees.create')],
-                ['lane' => 'hr', 'title' => 'Tentukan lokasi kerja', 'text' => 'Tugaskan ke lokasi absen. Tanpa lokasi, karyawan tidak bisa absen.', 'link' => $settings ? ['Belum punya lokasi', route('hris.work-sites.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_site']],
+                ['lane' => 'hr', 'title' => 'Tentukan lokasi kerja', 'text' => 'Tugaskan ke lokasi absen. Tanpa lokasi, karyawan tidak bisa absen.', 'link' => auth()->user()->can('hris.work_sites.manage') ? ['Belum punya lokasi', route('hris.work-sites.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_site']],
                 ['lane' => 'hr', 'title' => 'Tentukan jam kerja', 'text' => 'Jam masuk, pulang, dan hari kerja. Keterlambatan dihitung dari sini.', 'link' => $settings ? ['Belum punya jam kerja', route('hris.work-shifts.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_shift']],
                 ['lane' => 'hr', 'title' => 'Buat akun login', 'text' => 'Pilih role, lalu sampaikan username dan kata sandinya.', 'link' => $hr('Belum punya akun', 'hris.employees.index', ['missing' => 'account']), 'count' => $counts['without_account']],
                 ['lane' => 'hr', 'title' => 'Atur gaji', 'text' => 'Gaji pokok, tunjangan, status pajak, dan nomor BPJS.', 'link' => $hr('Belum diatur', 'hris.payroll-components.index', ['unset' => 1])],
@@ -27,7 +27,7 @@
                 ['lane' => 'employee', 'title' => 'Absen masuk', 'text' => 'Foto dan posisi GPS dari web atau aplikasi.', 'link' => $me('Absensi saya')],
                 ['lane' => 'system', 'title' => 'Cek lokasi dan jam', 'text' => 'Di luar radius ditolak. Lewat batas toleransi dicatat terlambat.'],
                 ['lane' => 'employee', 'title' => 'Absen pulang', 'text' => 'Cara yang sama saat selesai bekerja.'],
-                ['lane' => 'employee', 'title' => 'Ajukan koreksi', 'text' => 'Hanya bila lupa absen atau jamnya keliru, paling lama 31 hari ke belakang.', 'link' => $me('Lihat riwayat')],
+                ['lane' => 'employee', 'title' => 'Ajukan koreksi', 'text' => 'Hanya bila lupa absen atau jamnya keliru, paling lambat H+'.app(App\Services\AttendanceCorrections::class)->days().' dari tanggal absen.', 'link' => $me('Lihat riwayat')],
                 ['lane' => 'lead', 'title' => 'Putuskan koreksi', 'text' => 'Disetujui: jam diperbarui. Ditolak: karyawan melihat alasannya.', 'link' => $isLead ? ['Koreksi masuk', route('hris.attendance.corrections')] : null, 'count' => $counts['corrections']],
                 ['lane' => 'lead', 'title' => 'Cek rekap bulanan', 'text' => 'Hari tanpa keterangan dibereskan sebelum gaji dihitung.', 'link' => $isLead ? ['Rekap bulanan', route('hris.attendance.recap')] : null],
             ],

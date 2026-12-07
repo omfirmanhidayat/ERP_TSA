@@ -21,13 +21,31 @@ class OrganizationReportController extends Controller
 
         return view('report::organization.ranks', [
             'ranks' => $positions->groupBy('rank'),
-            'stats' => [
-                'positions' => $positions->count(),
-                'ranks' => $positions->pluck('rank')->unique()->count(),
-                'filled' => $positions->filter(fn (Position $position) => $position->employees->isNotEmpty())->count(),
-                'unassigned' => Employee::where('employment_status', 'active')->whereNull('position_id')->count(),
-            ],
+            'stats' => $this->statsFrom($positions),
         ]);
+    }
+
+    /** @return array{positions: int, ranks: int, filled: int, unassigned: int, employees: int, without_manager: int} for the Overview */
+    public function stats(): array
+    {
+        return $this->statsFrom($this->rankedPositions()) + [
+            'employees' => Employee::where('employment_status', 'active')->count(),
+            'without_manager' => Employee::where('employment_status', 'active')->whereNull('manager_id')->count(),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, Position>  $positions
+     * @return array{positions: int, ranks: int, filled: int, unassigned: int}
+     */
+    private function statsFrom(Collection $positions): array
+    {
+        return [
+            'positions' => $positions->count(),
+            'ranks' => $positions->pluck('rank')->unique()->count(),
+            'filled' => $positions->filter(fn (Position $position) => $position->employees->isNotEmpty())->count(),
+            'unassigned' => Employee::where('employment_status', 'active')->whereNull('position_id')->count(),
+        ];
     }
 
     public function positions(): View

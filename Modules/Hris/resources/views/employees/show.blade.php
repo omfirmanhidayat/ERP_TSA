@@ -126,8 +126,6 @@
                 <x-field name="account_email" label="Email"><x-input name="account_email" type="email" :value="$account?->email ?? $employee->email" required /></x-field>
                 @if ($setsRole)
                     <x-field name="role" label="Role"><x-select name="role" :options="array_combine($roles, $roles)" :value="$suggestedRole" /></x-field>
-                @else
-                    <div><p class="label">Role</p><p class="flex h-9 items-center text-[13px] font-medium">{{ $account?->roles->pluck('name')->implode(', ') ?: ($account ? 'Tanpa role' : $suggestedRole) }}</p><p class="hint">Role diatur Super Admin atau pimpinan yang ditunjuk.</p></div>
                 @endif
                 <x-field name="password" :label="$account ? 'Kata sandi baru' : 'Kata sandi'" optional :hint="$account ? 'Kosongkan bila tidak diganti. Minimal 6 karakter, berisi huruf dan angka.' : 'Kosongkan untuk memakai NIP ('.$employee->employee_number.').'"><x-input name="password" type="password" autocomplete="new-password" /></x-field>
                 @if ($setsRole)

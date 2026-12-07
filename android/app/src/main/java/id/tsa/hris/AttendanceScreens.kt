@@ -21,6 +21,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private val position = Position(app) { showPosition() }
     private var sites: List<JSONObject> = emptyList()
     private var action: String? = null
+    private var closedMessage: String? = null
     private var sending = false
     private var shiftEnds: LocalTime? = null
     private var asked = false
@@ -157,6 +158,8 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         shiftEnds = shift?.text("ends")?.let { LocalTime.parse(it) }
         sites = today.objects("work_sites")
         action = if (checkIn == null) "check-in" else if (checkOut == null) "check-out" else null
+        val window = today.optJSONObject("check_in")
+        closedMessage = if (action == "check-in" && window != null && !window.optBoolean("open", true)) window.text("message") else null
         if (action == "check-out") {
             sites = sites.filter { it.text("name") == day.text("site") }.ifEmpty { sites }
         }
@@ -353,6 +356,13 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         if (sending || action == null) {
             return
         }
+        closedMessage?.let {
+            text.text = it
+            control.visibility = android.view.View.GONE
+            next = null
+            return
+        }
+        control.visibility = android.view.View.VISIBLE
         val here = position.current
         val nearest = here?.let { spot -> sites.map { it to spot.distanceTo(it) }.minByOrNull { it.second } }
         val radius = nearest?.first?.optInt("radius") ?: 0
@@ -434,6 +444,7 @@ class AttendanceScreen(app: MainActivity) : Screen(app, "Kehadiran saya") {
     override fun load() = fetch("/attendance?month=$month") { draw(it) }
 
     private fun draw(data: JSONObject) {
+        CorrectionForm.remember(data)
         val totals = data.getJSONObject("totals")
         content.put(app.panel {
             put(app.stepper(data.text("title") ?: "", !data.optBoolean("is_current"), { go(-1) }, { go(1) }))
@@ -489,7 +500,9 @@ class AttendanceScreen(app: MainActivity) : Screen(app, "Kehadiran saya") {
 
 class CorrectionsScreen(app: MainActivity) : Screen(app, "Koreksi absen") {
     override fun load() = fetch("/corrections") { data ->
-        content.put(app.button("Ajukan koreksi", ButtonKind.PRIMARY, R.drawable.ic_plus) { app.show(CorrectionForm(app, LocalDate.now().minusDays(1), null, null)) })
+        CorrectionForm.remember(data)
+        content.put(app.button("Ajukan koreksi", ButtonKind.PRIMARY, R.drawable.ic_plus) { app.show(CorrectionForm(app, LocalDate.now().minusDays(1).coerceAtLeast(CorrectionForm.earliest), null, null)) })
+        CorrectionForm.rule?.let { content.put(app.label(it, 13f, color = R.color.muted), top = 8) }
         content.put(app.panel {
             val rows = data.objects("data")
             if (rows.isEmpty()) {
@@ -508,14 +521,14 @@ class CorrectionsScreen(app: MainActivity) : Screen(app, "Koreksi absen") {
 }
 
 class CorrectionForm(app: MainActivity, date: LocalDate, checkIn: String?, checkOut: String?) : FormScreen(app, "Koreksi absen", "Kirim koreksi") {
-    private val day = DateField(app, "work_date", "Tanggal", date, LocalDate.now().minusDays(31), LocalDate.now())
+    private val day = DateField(app, "work_date", "Tanggal", date, earliest, LocalDate.now())
     private val starts = TimeField(app, "check_in_time", "Jam masuk sebenarnya", checkIn)
     private val ends = TimeField(app, "check_out_time", "Jam pulang sebenarnya", checkOut, 16)
     private val reason = TextField(app, "reason", "Alasan", "Contoh: ponsel mati saat pulang.", 3)
 
     override fun build() {
         fields += listOf(day, starts, ends, reason)
-        ready(app.label("Atasan atau HR memeriksa koreksi sebelum jamnya berubah.", color = R.color.muted))
+        ready(app.label(listOfNotNull(rule, "Atasan atau HR memeriksa koreksi sebelum jamnya berubah.").joinToString(" "), color = R.color.muted))
     }
 
     override fun missing(): Pair<Field, String>? = when {
@@ -526,4 +539,17 @@ class CorrectionForm(app: MainActivity, date: LocalDate, checkIn: String?, check
     }
 
     override fun submit(): String = app.api.post("/corrections", fields.associate { it.key to it.value }).text("message") ?: "Koreksi dikirim."
+
+    companion object {
+        /** First date HR still allows a correction for (H+n set on the web), as the server last said. */
+        var earliest: LocalDate = LocalDate.now().minusDays(31)
+            private set
+        var rule: String? = null
+            private set
+
+        fun remember(data: JSONObject) {
+            data.text("correctable_from")?.let { runCatching { earliest = LocalDate.parse(it) } }
+            data.text("correction_rule")?.let { rule = it }
+        }
+    }
 }

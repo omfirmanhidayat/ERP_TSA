@@ -15,7 +15,7 @@ use Illuminate\View\View;
 /** Self-service attendance for anyone with an employee profile. */
 class MyAttendanceController extends Controller
 {
-    public function index(Request $request, AttendanceBoard $board): View
+    public function index(Request $request, AttendanceBoard $board, AttendanceCorrections $corrections): View
     {
         $employee = $this->employee($request);
         $month = HrisEmployeeController::month($request);
@@ -31,7 +31,9 @@ class MyAttendanceController extends Controller
             'corrections' => AttendanceCorrection::where('employee_id', $employee->id)->with('reviewer')->latest()->limit(6)->get(),
             'pendingDates' => AttendanceCorrection::where('employee_id', $employee->id)->where('status', 'pending')->get()
                 ->map(fn (AttendanceCorrection $correction) => $correction->work_date->toDateString())->all(),
-            'correctableFrom' => CarbonImmutable::today()->subDays(AttendanceCorrections::WINDOW_DAYS),
+            'correctableFrom' => $corrections->earliest($employee),
+            'correctionRule' => $corrections->rule(),
+            'checkIn' => app(AttendanceRecorder::class)->checkInState($employee),
         ]);
     }
 

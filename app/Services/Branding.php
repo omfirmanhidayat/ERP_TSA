@@ -40,7 +40,28 @@ class Branding
         'announcement_tone' => 'info',
         'logo_light' => null,
         'logo_dark' => null,
+        'chat_background' => 'default',
+        'chat_background_mobile' => 'default',
+        'login_background' => 'default',
+        'modules_disabled' => null,
+        'attendance_photo_days' => null,
+        'attendance_photo_last_run' => null,
+        'mobile_app_path' => null,
+        'mobile_app_version' => null,
+        'mobile_app_notes' => null,
+        'mobile_app_published_at' => null,
+        'mobile_app_announced' => null,
+        'attendance_correction_days' => null,
     ];
+
+    /** Chat wallpapers: one for wide screens, one tall for phones, the app, and the floating chat window. */
+    public const CHAT_BACKGROUNDS = ['wide' => 'chat_background', 'mobile' => 'chat_background_mobile'];
+
+    /** The pictures that come with the app, in public/. A missing tall one falls back to the wide one. */
+    private const CHAT_DEFAULT_FILES = ['wide' => 'images/chat-bg.webp', 'mobile' => 'images/chat-bg-mobile.webp'];
+
+    /** Colour under the wallpaper while it loads, close to the picture's own navy. */
+    private const CHAT_UNDERLAY = '#0d1633';
 
     public const TONES = ['info' => 'Informasi', 'warn' => 'Peringatan', 'danger' => 'Penting'];
 
@@ -140,6 +161,82 @@ class Branding
         }
 
         return asset($dark ? 'images/logo-tsa-dark.png' : 'images/logo-tsa.png');
+    }
+
+    /** default (the picture that comes with the app), custom (uploaded in the portal) or none (the plain pattern). */
+    public function chatBackgroundMode(string $variant): string
+    {
+        $value = (string) $this->get(self::CHAT_BACKGROUNDS[$variant]);
+        if ($value === 'none') {
+            return 'none';
+        }
+
+        return str_starts_with($value, self::LOGO_DIRECTORY.'/') && Storage::disk('local')->exists($value) ? 'custom' : 'default';
+    }
+
+    /** The wallpaper file on disk, or null when the plain pattern is chosen. */
+    public function chatBackgroundPath(string $variant): ?string
+    {
+        return match ($this->chatBackgroundMode($variant)) {
+            'none' => null,
+            'custom' => Storage::disk('local')->path((string) $this->get(self::CHAT_BACKGROUNDS[$variant])),
+            default => is_file(public_path(self::CHAT_DEFAULT_FILES[$variant])) ? public_path(self::CHAT_DEFAULT_FILES[$variant]) : public_path(self::CHAT_DEFAULT_FILES['wide']),
+        };
+    }
+
+    public function chatBackgroundUrl(string $variant): ?string
+    {
+        $path = $this->chatBackgroundPath($variant);
+
+        return $path ? route('branding.chat-background', ['variant' => $variant, 'v' => substr(md5($path.'|'.@filemtime($path)), 0, 8)]) : null;
+    }
+
+    /** default (the mountain picture that comes with the app), custom (uploaded in the portal) or none (a plain dark panel). */
+    public function loginBackgroundMode(): string
+    {
+        $value = (string) $this->get('login_background');
+        if ($value === 'none') {
+            return 'none';
+        }
+
+        return str_starts_with($value, self::LOGO_DIRECTORY.'/') && Storage::disk('local')->exists($value) ? 'custom' : 'default';
+    }
+
+    /** The picture beside the sign-in form, or null when the plain panel is chosen. */
+    public function loginBackgroundPath(): ?string
+    {
+        return match ($this->loginBackgroundMode()) {
+            'none' => null,
+            'custom' => Storage::disk('local')->path((string) $this->get('login_background')),
+            default => public_path('images/login-bg.svg'),
+        };
+    }
+
+    public function loginBackgroundUrl(): ?string
+    {
+        $path = $this->loginBackgroundPath();
+
+        return $path ? route('branding.login-background', ['v' => substr(md5($path.'|'.@filemtime($path)), 0, 8)]) : null;
+    }
+
+    /**
+     * The wallpaper behind chat messages: the wide picture on large screens, the tall one on phones and in the floating
+     * chat window, which is taller than it is wide. A variant set to none keeps the plain pattern there; nothing when both do.
+     */
+    public function chatBackgroundCss(): ?HtmlString
+    {
+        $wide = $this->chatBackgroundUrl('wide');
+        $mobile = $this->chatBackgroundUrl('mobile');
+        if (! $wide && ! $mobile) {
+            return null;
+        }
+        $picture = fn (string $url) => 'background:'.self::CHAT_UNDERLAY." url('{$url}') center/cover no-repeat";
+        $css = $wide ? '@media (width >= 48rem){.chat-messages:not(.cw .chat-messages){'.$picture($wide).'}}' : '';
+        if ($mobile) {
+            $css .= '@media (width < 48rem){.chat-messages{'.$picture($mobile).'}}.cw .chat-messages{'.$picture($mobile).'}';
+        }
+
+        return new HtmlString($css);
     }
 
     /** True when the header needs a light plate behind the logo: an uploaded logo without a version for dark surfaces. */

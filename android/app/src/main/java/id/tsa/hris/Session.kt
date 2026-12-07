@@ -23,6 +23,11 @@ class Session(context: Context) {
         get() = store.getString("theme", null) ?: "system"
         set(value) = store.edit().putString("theme", value).apply()
 
+    /** Version of the last update the app offered, so each release is offered once. */
+    var offeredUpdate: String?
+        get() = store.getString("offered_update", null)
+        set(value) = store.edit().putString("offered_update", value).apply()
+
     /** Time of the newest notification already shown on this phone. */
     var lastNotice: String?
         get() = store.getString("last_notice", null)
@@ -80,18 +85,18 @@ class Profile(private val data: JSONObject) {
     /** Modules, settings and reports beyond self-service, from the account's permissions. Empty for most employees. */
     val modules: List<JSONObject> = data.objects("modules")
 
-    /** Five places at most. What does not fit is reached from Beranda, Menu or Akun. */
-    val tabs: List<Tab> = when {
-        modules.isNotEmpty() && !hasEmployee -> listOfNotNull(Tab.HOME.takeIf { seesTeam }, Tab.APPROVALS, Tab.MENU, Tab.ASSETS.takeIf { seesAssets }, Tab.ACCOUNT)
-        modules.isNotEmpty() -> listOf(Tab.HOME, Tab.REQUESTS, Tab.APPROVALS, Tab.MENU, Tab.ACCOUNT)
-        !hasEmployee && seesTeam -> listOfNotNull(Tab.HOME, Tab.TEAM, Tab.APPROVALS, Tab.ASSETS.takeIf { seesAssets }, Tab.ACCOUNT)
-        !hasEmployee -> listOfNotNull(Tab.ASSETS.takeIf { seesAssets }, Tab.APPROVALS, Tab.ACCOUNT)
-        seesTeam && seesAssets -> listOf(Tab.HOME, Tab.REQUESTS, Tab.APPROVALS, Tab.ASSETS, Tab.ACCOUNT)
-        seesTeam -> listOf(Tab.HOME, Tab.REQUESTS, Tab.TEAM, Tab.APPROVALS, Tab.ACCOUNT)
-        seesAssets -> listOf(Tab.HOME, Tab.REQUESTS, Tab.APPROVALS, Tab.ASSETS, Tab.ACCOUNT)
-        approvesDirectly -> listOf(Tab.HOME, Tab.ATTENDANCE, Tab.REQUESTS, Tab.APPROVALS, Tab.ACCOUNT)
-        else -> listOf(Tab.HOME, Tab.ATTENDANCE, Tab.REQUESTS, Tab.PAYSLIPS, Tab.ACCOUNT)
-    }
+    /** The tab bar holds Beranda, Menu and Akun only. Everything else opens from Menu. */
+    val tabs: List<Tab> = listOfNotNull(Tab.HOME.takeIf { hasEmployee || seesTeam }, Tab.MENU, Tab.ACCOUNT)
+
+    /** Places reached from Menu that the app draws itself, in the order they are listed there. */
+    val shortcuts: List<Tab> = listOfNotNull(
+        Tab.ATTENDANCE.takeIf { hasEmployee },
+        Tab.REQUESTS.takeIf { hasEmployee },
+        Tab.PAYSLIPS.takeIf { hasEmployee },
+        Tab.TEAM.takeIf { seesTeam },
+        Tab.APPROVALS.takeIf { approvesDirectly || seesTeam || modules.isNotEmpty() || waiting > 0 },
+        Tab.ASSETS.takeIf { seesAssets },
+    )
 }
 
 enum class Tab(val label: String, val icon: Int) {

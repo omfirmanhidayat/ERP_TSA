@@ -38,7 +38,7 @@ class MobileMenuTest extends TestCase
         $this->assertSame(['hris', 'asset', 'report'], array_keys($finance));
         $this->assertContains('Kasbon', $finance['hris']);
         $this->assertNotContains('Jabatan & unit', $finance['hris']);
-        $this->assertSame(['Kasbon & payroll'], $finance['report']);
+        $this->assertSame(['Overview', 'Kasbon & payroll'], $finance['report']);
 
         $hr = $this->labels('hr.demo');
         $this->assertContains('Jabatan & unit', $hr['hris']);

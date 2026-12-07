@@ -18,6 +18,9 @@ class Upload(val field: String, val name: String, val mime: String, val bytes: B
 
 /** Talks to the Laravel mobile API. Every call blocks, so use it through [MainActivity.background]. */
 class Api(private val session: Session) {
+    /** Headers sent with every call, such as the key that keeps payslips open for a few minutes. */
+    val headers: MutableMap<String, String> = mutableMapOf()
+
     fun get(path: String): JSONObject = json(open("GET", path))
 
     fun delete(path: String): JSONObject = json(open("DELETE", path))
@@ -50,6 +53,7 @@ class Api(private val session: Session) {
                 "application/pdf" -> ".pdf"
                 "image/png" -> ".png"
                 "image/webp" -> ".webp"
+                "application/vnd.android.package-archive" -> ".apk"
                 else -> ".jpg"
             }
             directory.mkdirs()
@@ -72,6 +76,7 @@ class Api(private val session: Session) {
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             session.token?.let { setRequestProperty("Authorization", "Bearer $it") }
+            headers.forEach { (name, value) -> setRequestProperty(name, value) }
         }
     }
 

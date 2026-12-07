@@ -12,6 +12,8 @@ use App\Models\User;
  */
 class MobileMenu
 {
+    public function __construct(private ModuleRegistry $modules) {}
+
     /**
      * @return list<array{key: string, name: string, groups: list<array{title: string, items: list<array{label: string, icon: string, path: string, native: ?string}>}>}>
      */
@@ -48,7 +50,7 @@ class MobileMenu
                 'Pengaturan HRIS' => [
                     ['Jabatan & unit', 'tag', route('hris.positions.index', absolute: false), $settings],
                     ['Unit organisasi', 'building', route('hris.feature', 'organization', false), ! $settings && $user->can('hris.master_data.view')],
-                    ['Lokasi kerja', 'pin', route('hris.work-sites.index', absolute: false), $settings],
+                    ['Lokasi kerja', 'pin', route('hris.work-sites.index', absolute: false), $user->can('hris.work_sites.manage')],
                     ['Jam kerja & libur', 'clock', route('hris.work-shifts.index', absolute: false), $settings],
                     ['Jenis izin & cuti', 'door', route('hris.request-types.index', absolute: false), $settings],
                     ['Alur persetujuan', 'route', route('hris.approvals.index', absolute: false), $settings],
@@ -75,6 +77,9 @@ class MobileMenu
                 ],
             ]],
             'report' => ['Laporan', [
+                'Ringkasan' => [
+                    ['Overview', 'home', route('report.index', absolute: false), $user->can('report.access')],
+                ],
                 'Organisasi' => [
                     ['Rank jabatan', 'list', route('report.ranks', absolute: false), $user->can('report.organization.view')],
                     ['Struktur per jabatan', 'flow', route('report.structure.positions', absolute: false), $user->can('report.organization.view')],
@@ -99,6 +104,9 @@ class MobileMenu
 
         $result = [];
         foreach ($modules as $key => [$name, $groups]) {
+            if (! $this->modules->isActive($key)) {
+                continue;
+            }
             $kept = [];
             foreach ($groups as $title => $items) {
                 $visible = array_values(array_filter($items, fn (array $item): bool => $item[3]));

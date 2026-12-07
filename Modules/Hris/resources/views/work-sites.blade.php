@@ -32,7 +32,7 @@
                                 @endif
                             </td>
                             <td class="text-right whitespace-nowrap">
-                                @if ($site->is_active)<button type="button" class="btn" data-open="assign-{{ $site->id }}">Tugaskan karyawan</button>@endif
+                                @if ($site->is_active)<button type="button" class="btn" data-open="assign-{{ $site->id }}">Atur karyawan</button>@endif
                                 <button type="button" class="btn" data-open="site" data-action="{{ route('hris.work-sites.update', $site) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'site_id' => $site->id, 'heading' => 'Ubah '.$site->name] + $site->only(['code', 'name', 'address', 'latitude', 'longitude', 'geofence_radius_meters', 'is_active'])) }}">Ubah</button>
                                 @can('hris.settings.delete')<form method="POST" action="{{ route('hris.work-sites.destroy', $site) }}" class="ml-1 inline-flex align-middle" data-confirm="Hapus {{ $site->name }}? Tindakan ini tidak bisa dibatalkan.">@csrf @method('DELETE')<button class="btn-icon border-transparent text-muted hover:text-danger" aria-label="Hapus {{ $site->name }}"><x-icon name="trash" class="size-4" /></button></form>@endcan
                             </td>
@@ -67,18 +67,22 @@
 
     @foreach ($sites->where('is_active', true) as $site)
         @php($assigned = $site->currentEmployees->pluck('id')->all())
-        <dialog id="assign-{{ $site->id }}" class="box" aria-label="Tugaskan ke {{ $site->name }}">
+        <dialog id="assign-{{ $site->id }}" class="box" aria-label="Karyawan di {{ $site->name }}">
             <form method="POST" action="{{ route('hris.work-sites.assign', $site->id) }}" class="p-4">
                 @csrf
-                <h2 class="text-base font-bold">Tugaskan ke {{ $site->name }}</h2>
-                <p class="mt-1 text-[13px] text-muted">Yang sudah dicentang tetap bertugas. Untuk melepas, ubah data karyawannya.</p>
-                <div class="mt-4 max-h-80 overflow-y-auto rounded-md border border-line p-2">
-                    @foreach ($employees as $employee)
+                <h2 class="text-base font-bold">Karyawan di {{ $site->name }}</h2>
+                <p class="mt-1 text-[13px] text-muted">Centang untuk menugaskan, hapus centang untuk melepas dari lokasi ini. Lokasi lain milik karyawan tidak berubah.</p>
+                <div class="mt-3 flex items-center gap-2">
+                    <input type="search" class="input input-sm" placeholder="Cari nama atau NIK" data-filter-list="assign-list-{{ $site->id }}" aria-label="Cari karyawan">
+                    <span class="num shrink-0 text-xs text-muted" data-checked-count="assign-list-{{ $site->id }}">{{ count($assigned) }} dicentang</span>
+                </div>
+                <div id="assign-list-{{ $site->id }}" class="mt-2 max-h-80 overflow-y-auto rounded-md border border-line p-2">
+                    @foreach ($employees->sortByDesc(fn ($employee) => in_array($employee->id, $assigned, true))->values() as $employee)
                         @php($has = in_array($employee->id, $assigned, true))
-                        <label class="flex items-center gap-3 rounded px-2 py-1.5 text-[13px] {{ $has ? 'text-muted' : 'cursor-pointer hover:bg-mist' }}"><input type="checkbox" class="check" name="employee_ids[]" value="{{ $employee->id }}" @checked($has) @disabled($has)>{{ $employee->full_name }} <span class="num ml-auto text-xs text-muted">{{ $employee->employee_number }}</span></label>
+                        <label class="flex cursor-pointer items-center gap-3 rounded-full px-2.5 py-1.5 text-[13px] hover:bg-pill" data-filter-text="{{ mb_strtolower($employee->full_name.' '.$employee->employee_number) }}"><input type="checkbox" class="check" name="employee_ids[]" value="{{ $employee->id }}" @checked($has)>{{ $employee->full_name }}@if ($has)<span class="rounded-full bg-fiber-soft px-2 text-[11px] text-fiber-ink">bertugas</span>@endif <span class="num ml-auto text-xs text-muted">{{ $employee->employee_number }}</span></label>
                     @endforeach
                 </div>
-                <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Tugaskan</button></div>
+                <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Simpan</button></div>
             </form>
         </dialog>
     @endforeach

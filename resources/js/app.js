@@ -524,14 +524,51 @@ document.querySelectorAll('form[data-fiscal-life]').forEach((form) => {
 });
 
 /* Mode terang, gelap, atau ikuti perangkat (setTheme ada di partials/theme) */
-const markTheme = () => document.querySelectorAll('[data-theme-set]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeSet === (document.documentElement.dataset.themeChoice || 'system'))));
+const markTheme = () => {
+    document.querySelectorAll('[data-theme-set]').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.themeSet === (document.documentElement.dataset.themeChoice || 'system'))));
+    document.querySelectorAll('[data-theme-flip]').forEach((button) => button.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark')));
+};
 markTheme();
 document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-theme-set]');
-    if (button && window.setTheme) {
-        window.setTheme(button.dataset.themeSet);
+    const flip = event.target.closest('[data-theme-flip]');
+    if ((button || flip) && window.setTheme) {
+        window.setTheme(button ? button.dataset.themeSet : document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
         markTheme();
     }
+});
+
+/* Grup menu samping: dilipat atau dibuka, diingat per grup di perangkat ini */
+document.addEventListener('click', (event) => {
+    const toggle = event.target.closest('[data-nav-group]');
+    if (!toggle) return;
+    const section = toggle.closest('[data-nav-section]');
+    const closed = section.toggleAttribute('data-closed');
+    toggle.setAttribute('aria-expanded', String(!closed));
+    const names = (localStorage.getItem('nav-closed') || '').split('|').filter((name) => name && name !== section.dataset.navSection);
+    if (closed) names.push(section.dataset.navSection);
+    localStorage.setItem('nav-closed', names.join('|'));
+});
+
+/* Cari menu samping: hanya menu yang cocok yang tampil */
+document.querySelector('[data-nav-search]')?.addEventListener('input', (event) => {
+    const query = event.target.value.trim().toLowerCase();
+    const sidebar = event.target.closest('.sidebar');
+    sidebar.toggleAttribute('data-searching', query !== '');
+    let found = 0;
+    sidebar.querySelectorAll('.nav-section').forEach((section) => {
+        const heading = section.querySelector('.nav-toggle')?.textContent.toLowerCase() ?? '';
+        let shown = 0;
+        section.querySelectorAll('.nav-item').forEach((item) => {
+            const match = query === '' || item.textContent.toLowerCase().includes(query) || heading.includes(query);
+            item.hidden = !match;
+            shown += match ? 1 : 0;
+        });
+        section.hidden = shown === 0;
+        found += shown;
+    });
+    sidebar.querySelector('[data-nav-empty]').hidden = found > 0;
+    sidebar.querySelector('[data-nav-empty]').classList.toggle('hidden', found > 0);
 });
 
 /* Tombol mata untuk menampilkan password */
@@ -742,3 +779,59 @@ document.addEventListener('touchstart', (event) => {
     const link = event.target.closest?.(PREFETCHABLE);
     if (link) prefetch(link);
 }, { passive: true });
+
+/* Daftar centang yang panjang: saring dengan kotak cari, dan hitung yang sedang dicentang. */
+document.querySelectorAll('[data-filter-list]').forEach((input) => {
+    const list = document.getElementById(input.dataset.filterList);
+    input.addEventListener('input', () => {
+        const term = input.value.trim().toLowerCase();
+        list?.querySelectorAll('[data-filter-text]').forEach((row) => {
+            row.hidden = term !== '' && !row.dataset.filterText.includes(term);
+        });
+    });
+});
+document.querySelectorAll('[data-checked-count]').forEach((counter) => {
+    const list = document.getElementById(counter.dataset.checkedCount);
+    list?.addEventListener('change', () => {
+        counter.textContent = `${list.querySelectorAll('input[type=checkbox]:checked').length} dicentang`;
+    });
+});
+
+/* Halaman masuk: pindah antara Masuk dan Ganti password tanpa memuat ulang, dengan geseran dan penanda yang meluncur */
+const loginRail = document.querySelector('[data-login-rail]');
+if (loginRail && document.querySelector('[data-login-panes]')) {
+    const indicator = loginRail.querySelector('[data-login-indicator]');
+    const place = () => {
+        const tab = loginRail.querySelector('.login-tab.is-active');
+        if (!tab) return;
+        const wide = matchMedia('(width >= 48rem)').matches;
+        Object.assign(indicator.style, wide
+            ? { top: tab.offsetTop + 8 + 'px', height: tab.offsetHeight - 16 + 'px', left: '0px', width: '3px' }
+            : { top: tab.offsetTop + tab.offsetHeight - 3 + 'px', height: '3px', left: tab.offsetLeft + 12 + 'px', width: tab.offsetWidth - 24 + 'px' });
+    };
+    loginRail.classList.add('has-indicator');
+    place();
+    addEventListener('resize', place);
+    document.addEventListener('click', (event) => {
+        const link = event.target.closest('[data-login-tab]');
+        if (!link || event.metaKey || event.ctrlKey) return;
+        event.preventDefault();
+        const pane = link.dataset.loginTab;
+        if (document.querySelector('.login-pane.is-active')?.dataset.loginPane === pane) return;
+        document.querySelectorAll('[data-login-pane]').forEach((element) => {
+            const active = element.dataset.loginPane === pane;
+            element.classList.toggle('is-active', active);
+            element.inert = !active;
+        });
+        loginRail.querySelectorAll('[data-login-tab]').forEach((tab) => {
+            const active = tab.dataset.loginTab === pane;
+            tab.classList.toggle('is-active', active);
+            active ? tab.setAttribute('aria-current', 'page') : tab.removeAttribute('aria-current');
+        });
+        place();
+        const visual = document.querySelector('[data-login-visual]');
+        if (visual) visual.dataset.mode = pane;
+        history.replaceState(null, '', link.href);
+        setTimeout(() => document.querySelector('.login-pane.is-active input:not([type=checkbox])')?.focus({ preventScroll: true }), 320);
+    });
+}

@@ -21,7 +21,7 @@ class RoleSeeder extends Seeder
         $hr = [
             'hris.employee.view', 'hris.attendance.view', 'hris.leave.view', 'hris.permit.view',
             'hris.overtime.view', 'hris.payroll.view', 'hris.master_data.view', 'hris.scheduling.view',
-            'hris.employee.manage', 'hris.attendance.manage', 'hris.settings.manage',
+            'hris.employee.manage', 'hris.attendance.manage', 'hris.settings.manage', 'hris.work_sites.manage',
         ];
         $lead = ['hris.team.view'];
         $cashAdvance = ['hris.cash_advance.view'];
