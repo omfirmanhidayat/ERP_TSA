@@ -55,7 +55,7 @@ class ImageCompressionTest extends TestCase
             'leave_type_id' => DB::table('leave_types')->where('code', 'SICK')->value('id'), 'start_date' => '2026-12-16', 'end_date' => '2026-12-16', 'reason' => 'Demam',
         ], [], ['attachment' => $attachment], ['HTTP_AUTHORIZATION' => 'Bearer '.$token, 'HTTP_ACCEPT' => 'application/json'])->assertCreated();
 
-        $path = DB::table('leave_requests')->where('start_date', '2026-12-16')->value('attachment_path');
+        $path = DB::table('leave_requests')->latest('id')->value('attachment_path');
         $this->assertSame([1200, ImageCompressor::MAX_SIDE], array_slice(getimagesizefromstring(Storage::disk('local')->get($path)), 0, 2));
     }
 
