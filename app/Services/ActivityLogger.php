@@ -78,6 +78,8 @@ class ActivityLogger
         'superuser.modules.update' => ['Mengubah modul yang aktif', 'update', 'system'],
         'superuser.attendance-photos.update' => ['Mengubah batas simpan foto absen', 'update', 'system'],
         'superuser.attendance-photos.prune' => ['Menghapus foto absen lama', 'delete', 'system'],
+        'superuser.mobile-app.branding.update' => ['Mengubah nama dan logo aplikasi Android', 'update', 'system'],
+        'superuser.mobile-app.logo.destroy' => ['Menghapus logo aplikasi Android', 'delete', 'system'],
         'superuser.mobile-app.publish' => ['Menerbitkan aplikasi Android', 'create', 'system'],
         'superuser.mobile-app.announce' => ['Mengirim notifikasi pembaruan aplikasi Android', 'create', 'system'],
         'superuser.mobile-app.destroy' => ['Menghapus berkas aplikasi Android', 'delete', 'system'],

@@ -5,15 +5,18 @@ namespace App\Http\Controllers;
 use App\Services\AttendancePhotoCleaner;
 use App\Services\Branding;
 use App\Services\DatabaseBrowser;
+use App\Services\ImageCompressor;
 use App\Services\MobileAppRelease;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectRequirements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Portal superuser: modules that can be switched on, attendance photo retention, and the Android app download. */
 class SuperuserSystemController extends Controller
@@ -88,9 +91,78 @@ class SuperuserSystemController extends Controller
             : 'Tidak ada foto absen yang lebih dari '.AttendancePhotoCleaner::CHOICES[(int) $data['days']].'.');
     }
 
-    public function mobileApp(MobileAppRelease $release): View
+    public function mobileApp(MobileAppRelease $release, Branding $brand): View
     {
-        return view('superuser.mobile-app', ['current' => $release->current(), 'build' => $release->localBuild(), 'announced' => $release->announced()]);
+        return view('superuser.mobile-app', ['current' => $release->current(), 'build' => $release->localBuild(), 'announced' => $release->announced(), 'brand' => $brand]);
+    }
+
+    public function updateMobileAppBranding(Request $request, Branding $brand, ImageCompressor $images): RedirectResponse
+    {
+        $logoRule = ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048'];
+        $data = $request->validate([
+            'mobile_app_name' => ['nullable', 'string', 'max:40'],
+            'mobile_app_logo_light' => $logoRule,
+            'mobile_app_logo_dark' => $logoRule,
+        ], [
+            'mobile_app_logo_light.image' => 'Logo aplikasi Android harus berupa gambar PNG, JPG, atau WebP.',
+            'mobile_app_logo_dark.image' => 'Logo aplikasi Android untuk latar gelap harus berupa gambar PNG, JPG, atau WebP.',
+        ], [
+            'mobile_app_name' => 'nama aplikasi Android',
+            'mobile_app_logo_light' => 'logo aplikasi Android',
+            'mobile_app_logo_dark' => 'logo aplikasi Android latar gelap',
+        ]);
+
+        $name = trim((string) ($data['mobile_app_name'] ?? ''));
+        $values = ['mobile_app_name' => $name !== '' ? $name : null];
+
+        foreach (['mobile_app_logo_light', 'mobile_app_logo_dark'] as $field) {
+            if ($request->hasFile($field)) {
+                $previous = $brand->get($field);
+                $values[$field] = $images->store($request->file($field), Branding::LOGO_DIRECTORY, keepTransparency: true, maxSide: SuperuserController::LOGO_SIDE);
+                if ($previous && str_starts_with($previous, Branding::LOGO_DIRECTORY.'/')) {
+                    Storage::disk('local')->delete($previous);
+                }
+            }
+        }
+
+        $brand->save($values);
+
+        return back()->with('status', 'Nama dan logo aplikasi Android disimpan. Perubahan otomatis tampil saat aplikasi dibuka.');
+    }
+
+    public function destroyMobileAppLogo(string $variant, Branding $brand): RedirectResponse
+    {
+        $field = 'mobile_app_logo_'.$variant;
+        $previous = $brand->get($field);
+        if ($previous && str_starts_with($previous, Branding::LOGO_DIRECTORY.'/')) {
+            Storage::disk('local')->delete($previous);
+        }
+        $brand->save([$field => null]);
+
+        return back()->with('status', $variant === 'dark'
+            ? 'Logo aplikasi Android untuk latar gelap dihapus.'
+            : 'Logo aplikasi Android dihapus, kembali mengikuti logo portal.');
+    }
+
+    public function mobileLogo(string $variant, Branding $brand): StreamedResponse
+    {
+        $path = $brand->get('mobile_app_logo_'.$variant);
+        abort_unless($path && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, headers: ['Cache-Control' => 'public, max-age=31536000, immutable']);
+    }
+
+    public function mobileBranding(Branding $brand): JsonResponse
+    {
+        return response()->json(['data' => $brand->mobileBranding()]);
+    }
+
+    public function mobileBrandingLogo(string $variant, Branding $brand): BinaryFileResponse
+    {
+        $path = $brand->mobileAppLogoPath($variant === 'dark');
+        abort_unless($path && is_file($path), 404);
+
+        return response()->file($path, ['Cache-Control' => 'public, max-age=300']);
     }
 
     public function uploadMobileAppChunk(Request $request, MobileAppRelease $release): JsonResponse

@@ -2,6 +2,7 @@ package id.tsa.hris
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -411,13 +412,25 @@ class FiberBand(context: Context) : FrameLayout(context) {
     }
 }
 
-/**
- * The company logo on a transparent background, so it sits on the page instead of on a white card.
- * At night the resources swap in the variant with white lettering.
- */
-fun Context.logo(onDark: Boolean = false): ImageView = ImageView(this).apply {
-    setImageResource(if (onDark) R.drawable.logo_tsa_dark else R.drawable.logo_tsa)
+fun Context.isNightMode(): Boolean =
+    (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+fun ImageView.applyBrandLogo(onDark: Boolean = false) {
+    val cached = AppBranding.logoBitmap(context, onDark || context.isNightMode())
+    if (cached != null) {
+        setImageBitmap(cached)
+    } else {
+        setImageResource(if (onDark) R.drawable.logo_tsa_dark else R.drawable.logo_tsa)
+    }
     scaleType = ImageView.ScaleType.FIT_CENTER
     adjustViewBounds = true
-    contentDescription = "PT. Tiga Sinergy Abadi"
+    contentDescription = AppBranding.appName(context)
+}
+
+/**
+ * The company logo on a transparent background, so it sits on the page instead of on a white card.
+ * Uses the cached logo synced from the superuser portal when available, falling back to bundled assets.
+ */
+fun Context.logo(onDark: Boolean = false): ImageView = ImageView(this).apply {
+    applyBrandLogo(onDark)
 }

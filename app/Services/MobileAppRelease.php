@@ -45,7 +45,7 @@ class MobileAppRelease
             'notes' => $this->brand->get('mobile_app_notes'),
             'bytes' => Storage::disk('local')->size($path),
             'published_at' => CarbonImmutable::parse((string) $this->brand->get('mobile_app_published_at')),
-            'file_name' => Str::slug($this->brand->appName()).'-'.Str::slug($version, '.').'.apk',
+            'file_name' => Str::slug($this->brand->mobileAppName()).'-'.Str::slug($version, '.').'.apk',
         ];
     }
 
@@ -125,7 +125,7 @@ class MobileAppRelease
             throw ValidationException::withMessages(['announce' => 'Terbitkan aplikasi terlebih dahulu.']);
         }
         $notice = new AppNotice(
-            'Aplikasi '.$this->brand->appName().' versi '.$current['version'].' tersedia',
+            'Aplikasi '.$this->brand->mobileAppName().' versi '.$current['version'].' tersedia',
             trim((string) $message) !== '' ? trim((string) $message) : 'Ketuk untuk mengunduh dan memasang pembaruan di atas aplikasi yang sudah ada.',
             'app_update',
             route('mobile-app.download'),

@@ -12,6 +12,8 @@ use App\Http\Controllers\SuperuserSystemController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('mobile')->group(function () {
+    Route::get('/branding', [SuperuserSystemController::class, 'mobileBranding'])->middleware('throttle:60,1,mobile-branding');
+    Route::get('/branding/logo/{variant}', [SuperuserSystemController::class, 'mobileBrandingLogo'])->whereIn('variant', ['light', 'dark'])->middleware('throttle:120,1,mobile-branding-logo');
     Route::post('/login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
 
     Route::middleware(['mobile.token', 'throttle:120,1,mobile-api'])->group(function () {

@@ -13,7 +13,13 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
 
-class LoginScreen(app: MainActivity, private val message: String? = null) : Screen(app, "PT. Tiga Sinergy Abadi") {
+class LoginScreen(app: MainActivity, private val message: String? = null) : Screen(app, AppBranding.companyName(app)) {
+    override val title: String
+        get() = AppBranding.companyName(app)
+
+    private val brandLogo = app.logo()
+    private val brandName = app.label(AppBranding.appName(app), 16f, Weight.BOLD)
+    private val brandCompany = app.label(AppBranding.companyName(app), 12.5f, color = R.color.muted)
     private val username = TextField(app, "username", "Username", type = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD).apply {
         lead(R.drawable.ic_user)
         input.hint = "Nama pengguna"
@@ -37,16 +43,22 @@ class LoginScreen(app: MainActivity, private val message: String? = null) : Scre
 
     override val refreshable = false
 
+    override fun onBranding() {
+        brandLogo.applyBrandLogo()
+        brandName.text = AppBranding.appName(app)
+        brandCompany.text = AppBranding.companyName(app)
+    }
+
     override val view: View = ScrollView(app).apply {
         isFillViewport = true
         setBackgroundColor(app.getColor(R.color.surface))
         addView(Page(app, 28).apply {
             put(app.row {
                 gravity = Gravity.CENTER_VERTICAL
-                put(app.logo(), 64, 36)
+                put(brandLogo, 64, 36)
                 put(app.column {
-                    put(app.label("SI KOCAK", 16f, Weight.BOLD))
-                    put(app.label("PT. Tiga Sinergy Abadi", 12.5f, color = R.color.muted))
+                    put(brandName)
+                    put(brandCompany)
                 }, WRAP, start = 12)
             }, top = 24, bottom = 40)
             put(app.label("Selamat datang 👋", 26f, Weight.BOLD))
@@ -121,6 +133,7 @@ class LoginScreen(app: MainActivity, private val message: String? = null) : Scre
             field.value?.let {
                 app.session.server = it.trimEnd('/')
                 server.text = "Server: ${app.session.server}"
+                AppBranding.sync(app, force = true) { onBranding() }
             }
         }.show()
     }

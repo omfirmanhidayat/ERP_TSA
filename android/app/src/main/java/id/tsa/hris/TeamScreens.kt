@@ -62,7 +62,7 @@ class TeamScreen(app: MainActivity) : Screen(app, if (app.session.profile?.seesE
     private fun reminder(person: JSONObject): String {
         val name = person.text("name")?.substringBefore(" ")?.lowercase()?.replaceFirstChar { it.uppercase() } ?: ""
         val day = if (date == java.time.LocalDate.now()) "hari ini" else "tanggal ${date.dayOfMonth}/${date.monthValue}"
-        return "Halo $name, $day Anda belum absen masuk di aplikasi SI KOCAK. Mohon segera absen, atau kabari bila sedang ada kendala. Terima kasih."
+        return "Halo $name, $day Anda belum absen masuk di aplikasi ${AppBranding.appName(app)}. Mohon segera absen, atau kabari bila sedang ada kendala. Terima kasih."
     }
 
     private fun go(days: Long) {

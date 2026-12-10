@@ -1,6 +1,71 @@
 @php use App\Services\MobileAppRelease; use App\Services\DatabaseBrowser; @endphp
 <x-layouts.app title="Aplikasi mobile">
-    <x-page-head title="Aplikasi mobile" meta="Berkas APK aplikasi Android yang bisa diunduh langsung. Bagikan tautan unduhan ke karyawan; mereka cukup masuk dengan akunnya di browser HP, lalu memasang aplikasinya." />
+    <x-page-head title="Aplikasi mobile" meta="Atur nama dan logo yang tampil di aplikasi Android serta kelola berkas APK yang dapat diunduh karyawan." />
+
+    <form method="POST" action="{{ route('superuser.mobile-app.branding.update') }}" enctype="multipart/form-data" class="panel mb-3" data-superuser>
+        @csrf
+        <div class="panel-head">
+            <h2 class="panel-title">Nama & logo aplikasi Android</h2>
+            <span class="text-xs text-muted">Otomatis disinkronkan saat aplikasi Android dibuka</span>
+        </div>
+        <div class="grid gap-5 p-5">
+            <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <x-field name="mobile_app_name" label="Nama aplikasi Android" optional hint="Kosongkan untuk mengikuti nama aplikasi web ({{ $brand->appName() }}).">
+                    <input id="mobile_app_name" name="mobile_app_name" class="input" maxlength="40" value="{{ old('mobile_app_name', $brand->get('mobile_app_name')) }}" placeholder="{{ $brand->appName() }}">
+                </x-field>
+                <div class="rounded-lg border border-line-2 bg-mist p-4">
+                    <p class="mb-2 text-xs font-medium text-muted">Pratinjau di layar masuk Android</p>
+                    <div class="flex items-center gap-3 rounded-lg border border-line-2 bg-surface px-4 py-3">
+                        <span class="text-base font-bold" data-mirror="mobile_app_name" data-mirror-empty="{{ $brand->appName() }}">{{ old('mobile_app_name', $brand->mobileAppName()) }}</span>
+                        <span class="text-xs text-muted">· {{ $brand->company() }}</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid gap-px overflow-hidden rounded-lg border border-line-2 bg-line-2 md:grid-cols-2">
+                @foreach ([
+                    'light' => ['Untuk latar terang', 'Dipakai di layar masuk & mode terang. Bila kosong, mengikuti logo portal.', 'bg-white', false],
+                    'dark' => ['Untuk latar gelap', 'Dipakai di mode gelap Android. Bila kosong, mengikuti logo latar terang atau portal.', 'bg-[#1d1d1f]', true],
+                ] as $variant => [$heading, $detail, $surface, $dark])
+                    @php
+                        $hasOwn = $brand->hasMobileAppLogo($dark);
+                        $hasLightOwn = $brand->hasMobileAppLogo(false);
+                    @endphp
+                    <div class="grid content-start gap-3 bg-surface p-5" data-logo-card>
+                        <div>
+                            <p class="font-semibold">{{ $heading }}</p>
+                            <p class="text-sm text-muted">{{ $detail }}</p>
+                        </div>
+                        <div @class(['flex h-28 items-center justify-center rounded-lg border border-line-2 p-4', $surface])>
+                            <img src="{{ $brand->mobileAppLogoUrl($dark) }}" alt="Logo aplikasi Android {{ strtolower($heading) }}" @class(['max-h-16 w-auto max-w-full object-contain', 'rounded-md bg-white px-2 py-1' => $dark && $brand->needsMobilePlateOnDark()]) data-image-preview>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="btn cursor-pointer">
+                                <x-icon name="image" class="size-4" />{{ $hasOwn ? 'Ganti logo' : 'Unggah logo' }}
+                                <input type="file" name="mobile_app_logo_{{ $variant }}" accept="image/png,image/jpeg,image/webp" class="sr-only" data-logo-input>
+                            </label>
+                            @if ($hasOwn)
+                                <button type="submit" form="remove-mobile-logo-{{ $variant }}" class="btn"><x-icon name="trash" class="size-4" />Hapus</button>
+                            @else
+                                <span class="text-xs text-muted">{{ $dark && $hasLightOwn ? 'Memakai logo Android latar terang' : 'Mengikuti logo portal' }}</span>
+                            @endif
+                            <span class="min-w-0 truncate text-xs text-fiber-ink" data-file-name></span>
+                        </div>
+                        @error('mobile_app_logo_'.$variant)<p class="error">{{ $message }}</p>@enderror
+                    </div>
+                @endforeach
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line-2 pt-4">
+                <p class="hint">Perubahan di sini langsung memperbarui logo & nama di dalam aplikasi Android. Untuk mengubah nama/ikon aplikasi di layar utama HP (launcher), perlu build ulang berkas APK.</p>
+                <button class="btn btn-primary shrink-0"><x-icon name="check" class="size-4" />Simpan nama & logo</button>
+            </div>
+        </div>
+    </form>
+
+    @foreach (['light', 'dark'] as $variant)
+        <form id="remove-mobile-logo-{{ $variant }}" method="POST" action="{{ route('superuser.mobile-app.logo.destroy', $variant) }}" data-confirm="Hapus logo aplikasi Android {{ $variant === 'dark' ? 'untuk latar gelap' : 'untuk latar terang' }}?" hidden>@csrf @method('DELETE')</form>
+    @endforeach
 
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <section class="panel">

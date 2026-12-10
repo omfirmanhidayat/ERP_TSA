@@ -9,7 +9,7 @@ import android.widget.TextView
 import org.json.JSONObject
 
 /** One page of the app. It loads again every time it comes into view. */
-abstract class Screen(protected val app: MainActivity, val title: String) {
+abstract class Screen(protected val app: MainActivity, open val title: String) {
     protected val content: LinearLayout = Page(app, 12)
 
     private val scroll = ScrollView(app).apply { addView(content) }
@@ -37,6 +37,8 @@ abstract class Screen(protected val app: MainActivity, val title: String) {
     open fun onPermission() = Unit
 
     open fun onProfile(profile: Profile) = Unit
+
+    open fun onBranding() = Unit
 
     /** The back key, before it closes this page. True when the page used it itself. */
     open fun onBack(): Boolean = false

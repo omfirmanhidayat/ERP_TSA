@@ -26,6 +26,7 @@ foreach (Module::getOrdered() as $module) {
 }
 
 Route::get('/branding/logo/{variant}', [SuperuserController::class, 'logo'])->whereIn('variant', ['light', 'dark'])->name('branding.logo');
+Route::get('/branding/mobile-logo/{variant}', [SuperuserSystemController::class, 'mobileLogo'])->whereIn('variant', ['light', 'dark'])->name('branding.mobile-logo');
 Route::get('/branding/chat-background/{variant}', [ChatBackgroundController::class, 'show'])->whereIn('variant', ['wide', 'mobile'])->name('branding.chat-background');
 Route::get('/branding/login-background', [ChatBackgroundController::class, 'login'])->name('branding.login-background');
 Route::get('/mobile/open/{token}', [MobileWebController::class, 'open'])->where('token', '[A-Za-z0-9]{64}')->middleware('throttle:30,1')->name('mobile.open');
@@ -74,6 +75,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/attendance-photos', [SuperuserSystemController::class, 'updatePhotos'])->name('attendance-photos.update');
         Route::post('/attendance-photos/prune', [SuperuserSystemController::class, 'prunePhotos'])->name('attendance-photos.prune');
         Route::get('/mobile-app', [SuperuserSystemController::class, 'mobileApp'])->name('mobile-app');
+        Route::post('/mobile-app/branding', [SuperuserSystemController::class, 'updateMobileAppBranding'])->name('mobile-app.branding.update');
+        Route::delete('/mobile-app/logo/{variant}', [SuperuserSystemController::class, 'destroyMobileAppLogo'])->whereIn('variant', ['light', 'dark'])->name('mobile-app.logo.destroy');
         Route::post('/mobile-app/chunk', [SuperuserSystemController::class, 'uploadMobileAppChunk'])->middleware('throttle:120,1,mobile-upload')->name('mobile-app.chunk');
         Route::post('/mobile-app', [SuperuserSystemController::class, 'publishMobileApp'])->middleware('throttle:120,1,mobile-upload')->name('mobile-app.publish');
         Route::post('/mobile-app/announce', [SuperuserSystemController::class, 'announceMobileApp'])->name('mobile-app.announce');

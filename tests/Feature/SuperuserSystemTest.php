@@ -175,8 +175,72 @@ class SuperuserSystemTest extends TestCase
         }
         $this->put('/superuser/modules', ['modules' => []])->assertForbidden();
         $this->post('/superuser/attendance-photos/prune', ['days' => 30])->assertForbidden();
+        $this->post('/superuser/mobile-app/branding', ['mobile_app_name' => 'Bukan Akses'])->assertForbidden();
+        $this->delete('/superuser/mobile-app/logo/light')->assertForbidden();
         auth()->logout();
         $this->get(route('mobile-app.download'))->assertRedirect(route('login'));
+    }
+
+    public function test_android_app_name_and_logos_can_be_configured_from_superuser_portal(): void
+    {
+        $this->getJson('/api/mobile/branding')
+            ->assertOk()
+            ->assertJsonPath('data.app_name', 'SI KOCAK')
+            ->assertJsonPath('data.logo_light_version', null)
+            ->assertJsonPath('data.logo_dark_version', null);
+
+        $this->get('/api/mobile/branding/logo/light')->assertNotFound();
+
+        $light = UploadedFile::fake()->image('android-light.png', 240, 240);
+        $dark = UploadedFile::fake()->image('android-dark.png', 240, 240);
+
+        $this->actingAs($this->super)->post('/superuser/mobile-app/branding', [
+            'mobile_app_name' => 'TRIVOHUB Mobile',
+            'mobile_app_logo_light' => $light,
+            'mobile_app_logo_dark' => $dark,
+        ])->assertSessionHasNoErrors()->assertSessionHas('status', 'Nama dan logo aplikasi Android disimpan. Perubahan otomatis tampil saat aplikasi dibuka.');
+
+        $this->assertTrue(ActivityLog::where('description', 'Mengubah nama dan logo aplikasi Android')->exists());
+
+        $brand = app(Branding::class);
+        $this->assertSame('TRIVOHUB Mobile', $brand->mobileAppName());
+        $this->assertTrue($brand->hasMobileAppLogo(false));
+        $this->assertTrue($brand->hasMobileAppLogo(true));
+
+        $this->get('/superuser/mobile-app')->assertOk()->assertSee('TRIVOHUB Mobile');
+        $this->get('/branding/mobile-logo/light')->assertOk();
+        $this->get('/branding/mobile-logo/dark')->assertOk();
+
+        auth()->logout();
+        $branding = $this->getJson('/api/mobile/branding')
+            ->assertOk()
+            ->assertJsonPath('data.app_name', 'TRIVOHUB Mobile')
+            ->json('data');
+        $this->assertNotNull($branding['logo_light_version']);
+        $this->assertNotNull($branding['logo_dark_version']);
+        $this->get('/api/mobile/branding/logo/light')->assertOk();
+        $this->get('/api/mobile/branding/logo/dark')->assertOk();
+
+        $this->actingAs($this->super)->postJson('/superuser/mobile-app/chunk', [
+            'upload' => 'unggah-branding-1',
+            'index' => 0,
+            'chunk' => UploadedFile::fake()->createWithContent('chunk.bin', 'PK-apk-uji'),
+        ])->assertOk();
+        $this->post('/superuser/mobile-app', ['source' => 'upload', 'upload' => 'unggah-branding-1', 'version' => '0.8.7'])->assertSessionHasNoErrors();
+        $this->post('/superuser/mobile-app/announce')->assertSessionHasNoErrors();
+
+        $employee = User::where('username', 'karyawan.demo')->firstOrFail();
+        $notice = $employee->notifications()->where('data->target', 'app_update')->latest()->firstOrFail();
+        $this->assertSame('Aplikasi TRIVOHUB Mobile versi 0.8.7 tersedia', $notice->data['title']);
+        $this->actingAs($employee)->get(route('mobile-app.download'))->assertOk()->assertDownload('trivohub-mobile-0.8.7.apk');
+
+        $this->actingAs($this->super)->delete('/superuser/mobile-app/logo/dark')->assertSessionHasNoErrors();
+        $this->assertTrue(ActivityLog::where('description', 'Menghapus logo aplikasi Android')->exists());
+        $this->assertFalse(app(Branding::class)->hasMobileAppLogo(true));
+
+        $this->actingAs($this->super)->delete('/superuser/mobile-app/logo/light')->assertSessionHasNoErrors();
+        auth()->logout();
+        $this->get('/api/mobile/branding/logo/light')->assertNotFound();
     }
 
     /** @return array{0: AttendanceRecord, 1: AttendanceRecord} one record from 70 days ago and one from 40 days ago */

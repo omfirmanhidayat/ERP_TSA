@@ -46,6 +46,9 @@ class Branding
         'modules_disabled' => null,
         'attendance_photo_days' => null,
         'attendance_photo_last_run' => null,
+        'mobile_app_name' => null,
+        'mobile_app_logo_light' => null,
+        'mobile_app_logo_dark' => null,
         'mobile_app_path' => null,
         'mobile_app_version' => null,
         'mobile_app_notes' => null,
@@ -172,6 +175,71 @@ class Branding
         }
 
         return asset($dark ? 'images/logo-tsa-dark.png' : 'images/logo-tsa.png');
+    }
+
+    public function mobileAppName(): string
+    {
+        return trim((string) $this->get('mobile_app_name')) ?: $this->appName();
+    }
+
+    public function hasMobileAppLogo(bool $dark = false): bool
+    {
+        $path = $this->get($dark ? 'mobile_app_logo_dark' : 'mobile_app_logo_light');
+
+        return $path !== null && Storage::disk('local')->exists($path);
+    }
+
+    public function mobileAppLogoPath(bool $dark = false): ?string
+    {
+        $keys = $dark
+            ? ['mobile_app_logo_dark', 'mobile_app_logo_light', 'logo_dark', 'logo_light']
+            : ['mobile_app_logo_light', 'logo_light'];
+
+        foreach ($keys as $key) {
+            $path = $this->get($key);
+            if ($path !== null && Storage::disk('local')->exists($path)) {
+                return Storage::disk('local')->path($path);
+            }
+        }
+
+        return null;
+    }
+
+    public function mobileAppLogoUrl(bool $dark = false): string
+    {
+        if ($dark && ! $this->hasMobileAppLogo(true) && $this->hasMobileAppLogo()) {
+            return $this->mobileAppLogoUrl();
+        }
+        $variant = $dark ? 'dark' : 'light';
+        if ($this->hasMobileAppLogo($dark)) {
+            return route('branding.mobile-logo', ['variant' => $variant, 'v' => substr(md5((string) $this->get('mobile_app_logo_'.$variant)), 0, 8)]);
+        }
+
+        return $this->logoUrl($dark);
+    }
+
+    public function needsMobilePlateOnDark(): bool
+    {
+        return ($this->hasMobileAppLogo(false) && ! $this->hasMobileAppLogo(true))
+            || (! $this->hasMobileAppLogo(true) && ! $this->hasMobileAppLogo(false) && $this->needsPlateOnDark());
+    }
+
+    public function mobileAppLogoVersion(bool $dark = false): ?string
+    {
+        $path = $this->mobileAppLogoPath($dark);
+
+        return $path ? substr(md5($path.'|'.@filemtime($path)), 0, 8) : null;
+    }
+
+    /** @return array{app_name: string, company_name: string, logo_light_version: ?string, logo_dark_version: ?string} */
+    public function mobileBranding(): array
+    {
+        return [
+            'app_name' => $this->mobileAppName(),
+            'company_name' => $this->company(),
+            'logo_light_version' => $this->mobileAppLogoVersion(false),
+            'logo_dark_version' => $this->mobileAppLogoVersion(true),
+        ];
     }
 
     /** default (the picture that comes with the app), custom (uploaded in the portal) or none (the plain pattern). */

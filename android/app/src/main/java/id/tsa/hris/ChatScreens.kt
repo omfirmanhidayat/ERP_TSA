@@ -497,7 +497,7 @@ class NewChatScreen(app: MainActivity) : Screen(app, "Chat baru") {
             if (Chats.canBroadcast) {
                 list.put(action(R.drawable.ic_megaphone, "Broadcast baru") { app.show(PickScreen(app, PickScreen.BROADCAST)) })
             }
-            list.put(app.label("Kontak di SI KOCAK", 14f, Weight.SEMIBOLD, R.color.wa_green_dark), top = 14, bottom = 4)
+            list.put(app.label("Kontak di ${AppBranding.appName(app)}", 14f, Weight.SEMIBOLD, R.color.wa_green_dark), top = 14, bottom = 4)
         }
         val shown = people.filter { query.isEmpty() || (it.text("name") ?: "").contains(query, true) || (it.text("about") ?: "").contains(query, true) }
         if (shown.isEmpty()) {

@@ -89,6 +89,7 @@ class MainActivity : Activity() {
             chatTarget?.let { (id, title) -> openChat(id, title) }
             chatTarget = null
         }
+        AppBranding.sync(this) { onBrandingUpdated() }
     }
 
     /** A tapped notification while the app is already open. */
@@ -132,6 +133,7 @@ class MainActivity : Activity() {
         super.onResume()
         resumed = true
         screens.lastOrNull()?.onShow()
+        AppBranding.sync(this) { onBrandingUpdated() }
         refreshProfile()
         main.postDelayed(poll, 60_000)
         main.removeCallbacks(chatPoll)
@@ -377,6 +379,13 @@ class MainActivity : Activity() {
         drawNavigation()
         if (resumed) {
             screen.onShow()
+        }
+    }
+
+    private fun onBrandingUpdated() {
+        screens.lastOrNull()?.let {
+            drawHeader(it)
+            it.onBranding()
         }
     }
 
