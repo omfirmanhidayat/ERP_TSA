@@ -96,7 +96,8 @@ class SuperuserPortalTest extends TestCase
             'announcement' => 'Sistem diperbarui Sabtu malam.', 'announcement_tone' => 'warn', 'upcoming_modules' => '',
         ])->assertSessionHasNoErrors();
 
-        $this->get('/settings/access')->assertSee('Sistem diperbarui Sabtu malam.')->assertSee('announcement mb-3', false)->assertDontSee('Belum tersedia');
+        $this->get('/settings/access')->assertRedirect(route('access.index'));
+        $this->get(route('access.index'))->assertSee('Sistem diperbarui Sabtu malam.')->assertSee('announcement mb-3', false)->assertDontSee('Belum tersedia');
     }
 
     public function test_the_database_lists_tables_and_shows_rows_without_secrets(): void

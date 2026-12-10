@@ -2,7 +2,7 @@
     use App\Models\AssetCategory;
     $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
     $total = $preview->sum('amount');
-    $canDecide = auth()->user()->can('asset.depreciation');
+    $canDecide = auth()->user()->can('asset.depreciation.post');
     $byCategory = $preview->groupBy(fn ($row) => $row['asset']->item->category->name)->map(fn ($rows) => $rows->sum('amount'))->sortDesc();
 @endphp
 <x-layouts.app title="Depresiasi">
@@ -73,7 +73,7 @@
                                 <span class="num block text-xs text-muted">{{ $run->lines_count }} aset, {{ $run->author?->name }}</span>
                             </div>
                             <span class="num shrink-0 font-semibold">{{ $rupiah($run->total_value) }}</span>
-                            @if ($loop->first && $canDecide)
+                            @if ($loop->first && auth()->user()->can('asset.depreciation.reverse'))
                                 <form method="POST" action="{{ route('asset.depreciation.destroy', $run) }}" data-confirm="Batalkan depresiasi {{ $run->transacted_on->translatedFormat('F Y') }}? Nilai buku aset dikembalikan.">
                                     @csrf @method('DELETE')<button class="btn-icon" aria-label="Batalkan depresiasi {{ $run->transacted_on->translatedFormat('F Y') }}" title="Batalkan"><x-icon name="x" class="size-4" /></button>
                                 </form>

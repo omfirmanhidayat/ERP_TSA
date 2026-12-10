@@ -1,6 +1,6 @@
 @php
     use App\Models\AssetCategory;
-    $canEdit = auth()->user()->can('asset.settings');
+    $canEdit = auth()->user()->can('asset.categories.manage');
     $blank = ['code' => '', 'name' => '', 'description' => '', 'depreciation_method' => 'straight_line', 'fiscal_group' => '1', 'useful_life_months' => 48, 'residual_percent' => 0, 'is_active' => true, 'heading' => 'Tambah kategori'];
     $fiscal = collect(AssetCategory::FISCAL_GROUPS)->mapWithKeys(fn ($group, $key) => [$key => $group[0].' ('.$group[1].' bulan)'])->all();
     $editing = old('category_id');

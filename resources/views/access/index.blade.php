@@ -16,17 +16,23 @@
     @error('roles')<p class="error mb-3">{{ $message }}</p>@enderror
 
     @if ($tab === 'roles')
+        <nav class="tabs panel mb-3" aria-label="Modul akses">
+            @foreach ($moduleTabs as $key => $label)
+                <a class="tab" href="{{ route('access.index', ['module' => $key]) }}" @if ($key === $module) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
         @unless ($isSuper)
             <p class="mb-3 rounded-md border border-line-2 bg-mist px-4 py-2.5 text-[13px] text-muted">Super Admin dan role yang bisa mengatur akses hanya bisa diubah oleh Super Admin.</p>
         @endunless
         <form method="POST" action="{{ route('access.permissions') }}" class="panel">
             @csrf
             @method('PUT')
+            <input type="hidden" name="module" value="{{ $module }}">
             <div class="table-wrap max-h-[70vh] overflow-auto">
                 <table class="table">
                     <thead class="sticky top-0 z-10 bg-surface">
                         <tr>
-                            <th class="sticky left-0 z-10 min-w-64 bg-surface">Menu dan akses</th>
+                            <th class="sticky left-0 z-10 min-w-64 bg-surface">Akses {{ $moduleTabs[$module] }}</th>
                             @foreach ($roles as $role)
                                 <th class="min-w-24 text-center align-bottom">
                                     <span class="block font-semibold text-ink normal-case">{{ $role->name }}</span>
@@ -39,7 +45,7 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach (AccessController::CATALOG as $group => $permissions)
+                        @foreach ($catalog as $group => $permissions)
                             <tr><td colspan="{{ $roles->count() + 1 }}" class="bg-mist/60 py-1.5! text-xs font-bold tracking-wide text-muted uppercase">{{ $group }}</td></tr>
                             @foreach ($permissions as $permission => [$label, $opens])
                                 <tr>
@@ -60,8 +66,8 @@
                 </table>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line-2 px-4 py-3">
-                <p class="text-xs text-muted">Karyawan tetap bisa absen, mengajukan, dan melihat data sendiri tanpa centang apa pun.</p>
-                <button class="btn btn-primary"><x-icon name="check" class="size-4" />Simpan akses</button>
+                <p class="text-xs text-muted">Perubahan berlaku untuk tab {{ $moduleTabs[$module] }}.</p>
+                <button class="btn btn-primary"><x-icon name="check" class="size-4" />Simpan akses {{ $moduleTabs[$module] }}</button>
             </div>
         </form>
 

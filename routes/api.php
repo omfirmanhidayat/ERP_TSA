@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\MobileHrisController;
 use App\Http\Controllers\Api\MobileTeamController;
 use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\MobileWebController;
+use App\Http\Controllers\PersonalProfileController;
 use App\Http\Controllers\SuperuserSystemController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,7 @@ Route::prefix('mobile')->group(function () {
     Route::middleware('mobile.token')->group(function () {
         Route::post('/logout', [MobileAuthController::class, 'logout']);
         Route::get('/me', [MobileHrisController::class, 'me']);
+        Route::post('/profile', [PersonalProfileController::class, 'mobile'])->middleware('throttle:20,1');
         Route::post('/web-link', [MobileWebController::class, 'link']);
 
         Route::get('/home', [MobileHrisController::class, 'home']);

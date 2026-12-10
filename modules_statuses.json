@@ -1,5 +1,7 @@
 {
     "Hris": true,
     "Asset": true,
-    "Report": true
+    "Report": true,
+    "Accounting": true,
+    "Project": true
 }

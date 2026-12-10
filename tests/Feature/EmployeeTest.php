@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ActivityLog;
 use App\Models\Employee;
 use App\Models\Position;
+use App\Models\Project;
 use App\Models\User;
 use App\Models\WorkSite;
 use Database\Seeders\DemoSeeder;
@@ -83,6 +84,24 @@ class EmployeeTest extends TestCase
     {
         $this->post('/hris/employees', $this->data(['employee_number' => 'TSA-0001', 'employment_type' => 'contract', 'end_date' => null, 'full_name' => '']))
             ->assertSessionHasErrors(['employee_number', 'end_date', 'full_name']);
+    }
+
+    public function test_creating_employee_requires_core_details_and_manager_from_the_parent_position(): void
+    {
+        config(['project.selection_required' => true]);
+        $project = Project::factory()->create();
+        $position = Position::where('code', 'TEK-XL')->firstOrFail();
+        $base = $this->data(['position_id' => $position->id, 'organizational_unit_id' => $position->organizational_unit_id ?? DB::table('organizational_units')->value('id')]);
+        $missing = ['identity_number', 'manager_id', 'work_shift_id', 'work_site_ids', 'bank_name', 'bank_account_number', 'bank_account_name'];
+        $this->post(route('hris.employees.store'), array_diff_key($base, array_flip($missing)))
+            ->assertSessionHasErrors([...$missing, 'project_id']);
+        $outside = Employee::where('position_id', Position::where('code', 'PM-FTTH')->value('id'))->firstOrFail();
+        $this->post(route('hris.employees.store'), array_replace($base, ['manager_id' => $outside->id, 'project_id' => $project->id]))
+            ->assertSessionHasErrors('manager_id');
+        $manager = Employee::where('position_id', $position->parent_id)->where('employment_status', 'active')->firstOrFail();
+        $this->post(route('hris.employees.store'), array_replace($base, ['manager_id' => $manager->id, 'project_id' => $project->id]))
+            ->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('employees', ['employee_number' => 'TSA-0099', 'manager_id' => $manager->id, 'bank_account_name' => 'Dewi Kartika']);
     }
 
     public function test_a_manager_cannot_report_to_someone_on_their_own_team(): void
@@ -186,6 +205,7 @@ class EmployeeTest extends TestCase
 
         $this->put(route('hris.employees.update', $employee), $this->data([
             'employee_number' => $employee->employee_number, 'full_name' => $employee->full_name, 'position_id' => $employee->position_id,
+            'manager_id' => $employee->manager_id, 'identity_number' => $employee->identity_number,
             'address_street' => $employee->address, 'phone' => $employee->phone,
         ]))->assertSessionHasNoErrors();
         $this->assertSame(['KP.BOJONG 003/004 SATRIA JAYA, TAMBUN UTARA. Kab Bekasi', '089526730910'], [$employee->fresh()->address, $employee->fresh()->phone]);
@@ -225,7 +245,13 @@ class EmployeeTest extends TestCase
      */
     private function data(array $changes = []): array
     {
-        return [...['employee_number' => 'TSA-0099', 'full_name' => 'Dewi Kartika', 'position_id' => Position::where('code', 'ADM-WH')->value('id'), 'employment_type' => 'permanent', 'employment_status' => 'active',
-            'organizational_unit_id' => DB::table('organizational_units')->value('id'), 'work_shift_id' => DB::table('work_shifts')->value('id'), 'join_date' => today()->toDateString()], ...$changes];
+        $position = Position::where('code', 'ADM-WH')->firstOrFail();
+
+        return [...['employee_number' => 'TSA-0099', 'full_name' => 'Dewi Kartika', 'position_id' => $position->id, 'employment_type' => 'permanent', 'employment_status' => 'active',
+            'manager_id' => Employee::where('position_id', $position->parent_id)->where('employment_status', 'active')->value('id'),
+            'organizational_unit_id' => $position->organizational_unit_id ?? DB::table('organizational_units')->value('id'),
+            'work_shift_id' => DB::table('work_shifts')->value('id'), 'work_site_ids' => [WorkSite::where('is_active', true)->value('id')],
+            'identity_number' => '3275999900000099', 'bank_name' => 'BCA', 'bank_account_number' => '1234567890', 'bank_account_name' => 'Dewi Kartika',
+            'join_date' => today()->toDateString()], ...$changes];
     }
 }

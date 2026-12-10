@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -19,14 +20,11 @@ class DemoDataCleaner
     private const REQUEST_TABLES = ['leave' => 'leave_requests', 'permit' => 'permit_requests', 'overtime' => 'overtime_records', 'cash_advance' => 'cash_advance_requests'];
 
     /** @return array{employees: int, accounts: int} */
-    public function clear(bool $keepDemoAdmin = true): array
+    public function clear(bool $keepDemoAdmin = true, bool $protectLinkedData = false): array
     {
-        $employees = Employee::withTrashed()->where(fn ($query) => $query->where('email', 'like', '%'.DemoSeeder::DOMAIN)
-            ->orWhereHas('user', fn ($user) => $user->where('email', 'like', '%'.DemoSeeder::DOMAIN)))->get(['id', 'employee_number', 'user_id']);
-        $users = User::where('email', 'like', '%'.DemoSeeder::DOMAIN)->when($keepDemoAdmin, fn ($query) => $query->where('username', '!=', 'admin.demo'))->pluck('id');
-        $ids = $employees->modelKeys();
-
-        DB::transaction(function () use ($ids, $users) {
+        [$employees, $users] = DB::transaction(function () use ($keepDemoAdmin, $protectLinkedData) {
+            [$employees, $users] = $this->candidates($keepDemoAdmin, $protectLinkedData, lock: true);
+            $ids = $employees->modelKeys();
             foreach (self::REQUEST_TABLES as $type => $table) {
                 DB::table('approval_requests')->where('request_type', $type)->whereIn('request_id', DB::table($table)->whereIn('employee_id', $ids)->pluck('id'))->delete();
             }
@@ -42,16 +40,76 @@ class DemoDataCleaner
             DB::table('model_has_roles')->where('model_type', (new User)->getMorphClass())->whereIn('model_id', $users)->delete();
             DB::table('sessions')->whereIn('user_id', $users)->delete();
             DB::table('users')->whereIn('id', $users)->delete();
+
+            return [$employees, $users];
         });
 
         $numbers = $employees->pluck('employee_number')->all();
         $disk = Storage::disk('local');
-        foreach ($disk->allDirectories() as $directory) {
+        foreach ($disk->allDirectories($protectLinkedData ? 'hris' : null) as $directory) {
             if (in_array(basename($directory), $numbers, true) && $disk->exists($directory)) {
                 $disk->deleteDirectory($directory);
             }
         }
 
-        return ['employees' => count($ids), 'accounts' => $users->count()];
+        return ['employees' => $employees->count(), 'accounts' => $users->count()];
+    }
+
+    public function preview(): array
+    {
+        [$allEmployees, $allUsers] = $this->candidates(false, false);
+        [$safeEmployees, $safeUsers] = $this->candidates(true, true);
+
+        return [$allEmployees->count() + $allUsers->count(), $safeEmployees->count() + $safeUsers->count()];
+    }
+
+    /** @return array{\Illuminate\Database\Eloquent\Collection, Collection} */
+    private function candidates(bool $keepDemoAdmin, bool $protectLinkedData, bool $lock = false): array
+    {
+        $employees = Employee::withTrashed()
+            ->where(fn ($query) => $query->where('email', 'like', '%'.DemoSeeder::DOMAIN)
+                ->orWhereHas('user', fn ($user) => $user->where('email', 'like', '%'.DemoSeeder::DOMAIN)))
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get(['id', 'employee_number', 'user_id']);
+        $users = User::where('email', 'like', '%'.DemoSeeder::DOMAIN)
+            ->when($keepDemoAdmin, fn ($query) => $query->where('username', '!=', 'admin.demo'))
+            ->when($lock, fn ($query) => $query->lockForUpdate())->pluck('id');
+        if (! $protectLinkedData) {
+            return [$employees, $users];
+        }
+
+        $protectedUsers = User::role('Super Admin')->pluck('id')->merge(
+            $users->filter(fn (int $id) => DB::table('approval_workflow_steps')->where('actor', "user:{$id}")->exists()),
+        )->merge(DB::table('accounting_journals')->where('is_simulation', false)->whereIn('posted_by', $users)->distinct()->pluck('posted_by'))
+            ->merge(DB::table('asset_transactions')->where('is_demo', false)->whereIn('created_by', $users)->distinct()->pluck('created_by'));
+        $references = [
+            'asset_requests' => ['employee_id'],
+            'assets' => ['assigned_employee_id'],
+            'asset_branches' => ['pic_employee_id'],
+            'asset_transactions' => ['employee_id'],
+            'asset_transaction_lines' => ['employee_before_id', 'employee_after_id'],
+            'project_bonus_entries' => ['employee_id'],
+            'payroll_work_order_bonuses' => ['employee_id'],
+            'payroll_work_order_team_members' => ['employee_id'],
+            'payroll_work_order_entries' => ['employee_id'],
+            'payroll_project_wo_entries' => ['employee_id'],
+        ];
+        $blocked = collect();
+        foreach ($references as $table => $columns) {
+            foreach ($columns as $column) {
+                $blocked = $blocked->merge(DB::table($table)->whereIn($column, $employees->modelKeys())->distinct()->pluck($column));
+            }
+        }
+        $blocked = $blocked->merge(DB::table('project_employee')->join('projects', 'projects.id', '=', 'project_employee.project_id')
+            ->where('projects.is_demo', false)->whereIn('employee_id', $employees->modelKeys())->pluck('employee_id'));
+        $employees = $employees->except($blocked->all())->reject(fn (Employee $employee) => $protectedUsers->contains($employee->user_id));
+        do {
+            $count = $employees->count();
+            $managers = DB::table('employees')->whereIn('manager_id', $employees->modelKeys())
+                ->whereNotIn('id', $employees->modelKeys())->pluck('manager_id');
+            $employees = $employees->except($managers->all());
+        } while ($count !== $employees->count());
+        $remainingUsers = DB::table('employees')->whereIn('user_id', $users)->whereNotIn('id', $employees->modelKeys())->pluck('user_id');
+
+        return [$employees, $users->diff($protectedUsers)->diff($remainingUsers)];
     }
 }

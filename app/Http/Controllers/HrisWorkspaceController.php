@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Employee;
 use App\Models\OrganizationalUnit;
+use App\Services\EmployeeRequestAccess;
 use App\Services\EmployeeRequests;
 use App\Services\PaidPermits;
 use Illuminate\Http\RedirectResponse;
@@ -26,19 +27,26 @@ class HrisWorkspaceController extends Controller
         'organization' => ['Unit organisasi', null, 'hris.master_data.view'],
     ];
 
-    public function __construct(private readonly EmployeeRequests $requests) {}
+    public function __construct(private readonly EmployeeRequests $requests, private readonly EmployeeRequestAccess $access) {}
 
     public function show(Request $request, PaidPermits $permits, string $slug): View
     {
         [$title, $type, $permission] = self::MENUS[$slug] ?? abort(404);
-        abort_unless($request->user()->can($permission), 403);
+        $user = $request->user();
+        abort_unless($type ? EmployeeRequestAccess::canView($user, $type) : $user->can($permission), 403);
+        $search = $request->validate(['q' => ['nullable', 'string', 'max:100']])['q'] ?? null;
+        $employees = $type ? $this->access->recordableEmployees($user, $type)->orderBy('full_name')->get(['id', 'employee_number', 'full_name']) : collect();
 
         return view('hris::workspace', [
             'slug' => $slug,
             'title' => $title,
             'type' => $type,
-            'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(['id', 'employee_number', 'full_name']),
-            'records' => $type ? $this->records($type) : OrganizationalUnit::with('parent')->orderBy('code')->get(),
+            'employees' => $employees,
+            'canManage' => $type ? $employees->isNotEmpty() : $user->can('hris.settings.manage'),
+            'search' => $search,
+            'records' => $type ? $this->records($type, $this->access->visibleIds($user, $type), $search) : OrganizationalUnit::with('parent')
+                ->when(filled($search), fn ($query) => $query->where(fn ($fields) => $fields->where('name', 'like', '%'.$search.'%')->orWhere('code', 'like', '%'.$search.'%')))
+                ->orderBy('code')->get(),
             'types' => match ($type) {
                 'leave' => DB::table('leave_types')->where('is_active', true)->orderBy('name')->get(),
                 'permit' => DB::table('permit_types')->where('is_active', true)->orderBy('id')->get()->each(fn (object $row) => $row->rule = $permits->rule($row)),
@@ -51,12 +59,14 @@ class HrisWorkspaceController extends Controller
     public function store(Request $request, string $slug): RedirectResponse
     {
         [, $type] = self::MENUS[$slug] ?? abort(404);
-        abort_unless($request->user()->can($type ? 'hris.attendance.manage' : 'hris.settings.manage'), 403);
-
         if ($type) {
-            $employee = Employee::findOrFail($request->validate(['employee_id' => ['required', 'integer', 'exists:employees,id']])['employee_id']);
+            $scope = $this->access->recordableEmployees($request->user(), $type);
+            abort_unless($scope->exists(), 403);
+            $employeeId = $request->validate(['employee_id' => ['required', 'integer']])['employee_id'];
+            $employee = $scope->find($employeeId) ?? abort(403);
             $status = $this->requests->submit($request, $type, $employee);
         } else {
+            abort_unless($request->user()->can('hris.settings.manage'), 403);
             $this->createOrganizationUnit($request);
         }
 
@@ -84,7 +94,7 @@ class HrisWorkspaceController extends Controller
         abort_unless(in_array($type, ['leave', 'permit'], true), 404);
         $row = DB::table(EmployeeRequests::TABLES[$type])->find($id) ?? abort(404);
         $user = $request->user();
-        abort_unless($user->can("hris.{$type}.view") || $user->employee?->id === $row->employee_id
+        abort_unless($this->access->canViewEmployee($user, $type, $row->employee_id) || $user->employee?->id === $row->employee_id
             || $this->requests->pendingFor($user)->contains(fn (object $item) => $item->type === $type && $item->request->id === $id), 403);
         abort_unless($row->attachment_path && Storage::disk('local')->exists($row->attachment_path), 404);
 
@@ -92,11 +102,16 @@ class HrisWorkspaceController extends Controller
     }
 
     /** @return Collection<int, object> */
-    private function records(string $type): Collection
+    private function records(string $type, ?array $employeeIds, ?string $search): Collection
     {
         $table = EmployeeRequests::TABLES[$type];
 
         return DB::table($table)->join('employees', 'employees.id', '=', "{$table}.employee_id")
+            ->when($employeeIds !== null, fn ($query) => $query->whereIn("{$table}.employee_id", $employeeIds))
+            ->when(filled($search), fn ($query) => $query->where(fn ($fields) => $fields
+                ->where('employees.full_name', 'like', '%'.$search.'%')
+                ->orWhere('employees.employee_number', 'like', '%'.$search.'%')
+                ->orWhere("{$table}.reason", 'like', '%'.$search.'%')))
             ->when(in_array($type, ['leave', 'permit'], true), fn ($query) => $query->join("{$type}_types", "{$type}_types.id", '=', "{$table}.{$type}_type_id")->addSelect("{$type}_types.name as type_name"))
             ->addSelect("{$table}.*", 'employees.employee_number', 'employees.full_name')
             ->orderByRaw("CASE WHEN {$table}.status = 'pending' THEN 0 ELSE 1 END")->orderByDesc($type === 'overtime' ? "{$table}.work_date" : "{$table}.created_at")->limit(200)->get()

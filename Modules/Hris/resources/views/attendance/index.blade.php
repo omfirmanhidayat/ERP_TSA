@@ -18,6 +18,14 @@
         </form>
     </x-page-head>
 
+    @if ($missedCheckIns->isNotEmpty())
+        <div class="panel mb-4 flex items-start gap-3 p-4 text-sm" role="status">
+            <x-icon name="clock" class="size-5 shrink-0" />
+            <p><strong>{{ $missedCheckIns->count() }} anggota tim melewati batas absen masuk.</strong>
+                {{ $missedCheckIns->take(5)->pluck('employee.full_name')->join(', ') }}{{ $missedCheckIns->count() > 5 ? ' dan '.($missedCheckIns->count() - 5).' lainnya' : '' }}.</p>
+        </div>
+    @endif
+
     <div class="panel">
         <nav class="tabs" aria-label="Saring status">
             <a class="tab" href="{{ $link(['status' => null]) }}" @unless ($status) aria-current="true" @endunless>Semua <span class="num">{{ $total }}</span></a>

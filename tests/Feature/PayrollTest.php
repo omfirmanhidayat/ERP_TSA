@@ -58,7 +58,9 @@ class PayrollTest extends TestCase
         $this->get(route('hris.payroll.show', $period))->assertOk()->assertSee('Hitung gaji');
         $this->post($url('approve'))->assertSessionHasErrors('payroll');
         $this->post($url('calculate'))->assertSessionHasNoErrors();
-        $this->get(route('hris.payroll.show', $period))->assertOk()->assertSee('Andi Saputra');
+        $this->get(route('hris.payroll.show', $period))->assertOk()
+            ->assertSee('Andi Saputra')
+            ->assertSeeInOrder(['Bonus WO', 'Gaji kotor', 'BPJS', 'PPh 21 dipotong', 'Kasbon', 'Potongan lain', 'Dibayarkan']);
         $this->post($url('approve'))->assertSessionHasNoErrors();
         $this->post($url('calculate'))->assertSessionHasErrors('payroll');
         $this->post($url('reopen'))->assertSessionHasNoErrors();
@@ -150,12 +152,19 @@ class PayrollTest extends TestCase
         $draft = PayrollPeriod::where('period_code', '2026-12')->firstOrFail();
         $this->post(route('hris.payroll.calculate', $draft));
 
-        $this->actingAs($this->employee('TSA-0012')->user);
+        $employee = $this->employee('TSA-0012');
+        $this->actingAs($employee->user);
+        $this->get(route('hris.me.payslips'))->assertOk()->assertSee('Slip gaji terkunci')->assertDontSee('November 2026');
+        $this->get(route('hris.payroll.payslip', $this->item('TSA-0012', $paid)))->assertRedirect(route('hris.me.payslips'));
+        $this->post(route('hris.me.payslips.unlock'), ['birth_date' => '1999-01-01'])->assertSessionHasErrors('birth_date');
+        $this->post(route('hris.me.payslips.unlock'), ['birth_date' => $employee->birth_date->toDateString()])->assertSessionHasNoErrors();
         $this->get(route('hris.me.payslips'))->assertOk()->assertSee('November 2026')->assertDontSee('Desember 2026');
         $this->get(route('hris.payroll.payslip', $this->item('TSA-0012', $paid)))->assertOk()->assertSee('Kasbon KSB-');
         $this->get(route('hris.payroll.payslip', $this->item('TSA-0012', $draft)))->assertForbidden();
         $this->get(route('hris.payroll.payslip', $this->item('TSA-0001', $paid)))->assertForbidden();
         $this->get(route('hris.payroll.show', $paid))->assertForbidden();
+        $this->travel(10)->minutes();
+        $this->get(route('hris.me.payslips'))->assertOk()->assertSee('Slip gaji terkunci')->assertDontSee('November 2026');
 
         $this->actingAs(User::where('username', 'atasan.demo')->firstOrFail());
         $this->get(route('hris.payroll.payslip', $this->item('TSA-0012', $paid)))->assertForbidden();

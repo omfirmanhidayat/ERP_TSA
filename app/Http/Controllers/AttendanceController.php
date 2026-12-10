@@ -41,6 +41,13 @@ class AttendanceController extends Controller
 
         $rows = $employees->map(fn (Employee $employee) => (object) ['employee' => $employee, 'day' => $board[$employee->id][$key]])
             ->filter(fn (object $row) => $row->day->status !== null)->values();
+        $now = CarbonImmutable::now();
+        $user = $request->user();
+        $missed = collect();
+        if ($date->isToday() && $user->employee && ($user->can('hris.attendance.view') || $user->can('hris.team.view'))) {
+            $team = $user->can('hris.attendance.view') ? array_flip($user->employee->teamIds()) : null;
+            $missed = $rows->filter(fn (object $row) => ($team === null || isset($team[$row->employee->id])) && $row->day->missedCheckIn($now));
+        }
         $totals = $this->board->totals($rows->pluck('day'));
         $status = AttendanceStatus::tryFrom((string) $request->query('status'));
         $visible = $status ? $rows->filter(fn (object $row) => $row->day->status === $status)->values() : $rows;
@@ -54,6 +61,7 @@ class AttendanceController extends Controller
             'totals' => $totals,
             'total' => $rows->count(),
             'status' => $status,
+            'missedCheckIns' => $missed,
             'units' => OrganizationalUnit::where('is_active', true)->orderBy('name')->get(),
         ]);
     }

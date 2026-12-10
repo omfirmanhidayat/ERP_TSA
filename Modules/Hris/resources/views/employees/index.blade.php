@@ -2,13 +2,13 @@
     use App\Http\Controllers\HrisEmployeeController;
     use App\Models\Employee;
     $missing = HrisEmployeeController::GAPS[request('missing')] ?? null;
-    $isFiltered = request()->anyFilled(['q', 'unit', 'type', 'missing']);
+    $isFiltered = request()->anyFilled(['q', 'unit', 'type', 'missing', 'project_id']);
     $heading = $isTeamView ? 'Tim saya' : 'Karyawan';
 @endphp
 <x-layouts.app :title="$heading">
     <x-page-head :title="$heading">
         @can('create', Employee::class)
-            <a href="{{ route('hris.employees.export', request()->only(['q', 'unit', 'type', 'missing'])) }}" class="btn"><x-icon name="download" class="size-4" />Unduh Excel</a>
+            <a href="{{ route('hris.employees.export', request()->only(['q', 'unit', 'type', 'missing', 'project_id'])) }}" class="btn"><x-icon name="download" class="size-4" />Unduh Excel</a>
             <a href="{{ route('hris.employees.create') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" />Tambah karyawan</a>
         @endcan
     </x-page-head>
@@ -36,6 +36,10 @@
                 <option value="number" @selected($sort === 'number')>Urut nomor</option>
                 <option value="join" @selected($sort === 'join')>Terbaru bergabung</option>
             </select>
+            @php($projectOptions = \App\Models\Project::references(auth()->user(), false))
+            @if ($projectOptions)
+                <x-select name="project_id" :options="$projectOptions" :value="request('project_id')" empty="Semua project" aria-label="Project" class="input-sm w-auto max-w-full" />
+            @endif
             @if ($isFiltered)
                 <a href="{{ route('hris.employees.index', ['status' => $status]) }}" class="btn border-transparent text-muted">Hapus saringan</a>
             @endif

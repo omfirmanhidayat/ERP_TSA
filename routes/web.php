@@ -10,7 +10,10 @@ use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\SuperuserActivityController;
 use App\Http\Controllers\SuperuserController;
 use App\Http\Controllers\SuperuserDatabaseController;
+use App\Http\Controllers\SuperuserDatabaseMaintenanceController;
 use App\Http\Controllers\SuperuserSystemController;
+use App\Services\DatabaseBackups;
+use App\Services\ModuleDemoCleanup;
 use Illuminate\Support\Facades\Route;
 use Nwidart\Modules\Facades\Module;
 
@@ -40,7 +43,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/notifications/{id}', [NotificationController::class, 'open'])->name('notifications.open');
     Route::post('/notifications/read', [NotificationController::class, 'readAll'])->name('notifications.read');
 
-    Route::middleware('can:access.manage')->prefix('settings/access')->name('access.')->group(function () {
+    Route::get('/settings/access', fn () => redirect()->route('access.index', request()->query()))->middleware('can:access.manage');
+    Route::middleware('can:access.manage')->prefix('superuser/access')->name('access.')->group(function () {
         Route::get('/', [AccessController::class, 'index'])->name('index');
         Route::put('/permissions', [AccessController::class, 'savePermissions'])->name('permissions');
         Route::post('/roles', [AccessController::class, 'storeRole'])->name('roles.store');
@@ -64,6 +68,8 @@ Route::middleware('auth')->group(function () {
         Route::post('/login-background', [SuperuserController::class, 'updateLoginBackground'])->name('login-background.update');
         Route::get('/modules', [SuperuserSystemController::class, 'modules'])->name('modules');
         Route::put('/modules', [SuperuserSystemController::class, 'updateModules'])->name('modules.update');
+        Route::get('/project-options', [SuperuserSystemController::class, 'projectOptions'])->name('project-options');
+        Route::put('/project-options', [SuperuserSystemController::class, 'updateProjectOptions'])->name('project-options.update');
         Route::get('/attendance-photos', [SuperuserSystemController::class, 'photos'])->name('attendance-photos');
         Route::put('/attendance-photos', [SuperuserSystemController::class, 'updatePhotos'])->name('attendance-photos.update');
         Route::post('/attendance-photos/prune', [SuperuserSystemController::class, 'prunePhotos'])->name('attendance-photos.prune');
@@ -75,6 +81,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/activity', [SuperuserActivityController::class, 'index'])->name('activity');
         Route::get('/activity/export', [SuperuserActivityController::class, 'export'])->name('activity.export');
         Route::get('/database', [SuperuserDatabaseController::class, 'index'])->name('database.index');
+        Route::get('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'backups'])->name('database-backups');
+        Route::put('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'saveBackupSettings'])->name('database-backups.settings');
+        Route::post('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'createBackup'])->name('database-backups.create');
+        Route::get('/database-backups/{file}', [SuperuserDatabaseMaintenanceController::class, 'downloadBackup'])->where('file', DatabaseBackups::NAME_PATTERN)->name('database-backups.download');
+        Route::get('/demo-data', [SuperuserDatabaseMaintenanceController::class, 'demo'])->name('demo-data');
+        Route::delete('/demo-data/{module}', [SuperuserDatabaseMaintenanceController::class, 'deleteDemo'])->whereIn('module', array_keys(ModuleDemoCleanup::MODULES))->name('demo-data.destroy');
         Route::get('/diagram', [SuperuserDatabaseController::class, 'diagram'])->name('diagram');
         Route::post('/database/cleanup/{key}', [SuperuserDatabaseController::class, 'cleanup'])->name('database.cleanup');
         Route::get('/database/{table}', [SuperuserDatabaseController::class, 'show'])->where('table', '[A-Za-z0-9_]+')->name('database.show');

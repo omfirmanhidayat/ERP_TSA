@@ -95,4 +95,15 @@
             </div>
         </section>
     @endif
+    @if ($projects)
+        <section class="mb-5">
+            <div class="mb-2 flex items-center justify-between gap-3"><h2 class="text-base font-medium">Project</h2><a class="link text-sm" href="{{ route('report.projects') }}">Laporan Project</a></div>
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <x-stat label="Total project" icon="flow" :value="$projects->sum()" :href="route('report.projects')" :order="0" />
+                <x-stat label="Berjalan" icon="clock" :value="$projects['active'] ?? 0" :href="route('report.projects', ['status' => 'active'])" :order="1" />
+                <x-stat label="Perencanaan" icon="calendar" :value="$projects['planning'] ?? 0" :href="route('report.projects', ['status' => 'planning'])" :order="2" />
+                <x-stat label="Selesai" icon="check" :value="$projects['completed'] ?? 0" :href="route('report.projects', ['status' => 'completed'])" :order="3" />
+            </div>
+        </section>
+    @endif
 </x-layouts.app>

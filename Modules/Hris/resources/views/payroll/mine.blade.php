@@ -1,6 +1,17 @@
 @php($rp = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.'))
 <x-layouts.app title="Slip gaji saya">
     <x-page-head title="Slip gaji saya" />
+    @unless ($open)
+        <form action="{{ route('hris.me.payslips.unlock') }}" method="POST" class="panel max-w-md space-y-4 p-5">
+            @csrf
+            <h2 class="panel-title">Slip gaji terkunci</h2>
+            <p class="text-sm text-muted">Masukkan tanggal lahir sesuai data HR. Akses slip gaji berlaku selama {{ \App\Services\PayslipAccess::MINUTES }} menit.</p>
+            <x-field name="birth_date" label="Tanggal lahir">
+                <input id="birth_date" name="birth_date" type="date" class="input" max="{{ today()->toDateString() }}" autocomplete="off" required>
+            </x-field>
+            <button type="submit" class="btn btn-primary"><x-icon name="lock" /> Buka slip gaji</button>
+        </form>
+    @else
     <div class="panel max-w-3xl">
         <div class="table-wrap">
             <table class="table">
@@ -15,4 +26,5 @@
             </table>
         </div>
     </div>
+    @endunless
 </x-layouts.app>

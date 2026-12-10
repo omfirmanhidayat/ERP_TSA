@@ -45,6 +45,7 @@ class EmployeeRequests
     /** Validate and store a request, and start its approval. Returns approved when the system decided at once, otherwise pending. */
     public function submit(Request $request, string $type, Employee $employee): string
     {
+        abort_if($type === 'asset' && ! $request->user()->can('asset.mine.request'), 403);
         $data = match ($type) {
             'leave' => $this->leave($request, $employee),
             'permit' => $this->permit($request, $employee),
@@ -84,6 +85,7 @@ class EmployeeRequests
         return DB::transaction(function () use ($approvalId, $user, $action, $comments): string {
             $approval = DB::table('approval_requests')->where('id', $approvalId)->lockForUpdate()->first();
             abort_unless($approval && $approval->status === 'pending', 404, 'Pengajuan tidak tersedia atau sudah diproses.');
+            abort_if($approval->request_type === 'asset' && ! $user->can('asset.requests.approve'), 403);
             $employee = Employee::withTrashed()->findOrFail(DB::table(self::TABLES[$approval->request_type])->where('id', $approval->request_id)->value('employee_id'));
             $status = $this->flow->decide($approval, $employee, $user, $action, $comments);
             if ($status !== 'pending') {
@@ -190,22 +192,24 @@ class EmployeeRequests
      */
     public function pendingFor(User $user): Collection
     {
-        return DB::table('approval_requests')->where('status', 'pending')->orderBy('created_at')->get()->map(function (object $approval) use ($user): ?object {
-            $record = DB::table(self::TABLES[$approval->request_type])->find($approval->request_id);
-            $employee = $record ? Employee::withTrashed()->with('manager.manager')->find($record->employee_id) : null;
-            if (! $employee || ! $this->flow->canDecide($approval, $employee, $user)) {
-                return null;
-            }
-            [$layer, $layers] = $this->flow->progress($approval);
+        return DB::table('approval_requests')->where('status', 'pending')
+            ->when(! $user->can('asset.requests.approve'), fn ($query) => $query->where('request_type', '<>', 'asset'))
+            ->orderBy('created_at')->get()->map(function (object $approval) use ($user): ?object {
+                $record = DB::table(self::TABLES[$approval->request_type])->find($approval->request_id);
+                $employee = $record ? Employee::withTrashed()->with('manager.manager')->find($record->employee_id) : null;
+                if (! $employee || ! $this->flow->canDecide($approval, $employee, $user)) {
+                    return null;
+                }
+                [$layer, $layers] = $this->flow->progress($approval);
 
-            return (object) [
-                'id' => $approval->id, 'type' => $approval->request_type, 'label' => self::TYPES[$approval->request_type],
-                'detail' => $this->detail($approval->request_type, $record), 'request' => $record, 'employee' => $employee, 'approval' => $approval,
-                'current_step' => $layer, 'layers' => $layers, 'pay' => $approval->request_type === 'permit' ? $this->pay($record, $employee) : null,
-                'direct' => $direct = $this->flow->decidesDirectly($approval, $employee, $user),
-                'waiting_for' => $direct ? (collect($this->flow->trail($approval, $employee))->firstWhere('state', 'waiting')['who'] ?? null) : null,
-            ];
-        })->filter()->values();
+                return (object) [
+                    'id' => $approval->id, 'type' => $approval->request_type, 'label' => self::TYPES[$approval->request_type],
+                    'detail' => $this->detail($approval->request_type, $record), 'request' => $record, 'employee' => $employee, 'approval' => $approval,
+                    'current_step' => $layer, 'layers' => $layers, 'pay' => $approval->request_type === 'permit' ? $this->pay($record, $employee) : null,
+                    'direct' => $direct = $this->flow->decidesDirectly($approval, $employee, $user),
+                    'waiting_for' => $direct ? (collect($this->flow->trail($approval, $employee))->firstWhere('state', 'waiting')['who'] ?? null) : null,
+                ];
+            })->filter()->values();
     }
 
     /**

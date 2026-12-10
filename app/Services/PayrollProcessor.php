@@ -24,6 +24,7 @@ class PayrollProcessor
         private readonly PayrollPaidDaysCounter $days,
         private readonly AttendanceBoard $board,
         private readonly Notices $notices,
+        private readonly PayrollWorkOrderBonuses $workOrderBonuses,
     ) {}
 
     /** Calculate or recalculate everyone in the period. Returns the number of payslips. */
@@ -39,55 +40,77 @@ class PayrollProcessor
 
         $employees = $this->employees($period);
         $components = EmployeePayrollComponent::inForce($employees->pluck('id'), $period->ends_on);
-        $employees = $employees->filter(fn (Employee $employee) => $components->get($employee->id)?->contains(fn ($row) => $row->component->component_type === 'earning'));
-        if ($employees->isEmpty()) {
-            throw ValidationException::withMessages(['payroll' => 'Belum ada karyawan yang gajinya diatur pada periode ini.']);
-        }
-        $board = $this->board->build($employees, $period->starts_on, $period->ends_on);
-
-        DB::transaction(function () use ($period, $by, $rules, $employees, $components, $board) {
+        $count = DB::transaction(function () use ($period, $by, $rules, $employees, $components) {
+            $period = PayrollPeriod::whereKey($period)->lockForUpdate()->firstOrFail();
+            if (! $period->isOpen()) {
+                throw ValidationException::withMessages(['payroll' => 'Periode gaji sudah dikunci.']);
+            }
+            $payments = $this->workOrderBonuses->payments($period);
+            $employees = $employees->filter(fn (Employee $employee) => $payments->has($employee->id)
+                || $components->get($employee->id)?->contains(fn ($row) => $row->component->component_type === 'earning'));
+            $withoutPayroll = $payments->except($employees->modelKeys());
+            if ($withoutPayroll->isNotEmpty()) {
+                throw ValidationException::withMessages(['payroll' => 'Periksa masa kerja atau komponen gaji penerima Bonus WO untuk '.$withoutPayroll->pluck('full_name')->unique()->join(', ', ' dan ').'.']);
+            }
+            if ($employees->isEmpty()) {
+                throw ValidationException::withMessages(['payroll' => 'Belum ada karyawan yang gajinya diatur pada periode ini.']);
+            }
+            $board = $this->board->build($employees, $period->starts_on, $period->ends_on);
             DB::table('cash_advance_repayments')->where('payroll_period_id', $period->id)->where('status', 'planned')->update(['payroll_period_id' => null]);
             $period->items()->whereNotIn('employee_id', $employees->pluck('id'))->delete();
 
             foreach ($employees as $employee) {
-                $this->calculateOne($period, $employee, $components[$employee->id], $board[$employee->id], $rules);
+                $this->calculateOne($period, $employee, $components->get($employee->id, collect()), $board[$employee->id], $rules, $payments->get($employee->id));
             }
             $period->update(['status' => 'calculated', 'processed_by' => $by?->id, 'processed_at' => now()]);
-        });
 
-        return $employees->count();
+            return $employees->count();
+        });
+        $period->refresh();
+
+        return $count;
     }
 
     public function approve(PayrollPeriod $period, User $by): void
     {
-        $this->expect($period, 'calculated', 'Hitung gaji dulu sebelum menyetujui.');
-        $blocked = $period->items()->with('employee')->get()->filter(fn (PayrollItem $item) => $item->calculation_snapshot['missing_months'] ?? []);
-        if ($blocked->isNotEmpty()) {
-            throw ValidationException::withMessages(['payroll' => 'Pajak setahun belum bisa dipastikan untuk '.$blocked->pluck('employee.full_name')->join(', ', ' dan ').'. Lengkapi saldo awal pajaknya, lalu hitung ulang.']);
-        }
-        $this->move($period, ['status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now()]);
+        DB::transaction(function () use ($period, $by) {
+            $locked = PayrollPeriod::whereKey($period)->lockForUpdate()->firstOrFail();
+            $this->expect($locked, 'calculated', 'Hitung gaji dulu sebelum menyetujui.');
+            $blocked = $locked->items()->with('employee')->get()->filter(fn (PayrollItem $item) => $item->calculation_snapshot['missing_months'] ?? []);
+            if ($blocked->isNotEmpty()) {
+                throw ValidationException::withMessages(['payroll' => 'Pajak setahun belum bisa dipastikan untuk '.$blocked->pluck('employee.full_name')->join(', ', ' dan ').'. Lengkapi saldo awal pajaknya, lalu hitung ulang.']);
+            }
+            $this->move($locked, ['status' => 'approved', 'approved_by' => $by->id, 'approved_at' => now()]);
+        });
+        $period->refresh();
     }
 
     /** Back to calculated, as long as no later month in the same year builds on it. */
     public function reopen(PayrollPeriod $period): void
     {
-        $this->expect($period, 'approved', 'Hanya periode yang disetujui dan belum dibayar yang bisa dibuka kembali.');
-        $later = PayrollPeriod::whereIn('status', ['approved', 'paid'])->whereYear('ends_on', $period->ends_on->year)->whereDate('ends_on', '>', $period->ends_on->toDateString())->exists();
-        if ($later) {
-            throw ValidationException::withMessages(['payroll' => 'Periode setelahnya sudah disetujui dan memakai angka dari periode ini.']);
-        }
-        $this->move($period, ['status' => 'calculated', 'approved_by' => null, 'approved_at' => null]);
+        DB::transaction(function () use ($period) {
+            $locked = PayrollPeriod::whereKey($period)->lockForUpdate()->firstOrFail();
+            $this->expect($locked, 'approved', 'Hanya periode yang disetujui dan belum dibayar yang bisa dibuka kembali.');
+            $later = PayrollPeriod::whereIn('status', ['approved', 'paid'])->whereYear('ends_on', $locked->ends_on->year)->whereDate('ends_on', '>', $locked->ends_on->toDateString())->exists();
+            if ($later) {
+                throw ValidationException::withMessages(['payroll' => 'Periode setelahnya sudah disetujui dan memakai angka dari periode ini.']);
+            }
+            $this->move($locked, ['status' => 'calculated', 'approved_by' => null, 'approved_at' => null]);
+        });
+        $period->refresh();
     }
 
     /** Records that the transfers were made elsewhere, and closes the cash advance instalments. */
     public function markPaid(PayrollPeriod $period, CarbonImmutable $paidOn, User $by): void
     {
-        $this->expect($period, 'approved', 'Periode harus disetujui dulu.');
         DB::transaction(function () use ($period, $paidOn, $by) {
-            $this->move($period, ['status' => 'paid', 'payment_date' => $paidOn, 'paid_by' => $by->id, 'paid_at' => now()]);
-            DB::table('cash_advance_repayments')->where('payroll_period_id', $period->id)->where('status', 'planned')
+            $locked = PayrollPeriod::whereKey($period)->lockForUpdate()->firstOrFail();
+            $this->expect($locked, 'approved', 'Periode harus disetujui dulu.');
+            $this->move($locked, ['status' => 'paid', 'payment_date' => $paidOn, 'paid_by' => $by->id, 'paid_at' => now()]);
+            DB::table('cash_advance_repayments')->where('payroll_period_id', $locked->id)->where('status', 'planned')
                 ->update(['status' => 'paid', 'deducted_at' => $paidOn->toDateString(), 'updated_at' => now()]);
         });
+        $period->refresh();
         $this->notices->payslipsPaid($period);
     }
 
@@ -109,7 +132,9 @@ class PayrollProcessor
 
         $employees = $this->employees($period);
         $components = EmployeePayrollComponent::inForce($employees->pluck('id'), $period->ends_on);
-        $unset = $employees->reject(fn (Employee $employee) => $components->get($employee->id)?->contains(fn ($row) => $row->component->component_type === 'earning'));
+        $woPayments = $this->workOrderBonuses->payments($period);
+        $unset = $employees->reject(fn (Employee $employee) => $woPayments->has($employee->id)
+            || $components->get($employee->id)?->contains(fn ($row) => $row->component->component_type === 'earning'));
         if ($unset->isNotEmpty()) {
             $issues[] = $this->issue($unset->count().' karyawan belum diatur gajinya, jadi tidak ikut dihitung.', route('hris.payroll-components.index', ['unset' => 1]), $unset);
         }
@@ -155,7 +180,8 @@ class PayrollProcessor
         $absent = collect($this->board->build($employees, $period->starts_on, $period->ends_on))
             ->map(fn (array $days) => count(array_filter($days, fn ($day) => $day->status === AttendanceStatus::Absent)))->filter();
         if ($absent->isNotEmpty()) {
-            $issues[] = $this->issue($absent->sum().' hari tanpa keterangan dari '.$absent->count().' karyawan. Hari itu tidak dibayar.', route('hris.attendance.recap', ['month' => $period->starts_on->format('Y-m')]));
+            $attendanceNote = $woPayments->whereNotNull('base_salary')->isNotEmpty() ? ' Hari itu mengurangi komponen berbasis kehadiran.' : ' Hari itu tidak dibayar.';
+            $issues[] = $this->issue($absent->sum().' hari tanpa keterangan dari '.$absent->count().' karyawan.'.$attendanceNote, route('hris.attendance.recap', ['month' => $period->starts_on->format('Y-m')]));
         }
         if ($period->ends_on->isFuture()) {
             $issues[] = $this->issue('Periode belum selesai. Hari yang belum lewat dihitung belum dibayar, jadi hitung ulang setelah '.$period->ends_on->translatedFormat('j F').'.', null);
@@ -175,7 +201,7 @@ class PayrollProcessor
      * @param  array<string, AttendanceDay>  $days
      * @param  array{bpjs:PayrollRule, pph21:PayrollRule}  $rules
      */
-    private function calculateOne(PayrollPeriod $period, Employee $employee, Collection $components, array $days, array $rules): void
+    private function calculateOne(PayrollPeriod $period, Employee $employee, Collection $components, array $days, array $rules, ?object $wo): void
     {
         $scheduled = array_filter($days, fn (AttendanceDay $day) => (bool) $day->shift?->worksOn($day->date));
         $worked = $this->days->count($employee, $period->starts_on, $period->ends_on, array_keys($scheduled));
@@ -195,6 +221,7 @@ class PayrollProcessor
                     'calculation' => $row->component->calculation_type, 'amount' => $row->amount, 'taxable' => $row->component->taxable,
                     'fixed_wage' => $row->component->bpjs_basis, 'component_id' => $row->payroll_component_id,
                 ])->all(),
+                'wo_bonus' => $wo ? (array) $wo : null,
                 'paid_days' => $worked['paid_days'], 'attended_days' => $worked['attendance_days'], 'full_days' => $fullDays,
                 'overtime' => DB::table('overtime_records')->where('employee_id', $employee->id)->where('status', 'approved')
                     ->whereDate('work_date', '>=', $period->starts_on->toDateString())->whereDate('work_date', '<=', $period->ends_on->toDateString())

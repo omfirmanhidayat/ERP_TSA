@@ -53,7 +53,7 @@ class AuthenticationUsernameTest extends TestCase
 
         $this->assertSame(1, User::where('username', 'admin')->count());
         $this->assertTrue(User::where('username', 'admin')->firstOrFail()->hasRole('Super Admin'));
-        $this->assertCount(18, Role::findByName('HR Admin')->permissions);
+        $this->assertCount(21, Role::findByName('HR Admin')->permissions);
     }
 
     public function test_registration_is_not_public(): void

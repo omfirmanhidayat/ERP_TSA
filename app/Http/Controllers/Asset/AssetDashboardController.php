@@ -8,6 +8,7 @@ use App\Models\AssetBranch;
 use App\Models\AssetCategory;
 use App\Models\AssetItem;
 use App\Models\AssetTransaction;
+use App\Services\AssetAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -18,7 +19,9 @@ class AssetDashboardController extends Controller
 {
     public function __invoke(): View
     {
-        Gate::authorize('asset.view');
+        Gate::authorize('asset.overview');
+        $user = auth()->user();
+        $requestRows = AssetAccess::requestRows($user);
         $today = CarbonImmutable::today();
         $assets = Asset::with(['item.category', 'branch'])->get();
         $held = $assets->whereIn('status', Asset::HELD);
@@ -48,14 +51,16 @@ class AssetDashboardController extends Controller
             'depreciation' => $months->map(fn (CarbonImmutable $month) => (object) ['label' => $month->translatedFormat('M'), 'year' => $month->format('Y'), 'amount' => (float) ($depreciation[$month->format('Y-m')] ?? 0)]),
             'lost' => ['count' => (clone $lostLines)->count(), 'value' => (float) (clone $lostLines)->sum('value_before')],
             'requests' => [
-                'pending' => DB::table('asset_requests')->where('status', 'pending')->count(),
-                'waiting' => DB::table('asset_requests')->where('status', 'approved')->count(),
+                'pending' => (clone $requestRows)->where('status', 'pending')->count(),
+                'waiting' => (clone $requestRows)->where('status', 'approved')->count(),
             ],
             'availableItems' => $assets->where('status', 'available')->groupBy('asset_item_id')->map(fn ($units) => (object) [
                 'item' => $units->first()->item, 'units' => $units->sortBy('asset_tag')->values(),
                 'branches' => $units->groupBy(fn (Asset $asset) => $asset->branch->name)->map->count()->sortDesc(),
             ])->sortBy(fn (object $row) => $row->item->category->name.$row->item->name)->values(),
-            'recent' => AssetTransaction::with(['branch', 'employee'])->withCount('lines')->latest('id')->limit(7)->get(),
+            'recent' => AssetTransaction::with(['branch', 'employee'])->whereIn('type', [
+                ...AssetAccess::visibleTransactions($user), ...(AssetAccess::depreciation($user) ? ['depreciation'] : []),
+            ])->withCount('lines')->latest('id')->limit(7)->get(),
             'warranties' => $held->filter(fn (Asset $asset) => $asset->warranty_until?->betweenIncluded($today, $today->addDays(60)))->sortBy('warranty_until')->take(5)->values(),
             'repairs' => $assets->where('status', 'maintenance')->take(5)->values(),
             'shortages' => AssetItem::where('is_active', true)->where('min_stock', '>', 0)->orderBy('name')->get()

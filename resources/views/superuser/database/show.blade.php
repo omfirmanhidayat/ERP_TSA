@@ -101,7 +101,7 @@
     </dialog>
 
     @if ($emptyable)
-        <dialog id="empty-dialog" class="box" aria-labelledby="empty-heading" @if ($errors->has('confirm')) data-autoopen @endif>
+        <dialog id="empty-dialog" data-preserve-search class="box" aria-labelledby="empty-heading" @if ($errors->has('confirm')) data-autoopen @endif>
             <form method="POST" action="{{ route('superuser.database.empty', $table) }}" class="w-[26rem] max-w-full p-5" data-superuser>
                 @csrf
                 @method('DELETE')

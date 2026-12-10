@@ -151,6 +151,7 @@ object Notices {
         "assets" -> Tab.ASSETS
         "payslips" -> Tab.PAYSLIPS
         "attendance" -> Tab.ATTENDANCE
+        "team" -> Tab.TEAM
         else -> null
     }
 }

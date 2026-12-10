@@ -361,11 +361,17 @@ function drawDiagram({ tables, relations }) {
         drawLinesFor();
     }));
     const search = $('[data-diagram-search]');
-    search.addEventListener('change', () => {
+    const locateTable = () => {
         const term = search.value.trim().toLowerCase();
-        const found = tables.find((table) => table.name === term) || tables.find((table) => (table.name + ' ' + table.label).toLowerCase().includes(term));
-        boxes.forEach(({ box }) => box.classList.remove('is-found'));
-        if (!term || !found) return;
+        const matches = term ? tables.filter((table) => (table.name + ' ' + table.label).toLowerCase().includes(term)) : [];
+        const found = matches.find((table) => table.name === term) || matches[0];
+        const matching = new Set(matches.map((table) => table.name));
+        boxes.forEach(({ box, table }) => box.classList.toggle('is-found', matching.has(table.name)));
+        if (!found) {
+            boxes.forEach(({ box, table }) => (box.hidden = hiddenGroups.has(table.group)));
+            drawLinesFor();
+            return;
+        }
         const { box } = boxes.get(found.name);
         box.hidden = false;
         box.classList.add('is-found');
@@ -373,7 +379,9 @@ function drawDiagram({ tables, relations }) {
         pan = { x: stage.clientWidth / 2 - (positions[found.name].x + WIDTH / 2) * scale, y: 60 - positions[found.name].y * scale };
         applyView();
         drawLinesFor(found.name);
-    });
+    };
+    search.addEventListener('input', locateTable);
+    search.addEventListener('change', locateTable);
 }
 
 /* Latar chat: memilih berkas langsung memilih "Unggah gambar sendiri"; pilihan "Tanpa gambar" menampilkan pola polos */

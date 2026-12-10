@@ -7,18 +7,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetBranch;
 use App\Models\AssetTransactionLine;
+use App\Services\AssetAccess;
 use App\Services\AssetLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /** The asset pages of the app, for Warehouse, Finance and admins. Recording transactions stays on the web. */
 class MobileAssetController extends Controller
 {
     public function overview(Request $request): JsonResponse
     {
-        abort_unless($request->user()->can('asset.view'), 403, 'Akun ini tidak punya akses aset.');
+        abort_unless($request->user()->can('asset.overview'), 403, 'Akun ini tidak punya akses Overview aset.');
+        $requestRows = AssetAccess::requestRows($request->user());
         $assets = Asset::with(['item.category', 'branch'])->get();
         $held = $assets->whereIn('status', Asset::HELD);
 
@@ -38,8 +39,8 @@ class MobileAssetController extends Controller
                 'branches' => $units->groupBy(fn (Asset $asset) => $asset->branch->name)->map->count()->sortDesc()->map(fn (int $count, string $name) => $name.' '.$count)->values()->implode(', '),
             ])->sortBy('item')->values(),
             'requests' => [
-                'pending' => DB::table('asset_requests')->where('status', 'pending')->count(),
-                'waiting' => DB::table('asset_requests')->where('status', 'approved')->count(),
+                'pending' => (clone $requestRows)->where('status', 'pending')->count(),
+                'waiting' => (clone $requestRows)->where('status', 'approved')->count(),
             ],
         ]);
     }
@@ -88,8 +89,8 @@ class MobileAssetController extends Controller
                 ['Pemasok', $asset->supplier],
                 ['Catatan', $asset->notes],
             ], fn (array $fact) => filled($fact[1]))),
-            'history' => AssetTransactionLine::with('transaction')->where('asset_id', $asset->id)->latest('id')->limit(20)->get()
-                ->reject(fn (AssetTransactionLine $line) => $line->transaction->type === 'depreciation')->take(12)->values()
+            'history' => AssetTransactionLine::with('transaction')->where('asset_id', $asset->id)
+                ->whereHas('transaction', fn ($query) => $query->whereIn('type', AssetAccess::visibleTransactions($request->user())))->latest('id')->limit(12)->get()
                 ->map(fn (AssetTransactionLine $line) => [
                     'number' => $line->transaction->number, 'date' => $line->transaction->transacted_on->translatedFormat('j M Y'),
                     'type' => $typeLabels[$line->transaction->type] ?? $line->transaction->type,
@@ -100,8 +101,8 @@ class MobileAssetController extends Controller
 
     public function requests(Request $request): JsonResponse
     {
-        abort_unless($request->user()->can('asset.view'), 403, 'Akun ini tidak punya akses aset.');
-        $rows = DB::table('asset_requests')->join('employees', 'employees.id', '=', 'asset_requests.employee_id')->join('asset_items', 'asset_items.id', '=', 'asset_requests.asset_item_id')
+        abort_unless(AssetAccess::seesRequests($request->user()), 403, 'Akun ini tidak punya akses permintaan aset.');
+        $rows = AssetAccess::requestRows($request->user())->join('employees', 'employees.id', '=', 'asset_requests.employee_id')->join('asset_items', 'asset_items.id', '=', 'asset_requests.asset_item_id')
             ->select('asset_requests.*', 'employees.full_name', 'employees.employee_number', 'asset_items.name as item')
             ->orderByRaw("CASE asset_requests.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END")->orderByDesc('asset_requests.created_at')->limit(60)->get();
         $available = Asset::where('status', 'available')->selectRaw('asset_item_id, COUNT(*) as total')->groupBy('asset_item_id')->pluck('total', 'asset_item_id');

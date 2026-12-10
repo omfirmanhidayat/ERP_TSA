@@ -37,10 +37,10 @@ class MobileMenu
                 ],
                 'Pengajuan' => [
                     ['Persetujuan', 'inbox', route('hris.approvals.inbox', absolute: false), true, 'approvals'],
-                    ['Cuti', 'calendar', route('hris.feature', 'leave', false), $user->can('hris.leave.view')],
-                    ['Izin', 'door', route('hris.feature', 'permit', false), $user->can('hris.permit.view')],
-                    ['Lembur', 'moon', route('hris.feature', 'overtime', false), $user->can('hris.overtime.view')],
-                    ['Kasbon', 'wallet', route('hris.cash-advances.index', absolute: false), $user->can('hris.cash_advance.view')],
+                    ['Cuti', 'calendar', route('hris.feature', 'leave', false), EmployeeRequestAccess::canView($user, 'leave')],
+                    ['Izin', 'door', route('hris.feature', 'permit', false), EmployeeRequestAccess::canView($user, 'permit')],
+                    ['Lembur', 'moon', route('hris.feature', 'overtime', false), EmployeeRequestAccess::canView($user, 'overtime')],
+                    ['Kasbon', 'wallet', route('hris.cash-advances.index', absolute: false), EmployeeRequestAccess::canView($user, 'cash_advance')],
                 ],
                 'Penggajian' => [
                     ['Periode gaji', 'bank', route('hris.payroll.index', absolute: false), $user->can('hris.payroll.view')],
@@ -58,22 +58,22 @@ class MobileMenu
             ]],
             'asset' => ['Aset', [
                 'Aset' => [
-                    ['Overview', 'home', route('asset.index', absolute: false), $assets, 'assets'],
+                    ['Overview', 'home', route('asset.index', absolute: false), $user->can('asset.overview'), 'assets'],
                     ['Daftar aset', 'tag', route('asset.assets.index', absolute: false), $assets],
-                    ['Permintaan aset', 'inbox', route('asset.requests', absolute: false), $assets],
+                    ['Permintaan aset', 'inbox', route('asset.requests', absolute: false), AssetAccess::seesRequests($user)],
                 ],
                 'Transaksi' => [
-                    ['Aset masuk', 'arrow-in', route('asset.transactions.index', 'in', false), $assets],
-                    ['Aset keluar', 'arrow-out', route('asset.transactions.index', 'out', false), $assets],
-                    ['Serah terima karyawan', 'handover', route('asset.transactions.index', 'assignment', false), $assets],
-                    ['Penyesuaian', 'sliders', route('asset.transactions.index', 'adjustment', false), $assets],
-                    ['Aset hilang', 'warn', route('asset.transactions.index', 'lost', false), $assets],
-                    ['Depresiasi', 'trend-down', route('asset.depreciation', absolute: false), $assets],
+                    ['Aset masuk', 'arrow-in', route('asset.transactions.index', 'in', false), AssetAccess::transaction($user, 'in')],
+                    ['Aset keluar', 'arrow-out', route('asset.transactions.index', 'out', false), AssetAccess::transaction($user, 'out')],
+                    ['Serah terima karyawan', 'handover', route('asset.transactions.index', 'assignment', false), AssetAccess::transaction($user, 'assignment')],
+                    ['Penyesuaian', 'sliders', route('asset.transactions.index', 'adjustment', false), AssetAccess::transaction($user, 'adjustment')],
+                    ['Aset hilang', 'warn', route('asset.transactions.index', 'lost', false), AssetAccess::transaction($user, 'lost')],
+                    ['Depresiasi', 'trend-down', route('asset.depreciation', absolute: false), AssetAccess::depreciation($user)],
                 ],
                 'Pengaturan aset' => [
-                    ['Kategori item', 'grid', route('asset.categories', absolute: false), $assets],
-                    ['Item aset', 'box', route('asset.items', absolute: false), $assets],
-                    ['Aset cabang', 'building', route('asset.branches', absolute: false), $assets],
+                    ['Kategori item', 'grid', route('asset.categories', absolute: false), AssetAccess::master($user, 'categories')],
+                    ['Item aset', 'box', route('asset.items', absolute: false), AssetAccess::master($user, 'items')],
+                    ['Aset cabang', 'building', route('asset.branches', absolute: false), AssetAccess::master($user, 'branches')],
                 ],
             ]],
             'report' => ['Laporan', [

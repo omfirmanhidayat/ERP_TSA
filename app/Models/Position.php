@@ -65,6 +65,11 @@ class Position extends Model
         return $this->rank <= self::LEVEL_C_RANK;
     }
 
+    public function requiresSupervisor(): bool
+    {
+        return $this->parent_id !== null || $this->rank > 1;
+    }
+
     /** The active employee already holding this position, leaving out [$except]. */
     public function holderOtherThan(?Employee $except): ?Employee
     {

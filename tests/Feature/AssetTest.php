@@ -55,6 +55,34 @@ class AssetTest extends TestCase
         $this->assertSame(['approved' => 1, 'fulfilled' => 1, 'pending' => 2, 'rejected' => 1], DB::table('asset_requests')->pluck('status')->countBy()->sortKeys()->all());
     }
 
+    public function test_asset_permissions_scope_team_requests_and_allow_independent_transaction_actions(): void
+    {
+        $manager = $this->login('atasan.demo');
+        $member = $this->login('karyawan.demo');
+        $outside = Employee::whereNotNull('user_id')->whereNotIn('id', [$manager->employee->id, $member->employee->id])->firstOrFail();
+        $member->employee->update(['manager_id' => $manager->employee->id]);
+        $outside->update(['manager_id' => null]);
+        $form = ['asset_item_id' => AssetItem::firstWhere('code', 'SPL-CLV')->id, 'quantity' => 1];
+        $this->actingAs($member)->post(route('asset.mine.store'), $form + ['reason' => 'Permintaan alat khusus anggota'])->assertRedirect(route('asset.mine'));
+        $this->actingAs($outside->user)->post(route('asset.mine.store'), $form + ['reason' => 'Permintaan alat khusus luar tim'])->assertRedirect(route('asset.mine'));
+        $mine = DB::table('asset_requests')->where('employee_id', $member->employee->id)->latest('id')->first()->request_number;
+        $other = DB::table('asset_requests')->where('employee_id', $outside->id)->latest('id')->first()->request_number;
+
+        $this->actingAs($manager)->get(route('asset.requests'))->assertOk()->assertSee($mine)->assertDontSee($other);
+        $this->get(route('asset.assets.index'))->assertForbidden();
+        $manager->givePermissionTo('asset.transactions.in.record');
+        $this->get(route('asset.transactions.index', 'in'))->assertOk();
+        $this->get(route('asset.transactions.create', 'in'))->assertOk();
+        $this->post(route('asset.transactions.store', 'out'))->assertForbidden();
+        $this->get(route('asset.assets.export'))->assertForbidden();
+
+        $warehouse = $this->login('warehouse.demo');
+        $this->actingAs($warehouse)->get(route('asset.requests'))->assertOk()->assertSee($other);
+        $warehouse->roles->first()->revokePermissionTo('asset.requests.approve');
+        $approvalId = DB::table('approval_requests')->where('request_type', 'asset')->where('request_id', DB::table('asset_requests')->where('request_number', $mine)->value('id'))->value('id');
+        $this->actingAs($warehouse->fresh())->post(route('hris.approvals.decide', $approvalId), ['action' => 'approved'])->assertForbidden();
+    }
+
     public function test_an_employee_sees_only_their_own_assets(): void
     {
         $this->actingAs($this->login('karyawan.demo'));
@@ -100,6 +128,38 @@ class AssetTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame(['available', null, 'minor_damage'], [$units[0]->fresh()->status, $units[0]->fresh()->assigned_employee_id, $units[0]->fresh()->condition]);
         $this->assertSame(3, $units[0]->lines()->count());
+
+        $returned = AssetTransaction::where('type', 'assignment')->where('reason', 'return')->latest('id')->first();
+        $this->assertSame($employee->id, $returned->employee_id);
+        $this->get(route('asset.transactions.show', $returned))->assertOk()
+            ->assertSee('Berita acara pengembalian aset')->assertSee($employee->full_name)->assertSee('Kondisi rusak ringan');
+
+        $returned->update(['employee_id' => null]);
+        $this->get(route('asset.transactions.show', $returned))->assertOk()->assertSee($employee->full_name);
+    }
+
+    public function test_return_pickers_filter_the_holder_and_allow_recovering_an_asset_without_a_holder(): void
+    {
+        $this->actingAs($this->login('warehouse.demo'));
+        $asset = Asset::where('status', 'assigned')->whereNotNull('assigned_employee_id')->firstOrFail();
+        $another = Asset::where('status', 'assigned')->where('assigned_employee_id', '!=', $asset->assigned_employee_id)->firstOrFail();
+        $path = route('asset.transactions.create', [
+            'type' => 'assignment', 'reason' => 'return', 'holder' => $asset->assigned_employee_id,
+        ]);
+        $this->get(route('asset.transactions.index', 'assignment'))->assertOk()->assertSee($path);
+        $this->get($path)->assertOk()->assertSee($asset->asset_tag)->assertDontSee($another->asset_tag);
+
+        $payload = ['reason' => 'return', 'transacted_on' => '2026-12-05', 'asset_branch_id' => $asset->asset_branch_id, 'condition' => 'good'];
+        $this->post(route('asset.transactions.store', 'assignment'), $payload + ['asset_ids' => [$asset->id, $another->id]])
+            ->assertSessionHasErrors('asset_ids');
+        $this->assertSame('assigned', $asset->fresh()->status);
+
+        $asset->update(['assigned_employee_id' => null]);
+        $this->get(route('asset.transactions.index', 'assignment'))->assertOk()->assertSee('tanpa pemakai tercatat');
+        $this->get(route('asset.transactions.create', ['type' => 'assignment', 'reason' => 'return', 'holder' => 'unassigned']))
+            ->assertOk()->assertSee($asset->asset_tag)->assertDontSee($another->asset_tag);
+        $this->post(route('asset.transactions.store', 'assignment'), $payload + ['asset_ids' => [$asset->id]])->assertSessionHasNoErrors();
+        $this->assertSame('available', $asset->fresh()->status);
     }
 
     public function test_sending_out_needs_the_details_each_reason_requires(): void
@@ -147,6 +207,13 @@ class AssetTest extends TestCase
 
         $this->get(route('asset.transactions.create', ['type' => 'assignment', 'reason' => 'assign', 'request' => $request->id]))->assertOk()->assertSee($request->request_number);
         $unit = Asset::where('asset_item_id', $item->id)->where('status', 'available')->first() ?? $this->buy($item);
+        $wrongItem = $this->buy(AssetItem::firstWhere('code', 'LPT-14'));
+        $this->post(route('asset.transactions.store', 'assignment'), [
+            'reason' => 'assign', 'transacted_on' => '2026-12-05', 'asset_branch_id' => $wrongItem->asset_branch_id,
+            'employee_id' => $employeeUser->employee->id, 'condition' => 'good', 'asset_ids' => [$wrongItem->id], 'asset_request_id' => $request->id,
+        ])->assertSessionHasErrors('asset_ids');
+        $this->assertSame('approved', DB::table('asset_requests')->find($request->id)->status);
+        $this->assertSame('available', $wrongItem->fresh()->status);
         $this->post(route('asset.transactions.store', 'assignment'), [
             'reason' => 'assign', 'transacted_on' => '2026-12-05', 'asset_branch_id' => $unit->asset_branch_id, 'employee_id' => $employeeUser->employee->id,
             'condition' => 'good', 'asset_ids' => [$unit->id], 'asset_request_id' => $request->id,

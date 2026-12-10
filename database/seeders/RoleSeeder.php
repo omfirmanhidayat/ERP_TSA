@@ -2,6 +2,9 @@
 
 namespace Database\Seeders;
 
+use App\Services\AccountingAccess;
+use App\Services\AssetAccess;
+use App\Services\EmployeeRequestAccess;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -25,9 +28,11 @@ class RoleSeeder extends Seeder
         ];
         $lead = ['hris.team.view'];
         $cashAdvance = ['hris.cash_advance.view'];
-        $asset = ['asset.view', 'asset.manage', 'asset.settings', 'asset.depreciation'];
+        $asset = array_keys(AssetAccess::PERMISSIONS);
         $report = ['report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view'];
-        $all = [...$hr, ...$lead, ...$cashAdvance, ...$asset, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
+        $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
+        $projects = ['project.view', 'project.manage', 'project.documents.view'];
+        $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
         $added = [];
         foreach ($all as $name) {
@@ -39,17 +44,34 @@ class RoleSeeder extends Seeder
         $viewAll = ['hris.employee.view', 'hris.attendance.view', 'hris.leave.view', 'hris.permit.view', 'hris.overtime.view', 'hris.payroll.view', 'hris.master_data.view', 'hris.scheduling.view', ...$lead, ...$cashAdvance, 'asset.view'];
         $defaults = [
             'HR Admin' => [...$hr, ...$cashAdvance, 'report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
-            'Finance' => ['hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'report.payroll.view'],
+            'Finance' => [...$accounting, 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'report.payroll.view'],
             'Warehouse' => ['asset.view', 'asset.manage', 'asset.settings'],
-            'Atasan' => $lead,
+            'Atasan' => [...$lead, ...array_slice(EmployeeRequestAccess::TEAM_PERMISSIONS, 0, 3)],
             'Karyawan' => [],
             'CEO' => [...$viewAll, 'approval.override', 'report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
-            'CFO' => ['hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
+            'CFO' => ['accounting.view', 'hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
             'CTO' => ['hris.employee.view', 'hris.attendance.view', 'asset.view', 'approval.override', 'report.organization.view', 'report.attendance.view', 'chat.broadcast'],
         ];
 
         Role::findOrCreate('Super Admin', 'web')->syncPermissions($all);
         foreach ($defaults as $name => $permissions) {
+            $permissions = collect($permissions)->flatMap(fn (string $permission) => AssetAccess::LEGACY[$permission] ?? [$permission])
+                ->merge(array_keys(AssetAccess::OWN))->all();
+            if (in_array($name, ['Atasan', 'Warehouse'], true) || in_array('approval.override', $permissions, true)) {
+                $permissions[] = 'asset.requests.approve';
+            }
+            if ($name === 'Atasan') {
+                $permissions[] = 'asset.requests.view_team';
+            }
+            if (in_array($name, ['HR Admin', 'Finance', 'Warehouse', 'CEO', 'CFO', 'CTO'], true)) {
+                $permissions[] = 'project.view';
+            }
+            if (in_array($name, ['CEO', 'CTO'], true)) {
+                $permissions[] = 'project.manage';
+            }
+            if (in_array($name, ['CEO', 'CTO', 'CFO', 'Finance'], true)) {
+                $permissions[] = 'project.documents.view';
+            }
             $role = Role::findOrCreate($name, 'web');
             if ($role->wasRecentlyCreated) {
                 $role->syncPermissions($permissions);

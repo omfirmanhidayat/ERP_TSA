@@ -1,7 +1,7 @@
 @php
     use App\Http\Controllers\Asset\AssetRequestController;
     use Illuminate\Support\Carbon;
-    $canHandOver = auth()->user()->can('asset.manage');
+    $canHandOver = auth()->user()->can('asset.transactions.assignment.record');
 @endphp
 <x-layouts.app title="Permintaan aset">
     <x-page-head title="Permintaan aset" meta="Karyawan meminta peralatan dari menu Aset saya atau aplikasi. Gudang menyetujui, lalu menyerahkan unitnya lewat serah terima.">

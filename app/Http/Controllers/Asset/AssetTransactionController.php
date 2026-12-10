@@ -8,12 +8,13 @@ use App\Models\AssetBranch;
 use App\Models\AssetItem;
 use App\Models\AssetTransaction;
 use App\Models\Employee;
+use App\Services\AssetAccess;
 use App\Services\AssetLedger;
+use App\Services\ProjectRequirements;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -24,32 +25,65 @@ class AssetTransactionController extends Controller
 
     public function index(Request $request, string $type): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::transaction($request->user(), $type), 403);
+        $search = $request->validate(['q' => ['nullable', 'string', 'max:100']])['q'] ?? null;
         $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month')) : CarbonImmutable::today()->startOfMonth();
+
+        $assigned = $type === 'assignment'
+            ? Asset::with(['item', 'holder.unit'])->where('status', 'assigned')->orderBy('asset_tag')->get()
+            : collect();
 
         return view('asset::transactions.index', [
             'type' => $type, 'month' => $month,
             'transactions' => AssetTransaction::with(['branch', 'destination', 'employee', 'author'])->withCount('lines')->where('type', $type)
+                ->when(filled($search), fn ($query) => $query->where(fn ($fields) => $fields
+                    ->where('number', 'like', '%'.$search.'%')->orWhere('reference', 'like', '%'.$search.'%')
+                    ->orWhere('counterparty', 'like', '%'.$search.'%')
+                    ->orWhereHas('employee', fn ($employee) => $employee->where('full_name', 'like', '%'.$search.'%')->orWhere('employee_number', 'like', '%'.$search.'%'))))
                 ->whereBetween('transacted_on', [$month->toDateString(), $month->endOfMonth()->toDateString()])->latest('transacted_on')->latest('id')->get(),
-            'holders' => $type === 'assignment' ? Asset::with(['item', 'holder.unit'])->where('status', 'assigned')->get()->groupBy('assigned_employee_id')->sortByDesc(fn ($assets) => $assets->count()) : collect(),
+            'holders' => $assigned->filter(fn (Asset $asset) => $asset->holder !== null)->groupBy('assigned_employee_id')->sortByDesc(fn ($assets) => $assets->count()),
+            'unassignedCount' => $assigned->whereNull('holder')->count(),
+            'search' => $search,
         ]);
     }
 
     public function create(Request $request, string $type): View
     {
-        Gate::authorize('asset.manage');
+        abort_unless(AssetAccess::transaction($request->user(), $type, write: true), 403);
         $reasons = AssetLedger::TYPES[$type][2];
         $reason = array_key_exists((string) $request->query('reason'), $reasons) ? $request->query('reason') : array_key_first($reasons);
-        $assetRequest = $request->filled('request') ? DB::table('asset_requests')->where('status', 'approved')->find($request->integer('request')) : null;
+        $assigning = $type === 'assignment' && $reason === 'assign';
+        $returning = $type === 'assignment' && $reason === 'return';
+        $assetRequest = $assigning && $request->filled('request') ? AssetAccess::requestRows($request->user())->where('status', 'approved')->find($request->integer('request')) : null;
+        if ($assigning && $request->filled('request') && ! $assetRequest) {
+            abort(404, 'Permintaan aset ini sudah tidak menunggu penyerahan.');
+        }
+
         $branches = AssetBranch::where('is_active', true)->orderByDesc('is_warehouse')->orderBy('name')->get();
-        $branchId = $request->integer('branch') ?: ($branches->firstWhere('is_warehouse', true) ?? $branches->first())?->id;
+        $warehouse = ($branches->firstWhere('is_warehouse', true) ?? $branches->first())?->id;
+        $suggestedBranch = $assetRequest?->asset_item_id
+            ? Asset::where('asset_item_id', $assetRequest->asset_item_id)->where('status', 'available')
+                ->whereIn('asset_branch_id', $branches->modelKeys())->select('asset_branch_id')
+                ->groupBy('asset_branch_id')->havingRaw('COUNT(*) >= ?', [$assetRequest->quantity])->orderBy('asset_branch_id')->value('asset_branch_id')
+            : null;
+        $branchId = $request->integer('branch') ?: ($suggestedBranch ?? $warehouse);
+
+        $holder = $returning ? $request->query('holder') : null;
+        $holderId = is_string($holder) && ctype_digit($holder) ? (int) $holder : null;
+        $assets = $type === 'in' && in_array($reason, AssetLedger::NEW_UNITS, true) ? collect()
+            : $this->ledger->eligible($type, $reason, $branchId)
+                ->when($assetRequest?->asset_item_id, fn (Builder $query, int $item) => $query->where('asset_item_id', $item))
+                ->when($holderId, fn (Builder $query, int $id) => $query->where('assigned_employee_id', $id))
+                ->when($holder === 'unassigned', fn (Builder $query) => $query->whereNull('assigned_employee_id'))
+                ->get();
 
         return view('asset::transactions.form', [
             'type' => $type, 'reason' => $reason, 'reasons' => $reasons, 'branches' => $branches, 'branchId' => $branchId, 'assetRequest' => $assetRequest,
             'requestEmployee' => $assetRequest ? Employee::find($assetRequest->employee_id) : null,
             'requestItem' => $assetRequest ? AssetItem::find($assetRequest->asset_item_id) : null,
-            'assets' => $type === 'in' && in_array($reason, AssetLedger::NEW_UNITS, true) ? collect()
-                : $this->ledger->eligible($type, $reason, $branchId)->get()->sortByDesc(fn (Asset $asset) => $assetRequest && $asset->asset_item_id === $assetRequest->asset_item_id)->values(),
+            'assets' => $assets, 'holderFilter' => $holderId ?? ($holder === 'unassigned' ? $holder : null),
+            'returnHolders' => $returning ? Employee::whereIn('id', Asset::where('status', 'assigned')->select('assigned_employee_id'))
+                ->orderBy('full_name')->get(['id', 'employee_number', 'full_name']) : collect(),
             'items' => AssetItem::with('category')->where('is_active', true)->orderBy('name')->get(),
             'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(['id', 'employee_number', 'full_name']),
         ]);
@@ -57,7 +91,7 @@ class AssetTransactionController extends Controller
 
     public function store(Request $request, string $type): RedirectResponse
     {
-        Gate::authorize('asset.manage');
+        abort_unless(AssetAccess::transaction($request->user(), $type, write: true), 403);
         $data = $this->validated($request, $type);
         $transaction = $this->ledger->record($type, $data, $request->user());
 
@@ -66,10 +100,11 @@ class AssetTransactionController extends Controller
 
     public function show(AssetTransaction $transaction): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::transaction(auth()->user(), $transaction->type), 403);
 
         return view('asset::transactions.show', ['transaction' => $transaction->load([
             'lines.asset.item', 'branch', 'destination', 'employee.unit', 'author',
+            ...($transaction->type === 'assignment' && $transaction->reason === 'return' ? ['lines.employeeBefore.unit'] : []),
         ])]);
     }
 
@@ -82,6 +117,7 @@ class AssetTransactionController extends Controller
         $condition = ['required', Rule::in(array_keys(Asset::CONDITIONS))];
         $rules = [
             'reason' => ['required', Rule::in(array_keys(AssetLedger::TYPES[$type][2]))],
+            'project_id' => app(ProjectRequirements::class)->rules('asset_transaction'),
             'transacted_on' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
             'reference' => ['nullable', 'string', 'max:80'], 'counterparty' => ['nullable', 'string', 'max:255'], 'notes' => ['nullable', 'string', 'max:2000'],
         ];
@@ -99,9 +135,13 @@ class AssetTransactionController extends Controller
             'out.disposal' => ['notes' => ['required', 'string', 'min:5', 'max:2000']],
             'assignment.assign' => [
                 'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('employment_status', 'active')], 'condition' => $condition,
-                'asset_request_id' => ['nullable', 'integer', Rule::exists('asset_requests', 'id')->where('status', 'approved')],
+                'asset_request_id' => ['nullable', 'integer', Rule::exists('asset_requests', 'id')->where('status', 'approved')
+                    ->where(fn ($query) => $query->whereIn('id', AssetAccess::requestRows($request->user())->select('id')))],
             ],
-            'assignment.return' => ['asset_branch_id' => $branch, 'condition' => $condition],
+            'assignment.return' => [
+                'asset_branch_id' => $branch, 'condition' => $condition,
+                'employee_id' => ['nullable', 'integer', Rule::exists('employees', 'id')],
+            ],
             'adjustment.value' => ['values' => ['required', 'array'], 'values.*' => ['nullable', 'integer', 'min:0', 'max:99999999999']],
             'adjustment.location' => ['destination_branch_id' => $branch],
             default => $type === 'lost' ? [

@@ -4,7 +4,7 @@
     use Illuminate\Support\Carbon;
     $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
     $percent = fn ($value) => str_replace('.', ',', (string) (float) $value).'%';
-    $canRecord = auth()->user()->can('hris.attendance.manage');
+    $canRecord = $employees->isNotEmpty();
     $scheme = $settings->allow_installments ? 'boleh diangsur sampai '.$settings->max_installments.' kali' : 'dipotong sekaligus dari gaji bulan berjalan';
     $employeeOptions = $employees->mapWithKeys(fn ($employee) => [$employee->id => $employee->full_name.' ('.$employee->employee_number.')']);
 @endphp
@@ -58,7 +58,7 @@
     </div>
 
     @if ($canRecord)
-        <dialog id="entry" class="box max-w-2xl" aria-label="Catat kasbon" @if ($errors->any()) data-autoopen @endif>
+        <dialog id="entry" data-preserve-search class="box max-w-2xl" aria-label="Catat kasbon" @if ($errors->any()) data-autoopen @endif>
             <form method="POST" action="{{ route('hris.cash-advances.store') }}" class="p-4" data-cash-advance data-quote-url="{{ url('hris/cash-advances/quote') }}" data-fee="{{ (float) $settings->admin_fee_percent }}">
                 @csrf
                 <h2 class="text-base font-bold">Catat kasbon</h2>

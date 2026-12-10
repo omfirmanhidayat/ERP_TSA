@@ -20,11 +20,9 @@
 @endphp
 <x-layouts.app :title="$asset->asset_tag">
     <x-page-head :title="$asset->asset_tag.' · '.$asset->item->name" :back="route('asset.assets.index')" backLabel="Daftar aset" :meta="$asset->item->category->name.($asset->item->brand ? ', '.trim($asset->item->brand.' '.$asset->item->model) : '')">
-        @can('asset.manage')
-            @foreach ($actions as [$label, $type, $reason])
+            @foreach (collect($actions)->filter(fn ($action) => \App\Services\AssetAccess::transaction(auth()->user(), $action[1], write: true)) as [$label, $type, $reason])
                 <a href="{{ route('asset.transactions.create', ['type' => $type, 'reason' => $reason, 'branch' => $asset->status === 'in_transit' ? $asset->destination_branch_id : $asset->asset_branch_id, 'asset' => $asset->id]) }}" @class(['btn', 'btn-primary' => $loop->first])>{{ $label }}</a>
             @endforeach
-        @endcan
     </x-page-head>
 
     <div class="grid gap-3 lg:grid-cols-[22rem_minmax(0,1fr)]">
@@ -33,6 +31,9 @@
                 <div class="panel-head"><h2 class="panel-title">Posisi sekarang</h2><x-asset-status :status="$asset->status" class="text-[13px] font-semibold" /></div>
                 <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-[13px]">
                     <dt class="text-muted">Cabang</dt><dd>{{ $asset->branch->name }}</dd>
+                    @if (\App\Models\Project::available(auth()->user()) && $asset->project)
+                        <dt class="text-muted">Project</dt><dd><a class="link" href="{{ route('project.show', $asset->project) }}">{{ $asset->project->label }}</a></dd>
+                    @endif
                     @if ($asset->destination)<dt class="text-muted">Tujuan mutasi</dt><dd>{{ $asset->destination->name }}</dd>@endif
                     <dt class="text-muted">Pemakai</dt><dd>@if ($asset->holder){{ $asset->holder->full_name }}<span class="num block text-xs text-muted">{{ $asset->holder->employee_number }}, sejak {{ $asset->assigned_at?->translatedFormat('j M Y') }}</span>@else – @endif</dd>
                     <dt class="text-muted">Kondisi</dt><dd @class(['font-semibold text-amber-ink' => $asset->condition !== 'good'])>{{ Asset::CONDITIONS[$asset->condition] ?? $asset->condition }}</dd>

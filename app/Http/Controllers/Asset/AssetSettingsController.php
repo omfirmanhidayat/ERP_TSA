@@ -8,6 +8,7 @@ use App\Models\AssetBranch;
 use App\Models\AssetCategory;
 use App\Models\AssetItem;
 use App\Models\Employee;
+use App\Services\AssetAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,14 +20,14 @@ class AssetSettingsController extends Controller
 {
     public function categories(): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::master(auth()->user(), 'categories'), 403);
 
         return view('asset::settings.categories', ['categories' => AssetCategory::withCount('items')->orderBy('code')->get()]);
     }
 
     public function saveCategory(Request $request, ?AssetCategory $category = null): RedirectResponse
     {
-        Gate::authorize('asset.settings');
+        Gate::authorize('asset.categories.manage');
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'alpha_dash', Rule::unique('asset_categories', 'code')->ignore($category?->id)],
             'name' => ['required', 'string', 'max:255'], 'description' => ['nullable', 'string', 'max:255'],
@@ -42,7 +43,7 @@ class AssetSettingsController extends Controller
 
     public function items(Request $request): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::master($request->user(), 'items'), 403);
         $counts = Asset::selectRaw('asset_item_id, status, COUNT(*) as total')->groupBy('asset_item_id', 'status')->get()->groupBy('asset_item_id');
 
         return view('asset::settings.items', [
@@ -58,7 +59,7 @@ class AssetSettingsController extends Controller
 
     public function saveItem(Request $request, ?AssetItem $item = null): RedirectResponse
     {
-        Gate::authorize('asset.settings');
+        Gate::authorize('asset.items.manage');
         $data = $request->validate([
             'asset_category_id' => ['required', 'integer', Rule::exists('asset_categories', 'id')],
             'code' => ['required', 'string', 'max:30', 'alpha_dash', Rule::unique('asset_items', 'code')->ignore($item?->id)],
@@ -75,7 +76,7 @@ class AssetSettingsController extends Controller
 
     public function branches(): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::master(auth()->user(), 'branches'), 403);
 
         return view('asset::settings.branches', [
             'branches' => AssetBranch::with('pic')->withCount(['assets as held_count' => fn ($query) => $query->whereIn('status', Asset::HELD)])->orderByDesc('is_warehouse')->orderBy('name')->get(),
@@ -85,7 +86,7 @@ class AssetSettingsController extends Controller
 
     public function saveBranch(Request $request, ?AssetBranch $branch = null): RedirectResponse
     {
-        Gate::authorize('asset.settings');
+        Gate::authorize('asset.branches.manage');
         $data = $request->validate([
             'code' => ['required', 'string', 'max:20', 'alpha_dash', Rule::unique('asset_branches', 'code')->ignore($branch?->id)],
             'name' => ['required', 'string', 'max:255'], 'city' => ['nullable', 'string', 'max:255'], 'address' => ['nullable', 'string', 'max:255'],

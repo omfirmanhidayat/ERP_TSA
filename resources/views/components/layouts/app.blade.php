@@ -24,10 +24,10 @@
         ],
         'Pengajuan' => [
             ['Persetujuan', 'inbox', route('hris.approvals.inbox'), $is('hris.approvals.inbox'), $settings || $pendingApprovals > 0, $pendingApprovals],
-            ['Cuti', 'calendar', route('hris.feature', 'leave'), $feature('leave'), $user->can('hris.leave.view')],
-            ['Izin', 'door', route('hris.feature', 'permit'), $feature('permit'), $user->can('hris.permit.view')],
-            ['Lembur', 'moon', route('hris.feature', 'overtime'), $feature('overtime'), $user->can('hris.overtime.view')],
-            ['Kasbon', 'wallet', route('hris.cash-advances.index'), $is('hris.cash-advances.*'), $user->can('hris.cash_advance.view')],
+            ['Cuti', 'calendar', route('hris.feature', 'leave'), $feature('leave'), \App\Services\EmployeeRequestAccess::canView($user, 'leave')],
+            ['Izin', 'door', route('hris.feature', 'permit'), $feature('permit'), \App\Services\EmployeeRequestAccess::canView($user, 'permit')],
+            ['Lembur', 'moon', route('hris.feature', 'overtime'), $feature('overtime'), \App\Services\EmployeeRequestAccess::canView($user, 'overtime')],
+            ['Kasbon', 'wallet', route('hris.cash-advances.index'), $is('hris.cash-advances.*'), \App\Services\EmployeeRequestAccess::canView($user, 'cash_advance')],
         ],
         'Penggajian' => [
             ['Periode gaji', 'bank', route('hris.payroll.index'), $is('hris.payroll.*'), $user->can('hris.payroll.view')],
@@ -41,38 +41,78 @@
             ['Jam kerja & libur', 'clock', route('hris.work-shifts.index'), $is('hris.work-shifts.*'), $settings, $employeesWithoutShift ?? 0],
             ['Jenis izin & cuti', 'door', route('hris.request-types.index'), $is('hris.request-types.*'), $settings],
             ['Alur persetujuan', 'route', route('hris.approvals.index'), $is('hris.approvals.index'), $settings],
-            ['Role & akses', 'key', route('access.index'), $is('access.*'), $user->can('access.manage')],
         ],
     ];
     $unreadCount = $user->unreadNotifications()->count();
     $notices = $user->notifications()->limit(8)->get();
-    $module = match (true) { request()->routeIs('asset.*') => 'asset', request()->routeIs('report.*') => 'report', request()->routeIs('chat.*') => 'chat', request()->routeIs('superuser.*') => 'superuser', default => 'hris' };
+    $module = match (true) { request()->routeIs('asset.*') => 'asset', request()->routeIs('accounting.*') => 'accounting', request()->routeIs('project.*') => 'project', request()->routeIs('report.*') => 'report', request()->routeIs('chat.*') => 'chat', request()->routeIs('superuser.*', 'access.*') => 'superuser', default => 'hris' };
     /** Chat is a feature beside the modules: full width, without the module menu. */
     $isChat = $module === 'chat';
+    $assetLanding = \App\Services\AssetAccess::landing($user);
     if ($module === 'asset') {
         $seesAssets = $user->can('asset.view');
         $transactionType = request()->route('type') ?? request()->route('transaction')?->type;
         $transactions = fn (string $type) => request()->routeIs('asset.transactions.*') && $transactionType === $type;
         $menu = [
             '' => [
-                ['Overview', 'home', route('asset.index'), $is('asset.index'), $seesAssets],
-                ['Aset saya', 'box', route('asset.mine'), $is('asset.mine'), (bool) $user->employee],
+                ['Overview', 'home', route('asset.index'), $is('asset.index'), $user->can('asset.overview')],
+                ['Aset saya', 'box', route('asset.mine'), $is('asset.mine'), \App\Services\AssetAccess::own($user)],
                 ['Daftar aset', 'tag', route('asset.assets.index'), $is('asset.assets.*'), $seesAssets],
-                ['Permintaan aset', 'inbox', route('asset.requests'), $is('asset.requests'), $seesAssets, $assetRequestsWaiting],
+                ['Permintaan aset', 'inbox', route('asset.requests'), $is('asset.requests'), \App\Services\AssetAccess::seesRequests($user), $assetRequestsWaiting],
                 ['Alur proses', 'flow', route('asset.guide'), $is('asset.guide'), true],
             ],
             'Transaksi' => [
-                ['Aset masuk', 'arrow-in', route('asset.transactions.index', 'in'), $transactions('in'), $seesAssets],
-                ['Aset keluar', 'arrow-out', route('asset.transactions.index', 'out'), $transactions('out'), $seesAssets],
-                ['Serah terima karyawan', 'handover', route('asset.transactions.index', 'assignment'), $transactions('assignment'), $seesAssets],
-                ['Penyesuaian', 'sliders', route('asset.transactions.index', 'adjustment'), $transactions('adjustment'), $seesAssets],
-                ['Aset hilang', 'warn', route('asset.transactions.index', 'lost'), $transactions('lost'), $seesAssets],
-                ['Depresiasi', 'trend-down', route('asset.depreciation'), $is('asset.depreciation'), $seesAssets],
+                ['Aset masuk', 'arrow-in', route('asset.transactions.index', 'in'), $transactions('in'), \App\Services\AssetAccess::transaction($user, 'in')],
+                ['Aset keluar', 'arrow-out', route('asset.transactions.index', 'out'), $transactions('out'), \App\Services\AssetAccess::transaction($user, 'out')],
+                ['Serah terima karyawan', 'handover', route('asset.transactions.index', 'assignment'), $transactions('assignment'), \App\Services\AssetAccess::transaction($user, 'assignment')],
+                ['Penyesuaian', 'sliders', route('asset.transactions.index', 'adjustment'), $transactions('adjustment'), \App\Services\AssetAccess::transaction($user, 'adjustment')],
+                ['Aset hilang', 'warn', route('asset.transactions.index', 'lost'), $transactions('lost'), \App\Services\AssetAccess::transaction($user, 'lost')],
+                ['Depresiasi', 'trend-down', route('asset.depreciation'), $is('asset.depreciation'), \App\Services\AssetAccess::depreciation($user)],
             ],
             'Pengaturan' => [
-                ['Kategori item', 'grid', route('asset.categories'), $is('asset.categories'), $seesAssets],
-                ['Item aset', 'box', route('asset.items'), $is('asset.items'), $seesAssets],
-                ['Aset cabang', 'building', route('asset.branches'), $is('asset.branches'), $seesAssets],
+                ['Kategori item', 'grid', route('asset.categories'), $is('asset.categories'), \App\Services\AssetAccess::master($user, 'categories')],
+                ['Item aset', 'box', route('asset.items'), $is('asset.items'), \App\Services\AssetAccess::master($user, 'items')],
+                ['Aset cabang', 'building', route('asset.branches'), $is('asset.branches'), \App\Services\AssetAccess::master($user, 'branches')],
+            ],
+        ];
+    }
+    if ($module === 'accounting') {
+        $menu = [
+            '' => [
+                ['Overview', 'home', route('accounting.index'), $is('accounting.index'), true],
+                ['Alur proses', 'flow', route('accounting.guide'), $is('accounting.guide'), true],
+            ],
+        ];
+        $accountingGroups = [
+            'Transaksi' => ['ledger', 'payables', 'receivables', 'invoicing', 'cash-bank', 'tax'],
+            'Pencatatan laporan' => [...array_keys(App\Services\AccountingEntryTemplates::MENUS), 'asset-disposal'],
+            'Analisis' => ['budgeting', 'reports'],
+        ];
+        foreach ($accountingGroups as $group => $keys) {
+            foreach ($keys as $key) {
+                [$label, $icon] = App\Http\Controllers\AccountingController::SECTIONS[$key];
+                $active = match ($key) {
+                    'reports' => $is('accounting.reports'),
+                    'asset-disposal' => $is('accounting.assets.disposals*'),
+                    default => $is('accounting.section') && request()->route('section') === $key,
+                };
+                $destination = $key === 'asset-disposal' ? route('accounting.assets.disposals') : route('accounting.section', $key);
+                $menu[$group][] = [$label, $icon, $destination, $active, $key !== 'asset-disposal' || $user->can('asset.view')];
+            }
+        }
+    }
+    if ($module === 'project') {
+        $menu = [
+            '' => [
+                ['Overview', 'home', route('project.index'), $is('project.index'), true],
+            ],
+            'Manajemen project' => [
+                ['Daftar Project', 'list', route('project.projects'), $is('project.projects', 'project.show', 'project.edit', 'project.create', 'project.milestones.edit'), true],
+                ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && app(App\Services\ModuleRegistry::class)->isActive('accounting')],
+                ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), true],
+            ],
+            'Pengaturan' => [
+                ['Client & Jenis Project', 'sliders', route('project.settings'), $is('project.settings'), $user->can('project.manage')],
             ],
         ];
     }
@@ -96,9 +136,12 @@
                 ['Lembur', 'moon', route('report.requests', 'overtime'), $requestReport('overtime'), $requestReports],
                 ['Kasbon & payroll', 'wallet', route('report.cash-payroll'), $is('report.cash-payroll'), $payrollReports],
             ],
+            'Project' => [
+                ['Laporan Project', 'flow', route('report.projects'), $is('report.projects'), App\Models\Project::available($user)],
+            ],
         ];
     }
-    if ($module === 'superuser') {
+    if ($module === 'superuser' && $user->can('superuser')) {
         $menu = [
             '' => [
                 ['Ringkasan', 'home', route('superuser.index'), $is('superuser.index'), true],
@@ -111,23 +154,29 @@
                 ['Latar halaman masuk', 'lock', route('superuser.login-background'), $is('superuser.login-background'), true],
             ],
             'Sistem' => [
+                ['Role & akses', 'key', route('access.index'), $is('access.*'), $user->can('access.manage')],
                 ['Modul', 'grid', route('superuser.modules'), $is('superuser.modules'), true],
+                ['Pengaturan Project', 'flow', route('superuser.project-options'), $is('superuser.project-options'), true],
                 ['Foto absen', 'camera', route('superuser.attendance-photos'), $is('superuser.attendance-photos'), true],
                 ['Aplikasi mobile', 'phone', route('superuser.mobile-app'), $is('superuser.mobile-app'), true],
             ],
             'Data' => [
                 ['Database', 'database', route('superuser.database.index'), $is('superuser.database.*'), true],
+                ['Backup database', 'download', route('superuser.database-backups'), $is('superuser.database-backups*'), true],
+                ['Data dummy', 'sparkle', route('superuser.demo-data'), $is('superuser.demo-data*'), true],
                 ['Diagram database', 'flow', route('superuser.diagram'), $is('superuser.diagram'), true],
-                ['Role & akses', 'key', route('access.index'), false, true],
                 ['Log aktivitas', 'activity', route('superuser.activity'), $is('superuser.activity'), true],
             ],
         ];
+    }
+    if ($module === 'superuser' && ! $user->can('superuser')) {
+        $menu = ['Akses' => [['Role & akses', 'key', route('access.index'), $is('access.*'), $user->can('access.manage')]]];
     }
     $menu = array_filter(array_map(fn ($items) => array_filter($items, fn ($item) => $item[4]), $menu));
     $installed = app(App\Services\ModuleRegistry::class);
     $modules = [
         'hris' => ['HRIS', $employeeArea ? route('hris.index') : route('hris.me'), $employeeArea || $user->employee || $boardArea],
-        'asset' => ['Aset', $user->can('asset.view') ? route('asset.index') : route('asset.mine'), $user->can('asset.view') || $user->employee],
+        'asset' => ['Aset', $assetLanding ?? route('asset.guide'), $assetLanding !== null],
         'report' => ['Laporan', Route::has('report.index') ? route('report.index') : null, Route::has('report.index') && $user->can('report.access')],
     ];
     /* A module added later joins the picker by itself when it has an "<alias>.index" route. */
@@ -136,9 +185,9 @@
             $modules[$installedModule['alias']] = [$installedModule['label'], route($installedModule['alias'].'.index'), ! $installedModule['permission'] || $user->can($installedModule['permission'])];
         }
     }
-    $modules['superuser'] = ['Portal superuser', route('superuser.index'), $user->can('superuser')];
+    $modules['superuser'] = ['Portal superuser', $user->can('superuser') ? route('superuser.index') : route('access.index'), $user->canAny(['superuser', 'access.manage'])];
     $modules = array_filter($modules, fn ($entry, $key) => $entry[2] && $installed->isActive($key), ARRAY_FILTER_USE_BOTH);
-    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module] ?? 'grid';
+    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'accounting' => 'bank', 'project' => 'flow', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module] ?? 'grid';
     $moduleName = $isChat ? 'Chat' : ($modules[$module][0] ?? 'HRIS');
     /** Where this page sits, shown beside the module: group › page, then the page title when it is a detail page. */
     $crumbs = [];
@@ -160,7 +209,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $isChat ? $title : $title.' · '.(['asset' => 'Aset', 'report' => 'Laporan', 'superuser' => 'Portal superuser'][$module] ?? 'HRIS') }} · {{ $brand->appName() }}</title>
+    <title>{{ $isChat ? $title : $title.' · '.(['asset' => 'Aset', 'report' => 'Laporan', 'accounting' => 'Accounting', 'project' => 'Project', 'superuser' => 'Portal superuser'][$module] ?? 'HRIS') }} · {{ $brand->appName() }}</title>
     <link rel="icon" href="{{ $brand->logoUrl() }}">
     @if ($embedded)<script>localStorage.setItem('theme', @js(session('embedded_theme', 'light')));</script>@endif
     @include('partials.theme')
@@ -240,8 +289,8 @@
             <div class="absolute right-0 z-40 mt-1 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
                 <p class="px-3 pt-1.5 pb-2 text-xs text-muted">Masuk sebagai <span class="font-semibold text-ink">{{ $user->username }}</span></p>
                 @if ($user->employee)<a href="{{ route('hris.employees.show', $user->employee) }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Data saya</a>@endif
+                @if ($user->employee)<a href="{{ route('hris.me.profile') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Ubah kontak &amp; data pribadi</a>@endif
                 <a href="{{ route('account.password') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Foto profil &amp; password</a>
-                @can('access.manage')<a href="{{ route('access.index') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Role & akses</a>@endcan
                 @can('superuser')<a href="{{ route('superuser.index') }}" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill"><x-icon name="shield" class="size-4 text-fiber-ink" />Portal superuser</a>@endcan
                 @if (app(App\Services\MobileAppRelease::class)->current())<a href="{{ route('mobile-app.download') }}" class="flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill"><x-icon name="download" class="size-4 text-fiber-ink" />Unduh aplikasi Android</a>@endif
                 <div class="px-3 pt-2 pb-2"><p class="mb-1.5 text-xs text-muted">Tampilan</p><x-theme-switch class="w-full" compact /></div>
@@ -275,13 +324,13 @@
                 @php($groupOpen = collect($items)->contains(fn ($item) => $item[3]))
                 <div class="nav-section" @if ($heading) data-nav-section="{{ $module }}:{{ $heading }}" @endif @if ($groupOpen) data-has-current @endif>
                     @if ($heading)
-                        <button type="button" class="nav-title nav-toggle" data-nav-group aria-expanded="true">
+                        <button type="button" class="nav-title nav-toggle" data-nav-group aria-controls="nav-group-{{ $loop->index }}" aria-expanded="true">
                             <span class="nav-label">{{ $heading }}</span>
                             @if (collect($items)->sum(fn ($item) => $item[5] ?? 0) > 0)<span class="nav-label nav-dot" aria-hidden="true"></span>@endif
                             <x-icon name="down" class="nav-label nav-chevron ml-auto size-3.5" />
                         </button>
                     @endif
-                    <div class="nav-group"><div class="nav-group-inner">
+                    <div class="nav-group" @if ($heading) id="nav-group-{{ $loop->index }}" @endif><div class="nav-group-inner">
                         @foreach ($items as $item)
                             <a href="{{ $item[2] }}" class="nav-item" title="{{ $item[0] }}" @if ($item[3]) aria-current="page" @endif>
                                 <x-icon :name="$item[1]" class="size-4 shrink-0" /><span class="nav-label truncate">{{ $item[0] }}</span>
@@ -302,12 +351,15 @@
     </aside>
     <script>
         (() => {
-            const closed = (localStorage.getItem('nav-closed') || '').split('|');
-            document.querySelectorAll('[data-nav-section]').forEach((section) => {
-                if (closed.includes(section.dataset.navSection) && ! section.hasAttribute('data-has-current')) {
-                    section.setAttribute('data-closed', '');
-                    section.querySelector('[data-nav-group]').setAttribute('aria-expanded', 'false');
-                }
+            const groups = [...document.querySelectorAll('[data-nav-section]')];
+            if (!groups.length) return;
+            const key = 'nav-open-group:' + groups[0].dataset.navSection.split(':', 1)[0];
+            const saved = localStorage.getItem(key);
+            const current = groups.find((section) => section.hasAttribute('data-has-current'))
+                ?? (saved === '' ? null : groups.find((section) => section.dataset.navSection === saved) ?? groups[0]);
+            groups.forEach((section) => {
+                section.toggleAttribute('data-closed', section !== current);
+                section.querySelector('[data-nav-group]').setAttribute('aria-expanded', String(section === current));
             });
         })();
     </script>

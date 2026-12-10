@@ -6,6 +6,7 @@
             const choice = localStorage.getItem('theme') || 'system';
             document.documentElement.dataset.theme = choice === 'system' ? (media.matches ? 'dark' : 'light') : choice;
             document.documentElement.dataset.themeChoice = choice;
+            window.dispatchEvent(new Event('themechange'));
         };
         apply();
         media.addEventListener('change', apply);

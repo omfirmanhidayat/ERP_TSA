@@ -31,7 +31,9 @@ private fun layerState(state: String?): Pair<String, Int> = when (state) {
     else -> "Dilewati" to R.color.muted
 }
 
-fun MainActivity.requestShortcuts(): View = shortcuts(RequestType.entries.map { type -> Triple(type.label, type.icon) { show(requestForm(type)) } })
+fun MainActivity.requestShortcuts(): View = shortcuts(RequestType.entries
+    .filter { it != RequestType.ASSET || session.profile?.requestsOwnAssets == true }
+    .map { type -> Triple(type.label, type.icon) { show(requestForm(type)) } })
 
 fun MainActivity.requestForm(type: RequestType): Screen = when (type) {
     RequestType.LEAVE -> LeaveForm(this)
@@ -120,7 +122,7 @@ class RequestScreen(app: MainActivity, private val row: JSONObject) : Screen(app
                 }
             }, top = 12)
         }
-        if (row.text("status") == "pending") {
+        if (row.text("status") == "pending" && (row.text("type") != RequestType.ASSET.key || app.session.profile?.requestsOwnAssets == true)) {
             lateinit var cancel: ActionButton
             cancel = app.button("Batalkan pengajuan", ButtonKind.DANGER) {
                 confirm("Batalkan pengajuan ini?", "Penyetuju tidak akan melihatnya lagi. Anda bisa mengajukan yang baru.", "Batalkan pengajuan") { withdraw(cancel) }

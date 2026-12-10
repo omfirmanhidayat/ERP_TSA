@@ -15,6 +15,7 @@ use App\Models\PayrollItemLine;
 use App\Models\User;
 use App\Models\WorkSite;
 use App\Services\ApprovalFlow;
+use App\Services\AssetAccess;
 use App\Services\AttendanceBoard;
 use App\Services\AttendanceCorrections;
 use App\Services\AttendanceDay;
@@ -23,15 +24,14 @@ use App\Services\CashAdvancePolicy;
 use App\Services\EmployeeRequests;
 use App\Services\MobileMenu;
 use App\Services\PaidPermits;
+use App\Services\PayslipAccess;
 use App\Services\TeamOverview;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 /** What an employee does for themselves in the Android app. */
 class MobileHrisController extends Controller
@@ -62,8 +62,10 @@ class MobileHrisController extends Controller
             'has_employee' => (bool) $employee, 'sees_team' => $user->can('hris.attendance.view') || $user->can('hris.team.view'),
             'sees_everyone' => $user->can('hris.attendance.view'), 'reviews_corrections' => $reviews,
             'pending_approvals' => app(EmployeeRequests::class)->pendingFor($user)->count(), 'approves_directly' => $user->can(ApprovalFlow::OVERRIDE),
-            'sees_assets' => $user->can('asset.view'), 'manages_assets' => $user->can('asset.manage'),
-            'asset_requests_waiting' => $user->can('asset.view') ? DB::table('asset_requests')->whereIn('status', ['pending', 'approved'])->count() : 0,
+            'sees_assets' => $user->can('asset.overview'), 'manages_assets' => $user->canAny(array_keys(AssetAccess::TRANSACTION_WRITE)),
+            'sees_asset_register' => $user->can('asset.view'), 'sees_asset_requests' => AssetAccess::seesRequests($user),
+            'sees_own_assets' => AssetAccess::own($user), 'requests_own_assets' => $user->can('asset.mine.request'),
+            'asset_requests_waiting' => AssetAccess::requestRows($user)->whereIn('status', ['pending', 'approved'])->count(),
             'unread_notifications' => $user->unreadNotifications()->count(),
             'modules' => app(MobileMenu::class)->for($user),
             'pending_corrections' => $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0,
@@ -71,6 +73,7 @@ class MobileHrisController extends Controller
                 'number' => $employee->employee_number, 'job_title' => $employee->job_title, 'unit' => $employee->unit?->name, 'manager' => $employee->manager?->full_name,
                 'type' => Employee::TYPES[$employee->employment_type] ?? null, 'joined' => $employee->join_date->translatedFormat('j F Y'),
                 'contract_ends' => $employee->end_date?->translatedFormat('j F Y'), 'phone' => $employee->phone, 'email' => $employee->email,
+                'preferred_name' => $employee->preferred_name, 'address' => $employee->address, 'gender' => $employee->gender,
                 'shift' => $employee->shift ? $employee->shift->name.', '.$employee->shift->hours().', '.$employee->shift->dayRange() : null,
                 'tax_status' => $employee->marital_tax_status, 'bank' => trim($employee->bank_name.' '.$employee->bank_account_number),
             ] : null,
@@ -216,7 +219,8 @@ class MobileHrisController extends Controller
         $employee = $this->employee($request);
 
         return response()->json([
-            'data' => $this->requests->history($employee)->map(fn (array $row) => ['submitted_at' => CarbonImmutable::parse($row['submitted_at'])->translatedFormat('j M Y')] + $row),
+            'data' => $this->requests->history($employee)->filter(fn (array $row) => $row['type'] !== 'asset' || AssetAccess::own($request->user()))
+                ->values()->map(fn (array $row) => ['submitted_at' => CarbonImmutable::parse($row['submitted_at'])->translatedFormat('j M Y')] + $row),
             'leave_balances' => $this->requests->leaveBalances($employee, today()->year),
             'cash_advance_left' => (float) DB::table('cash_advance_repayments')->join('cash_advance_requests', 'cash_advance_requests.id', '=', 'cash_advance_repayments.cash_advance_request_id')
                 ->where('employee_id', $employee->id)->where('cash_advance_requests.status', 'approved')->where('cash_advance_repayments.status', 'planned')->sum('cash_advance_repayments.amount'),
@@ -232,6 +236,7 @@ class MobileHrisController extends Controller
     /** Equipment the employee holds, and the items they may ask the warehouse for. */
     public function assets(Request $request): JsonResponse
     {
+        abort_unless(AssetAccess::own($request->user()), 403);
         $employee = $this->employee($request);
 
         return response()->json([
@@ -240,8 +245,8 @@ class MobileHrisController extends Controller
                 'serial_number' => $asset->serial_number, 'condition' => Asset::CONDITIONS[$asset->condition] ?? $asset->condition,
                 'since' => $asset->assigned_at?->translatedFormat('j M Y'),
             ]),
-            'items' => AssetItem::with('category')->where('is_active', true)->where('is_requestable', true)->orderBy('name')->get()
-                ->map(fn (AssetItem $item) => ['id' => $item->id, 'name' => $item->name, 'category' => $item->category->name, 'unit' => $item->unit]),
+            'items' => $request->user()->can('asset.mine.request') ? AssetItem::with('category')->where('is_active', true)->where('is_requestable', true)->orderBy('name')->get()
+                ->map(fn (AssetItem $item) => ['id' => $item->id, 'name' => $item->name, 'category' => $item->category->name, 'unit' => $item->unit]) : [],
         ]);
     }
 
@@ -255,6 +260,7 @@ class MobileHrisController extends Controller
 
     public function cancelRequest(Request $request, string $type, int $id): JsonResponse
     {
+        abort_if($type === 'asset' && ! $request->user()->can('asset.mine.request'), 403);
         $this->requests->cancel($type, $id, $this->employee($request));
 
         return response()->json(['message' => 'Pengajuan dibatalkan.']);
@@ -264,26 +270,16 @@ class MobileHrisController extends Controller
      * Payslips open after the employee types their birth date. The answer is a key good for ten minutes, sent back
      * in the X-Payslip-Key header; five wrong dates in ten minutes lock the form for a while.
      */
-    public function unlockPayslips(Request $request): JsonResponse
+    public function unlockPayslips(Request $request, PayslipAccess $access): JsonResponse
     {
         $employee = $this->employee($request);
-        $request->validate(['birth_date' => ['required', 'date_format:Y-m-d']], [], ['birth_date' => 'tanggal lahir']);
-        $attempts = 'payslip-unlock:'.$employee->id;
-        if (RateLimiter::tooManyAttempts($attempts, 5)) {
-            throw ValidationException::withMessages(['birth_date' => 'Terlalu banyak percobaan. Coba lagi dalam '.ceil(RateLimiter::availableIn($attempts) / 60).' menit.']);
-        }
-        if (! $employee->birth_date) {
-            throw ValidationException::withMessages(['birth_date' => 'Tanggal lahir Anda belum tercatat. Minta HR melengkapinya agar slip gaji bisa dibuka.']);
-        }
-        if ($employee->birth_date->toDateString() !== $request->string('birth_date')->toString()) {
-            RateLimiter::hit($attempts, 600);
-            throw ValidationException::withMessages(['birth_date' => 'Tanggal lahir tidak cocok.']);
-        }
-        RateLimiter::clear($attempts);
-        $key = Str::random(48);
-        Cache::put(self::PAYSLIP_KEY.hash('sha256', $key), $employee->id, now()->addMinutes(self::PAYSLIP_MINUTES));
+        $date = $request->validate(['birth_date' => ['required', 'date_format:Y-m-d']], [], ['birth_date' => 'tanggal lahir'])['birth_date'];
+        $access->verify($employee, $date);
 
-        return response()->json(['key' => $key, 'expires_in' => self::PAYSLIP_MINUTES * 60]);
+        $key = Str::random(48);
+        Cache::put(self::PAYSLIP_KEY.hash('sha256', $key), $access->subject($employee), now()->addMinutes(PayslipAccess::MINUTES));
+
+        return response()->json(['key' => $key, 'expires_in' => PayslipAccess::MINUTES * 60]);
     }
 
     public function payslips(Request $request): JsonResponse
@@ -326,7 +322,7 @@ class MobileHrisController extends Controller
     private function ensurePayslipsUnlocked(Request $request): void
     {
         $key = (string) $request->header('X-Payslip-Key');
-        $unlocked = $key !== '' && Cache::get(self::PAYSLIP_KEY.hash('sha256', $key)) === $this->employee($request)->id;
+        $unlocked = $key !== '' && Cache::get(self::PAYSLIP_KEY.hash('sha256', $key)) === app(PayslipAccess::class)->subject($this->employee($request));
         abort_unless($unlocked, 423, 'Slip gaji terkunci. Masukkan tanggal lahir Anda untuk membukanya.');
     }
 

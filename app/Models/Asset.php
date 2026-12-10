@@ -20,16 +20,16 @@ class Asset extends Model
     public const HELD = ['available', 'assigned', 'in_transit', 'maintenance', 'loaned'];
 
     protected $fillable = [
-        'asset_item_id', 'asset_branch_id', 'asset_tag', 'serial_number', 'status', 'condition', 'acquired_on', 'acquisition_cost', 'residual_value',
+        'asset_item_id', 'asset_branch_id', 'project_id', 'asset_tag', 'serial_number', 'status', 'condition', 'acquired_on', 'acquisition_cost', 'residual_value',
         'depreciation_method', 'useful_life_months', 'accumulated_depreciation', 'depreciated_until', 'assigned_employee_id', 'assigned_at',
-        'destination_branch_id', 'supplier', 'purchase_reference', 'warranty_until', 'notes',
+        'destination_branch_id', 'supplier', 'purchase_reference', 'warranty_until', 'notes', 'is_demo',
     ];
 
     protected function casts(): array
     {
         return [
             'acquired_on' => 'immutable_date', 'depreciated_until' => 'immutable_date', 'assigned_at' => 'immutable_date', 'warranty_until' => 'immutable_date',
-            'acquisition_cost' => 'float', 'residual_value' => 'float', 'accumulated_depreciation' => 'float', 'useful_life_months' => 'integer',
+            'acquisition_cost' => 'float', 'residual_value' => 'float', 'accumulated_depreciation' => 'float', 'useful_life_months' => 'integer', 'is_demo' => 'boolean',
         ];
     }
 
@@ -41,6 +41,11 @@ class Asset extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(AssetBranch::class, 'asset_branch_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function destination(): BelongsTo

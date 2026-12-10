@@ -5,9 +5,8 @@
 @endphp
 <x-layouts.app title="Daftar aset">
     <x-page-head title="Daftar aset" meta="Setiap unit punya nomor aset sendiri. Lokasi, pemakai, kondisi dan nilainya hanya berubah lewat transaksi.">
-        <a href="{{ route('asset.guide') }}" class="btn"><x-icon name="flow" class="size-4" />Alur proses</a>
-        <a href="{{ route('asset.assets.export', request()->query()) }}" class="btn"><x-icon name="download" class="size-4" />Unduh Excel</a>
-        @can('asset.manage')<a href="{{ route('asset.transactions.create', 'in') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" />Catat aset masuk</a>@endcan
+        @can('asset.export')<a href="{{ route('asset.assets.export', request()->query()) }}" class="btn"><x-icon name="download" class="size-4" />Unduh Excel</a>@endcan
+        @can('asset.transactions.in.record')<a href="{{ route('asset.transactions.create', 'in') }}" class="btn btn-primary"><x-icon name="plus" class="size-4" />Catat aset masuk</a>@endcan
     </x-page-head>
 
     <div class="panel">
@@ -25,8 +24,12 @@
                 <option value="">Semua status</option>
                 @foreach ($statusOptions as $key => $label)<option value="{{ $key }}" @selected(request('status') === $key)>{{ $label }}</option>@endforeach
             </select>
+            @php($projectOptions = \App\Models\Project::references(auth()->user(), false))
+            @if ($projectOptions)
+                <x-select name="project_id" :options="$projectOptions" :value="request('project_id')" empty="Semua project" aria-label="Project" class="input-sm w-auto max-w-full" />
+            @endif
             @if (request('item'))<input type="hidden" name="item" value="{{ request('item') }}">@endif
-            @if (request()->hasAny(['q', 'branch', 'category', 'status', 'item']))<a href="{{ route('asset.assets.index') }}" class="text-[13px] font-semibold text-fiber hover:underline">Hapus saringan</a>@endif
+            @if (request()->hasAny(['q', 'branch', 'category', 'status', 'item', 'project_id']))<a href="{{ route('asset.assets.index') }}" class="text-[13px] font-semibold text-fiber hover:underline">Hapus saringan</a>@endif
             <span class="num text-[13px] text-muted sm:ml-auto">{{ $assets->total() }} unit</span>
         </form>
         <div class="table-wrap">

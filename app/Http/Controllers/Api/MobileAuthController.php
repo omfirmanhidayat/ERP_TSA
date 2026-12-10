@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\AssetAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,7 @@ class MobileAuthController extends Controller
             return response()->json(['message' => 'Username atau password salah.'], 422);
         }
 
-        if (! $user->employee && ! $user->can('hris.attendance.view') && ! $user->can('asset.view')) {
+        if (! $user->employee && ! $user->can('hris.attendance.view') && AssetAccess::landing($user) === null) {
             return response()->json(['message' => 'Akun belum terhubung dengan data karyawan.'], 403);
         }
 

@@ -11,7 +11,7 @@ class AssetTransaction extends Model
 {
     protected $fillable = [
         'number', 'type', 'reason', 'transacted_on', 'asset_branch_id', 'destination_branch_id', 'employee_id', 'asset_request_id',
-        'counterparty', 'reference', 'total_value', 'period_code', 'notes', 'created_by',
+        'counterparty', 'reference', 'total_value', 'period_code', 'notes', 'created_by', 'project_id', 'is_demo',
     ];
 
     protected function casts(): array
@@ -27,6 +27,11 @@ class AssetTransaction extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(AssetBranch::class, 'asset_branch_id');
+    }
+
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
     }
 
     public function destination(): BelongsTo

@@ -15,8 +15,10 @@ class HrisLandingTest extends TestCase
 
     private const EMPLOYEE_AREA = ['/hris/employees', '/hris/employees?missing=site', '/hris/attendance', '/hris/attendance/recap', '/hris/attendance/recap/export', '/hris/attendance/corrections'];
 
+    private const TEAM_REQUESTS = ['/hris/menu/leave', '/hris/menu/permit', '/hris/menu/overtime'];
+
     private const HR_AREA = [
-        '/hris/employees/create', '/hris/menu/leave', '/hris/menu/permit', '/hris/menu/overtime',
+        '/hris/employees/create', ...self::TEAM_REQUESTS,
         '/hris/cash-advances', '/hris/cash-advances/export', '/hris/cash-advances/settings', '/hris/menu/organization', '/hris/payroll', '/hris/payroll-components', '/hris/payroll-rules', '/hris/payroll-rules/bpjs', '/hris/payroll-rules/pph21',
         '/hris/approval-workflows', '/hris/request-types', '/hris/work-sites', '/hris/work-shifts', '/hris/employees/export',
     ];
@@ -38,7 +40,7 @@ class HrisLandingTest extends TestCase
         return [
             'super admin' => ['admin.demo', ['/hris', '/hris/guide', ...self::EMPLOYEE_AREA, ...self::HR_AREA], ['/hris/me', '/hris/me/payslips']],
             'hr admin' => ['hr.demo', ['/hris', '/hris/me', '/hris/me/payslips', '/hris/guide', '/hris/guide?p=payroll', '/hris/guide?p=offboarding', '/hris/approvals', ...self::EMPLOYEE_AREA, ...self::HR_AREA], []],
-            'atasan' => ['atasan.demo', ['/hris', '/hris/me', '/hris/me/payslips', '/hris/guide', ...self::EMPLOYEE_AREA], self::HR_AREA],
+            'atasan' => ['atasan.demo', ['/hris', '/hris/me', '/hris/me/payslips', '/hris/guide', ...self::EMPLOYEE_AREA, ...self::TEAM_REQUESTS], array_values(array_diff(self::HR_AREA, self::TEAM_REQUESTS))],
             'karyawan' => ['karyawan.demo', ['/hris/me', '/hris/me/payslips', '/hris/guide', '/hris/guide?p=requests', '/hris/approvals'], [...self::EMPLOYEE_AREA, ...self::HR_AREA]],
         ];
     }

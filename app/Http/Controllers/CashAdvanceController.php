@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\TableExport;
 use App\Models\Employee;
 use App\Services\CashAdvancePolicy;
+use App\Services\EmployeeRequestAccess;
 use App\Services\EmployeeRequests;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -24,11 +25,11 @@ class CashAdvanceController extends Controller
 {
     public const STATUSES = ['pending' => 'Menunggu', 'approved' => 'Disetujui', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan'];
 
-    public function __construct(private readonly EmployeeRequests $requests, private readonly CashAdvancePolicy $policy) {}
+    public function __construct(private readonly EmployeeRequests $requests, private readonly CashAdvancePolicy $policy, private readonly EmployeeRequestAccess $access) {}
 
     public function index(Request $request): View
     {
-        Gate::authorize('hris.cash_advance.view');
+        abort_unless(EmployeeRequestAccess::canView($request->user(), 'cash_advance'), 403);
         $month = $this->month($request);
         $rows = $this->rows($request, $month)->get()->each(fn (object $row) => $this->describe($row));
         $approved = $rows->where('status', 'approved');
@@ -40,14 +41,14 @@ class CashAdvanceController extends Controller
                 'disbursed' => $approved->sum(fn (object $row) => $row->disbursed_amount > 0 ? $row->disbursed_amount : $row->amount),
                 'owed' => $approved->sum('left'), 'pending' => $rows->where('status', 'pending')->count(),
             ],
-            'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(['id', 'employee_number', 'full_name']),
+            'employees' => $this->access->recordableEmployees($request->user(), 'cash_advance')->orderBy('full_name')->get(['id', 'employee_number', 'full_name']),
         ]);
     }
 
     /** What one employee may borrow now, for the form that HR fills in with them. */
     public function quote(Request $request, Employee $employee): JsonResponse
     {
-        Gate::authorize('hris.attendance.manage');
+        abort_unless($this->access->recordableEmployees($request->user(), 'cash_advance')->whereKey($employee->id)->exists(), 403);
 
         return response()->json($this->policy->quote($employee));
     }
@@ -55,8 +56,9 @@ class CashAdvanceController extends Controller
     /** HR records an advance with the employee at their desk: the employee reads the terms and signs on screen. */
     public function store(Request $request): RedirectResponse
     {
-        Gate::authorize('hris.attendance.manage');
-        $employee = Employee::findOrFail($request->validate(['employee_id' => ['required', 'integer', 'exists:employees,id']])['employee_id']);
+        $scope = $this->access->recordableEmployees($request->user(), 'cash_advance');
+        abort_unless($scope->exists(), 403);
+        $employee = $scope->find($request->validate(['employee_id' => ['required', 'integer']])['employee_id']) ?? abort(403);
         $status = $this->requests->submit($request, 'cash_advance', $employee);
 
         return redirect()->route('hris.cash-advances.index')->with('status', $status === 'approved' ? 'Kasbon langsung disetujui sesuai aturan otomatis.' : 'Kasbon dikirim untuk disetujui.');
@@ -67,7 +69,7 @@ class CashAdvanceController extends Controller
     {
         $row = DB::table('cash_advance_requests')->find($id) ?? abort(404);
         $employee = Employee::withTrashed()->with(['unit', 'manager.manager'])->findOrFail($row->employee_id);
-        abort_unless($request->user()->can('hris.cash_advance.view') || $request->user()->employee?->id === $employee->id, 403);
+        abort_unless($this->access->canViewEmployee($request->user(), 'cash_advance', $employee->id) || $request->user()->employee?->id === $employee->id, 403);
         abort_unless($row->status === 'approved', 404, 'Kasbon bisa dicetak setelah disetujui.');
         $this->describe($row);
 
@@ -83,7 +85,7 @@ class CashAdvanceController extends Controller
 
     public function export(Request $request): BinaryFileResponse
     {
-        Gate::authorize('hris.cash_advance.view');
+        abort_unless(EmployeeRequestAccess::canView($request->user(), 'cash_advance'), 403);
         $month = $this->month($request);
         $rows = $this->rows($request, $month)->get()->each(fn (object $row) => $this->describe($row))->map(fn (object $row) => [
             $row->request_number, CarbonImmutable::parse($row->created_at)->format('d/m/Y'), $row->employee_number, $row->full_name, $row->unit_name ?? '',
@@ -135,8 +137,10 @@ class CashAdvanceController extends Controller
     private function rows(Request $request, CarbonImmutable $month): Builder
     {
         $repaid = fn (string $status) => DB::table('cash_advance_repayments')->whereColumn('cash_advance_request_id', 'cash_advance_requests.id')->where('status', $status)->selectRaw('COALESCE(SUM(amount), 0)');
+        $employeeIds = $this->access->visibleIds($request->user(), 'cash_advance');
 
         return DB::table('cash_advance_requests')
+            ->when($employeeIds !== null, fn (Builder $query) => $query->whereIn('cash_advance_requests.employee_id', $employeeIds))
             ->join('employees', 'employees.id', '=', 'cash_advance_requests.employee_id')
             ->leftJoin('organizational_units', 'organizational_units.id', '=', 'employees.organizational_unit_id')
             ->select('cash_advance_requests.*', 'employees.employee_number', 'employees.full_name', 'employees.bank_name', 'employees.bank_account_number', 'employees.bank_account_name', 'organizational_units.name as unit_name')

@@ -52,6 +52,17 @@ class Branding
         'mobile_app_published_at' => null,
         'mobile_app_announced' => null,
         'attendance_correction_days' => null,
+        'project_selection_employee' => null,
+        'project_selection_asset_transaction' => null,
+        'project_selection_accounting_document' => null,
+        'project_selection_accounting_entry' => null,
+        'project_selection_accounting_budget' => null,
+        'backup_frequency' => null,
+        'backup_time' => null,
+        'backup_weekday' => null,
+        'backup_month_day' => null,
+        'backup_configured_at' => null,
+        'backup_last_slot' => null,
     ];
 
     /** Chat wallpapers: one for wide screens, one tall for phones, the app, and the floating chat window. */

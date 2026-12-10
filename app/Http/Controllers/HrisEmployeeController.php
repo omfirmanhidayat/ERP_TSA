@@ -10,6 +10,7 @@ use App\Models\OrganizationalUnit;
 use App\Models\PayrollComponent;
 use App\Models\PayrollItem;
 use App\Models\Position;
+use App\Models\Project;
 use App\Models\TaxOpeningBalance;
 use App\Models\WorkShift;
 use App\Models\WorkSite;
@@ -74,6 +75,9 @@ class HrisEmployeeController extends Controller
         [$employee, $account] = DB::transaction(function () use ($request, $accounts) {
             $employee = Employee::create($request->employeeData());
             $this->assignSites($employee, $request->siteIds());
+            if ($project = $request->validated('project_id')) {
+                Project::lockOpen((int) $project)->employees()->syncWithoutDetaching([$employee->id]);
+            }
 
             return [$employee, $accounts->create($employee)];
         });
@@ -106,6 +110,9 @@ class HrisEmployeeController extends Controller
         $tab = array_key_exists($request->query('tab', 'profile'), $tabs) ? $request->query('tab', 'profile') : 'profile';
 
         $data = ['employee' => $employee->load(['unit', 'position', 'manager', 'shift', 'currentSites', 'subordinates', 'user.roles']), 'tabs' => $tabs, 'tab' => $tab];
+        if (Project::available($request->user())) {
+            $employee->load('projects');
+        }
         if ($tab === 'attendance') {
             $month = self::month($request);
             $days = $board->build(collect([$employee]), $month, $month->endOfMonth()->startOfDay())[$employee->id];
@@ -152,6 +159,9 @@ class HrisEmployeeController extends Controller
         DB::transaction(function () use ($request, $employee, $accounts, $oldNumber) {
             $employee->update($request->employeeData());
             $this->assignSites($employee, $request->siteIds());
+            if ($project = $request->validated('project_id')) {
+                Project::lockOpen((int) $project)->employees()->syncWithoutDetaching([$employee->id]);
+            }
             $accounts->followNumber($employee, $oldNumber);
         });
         if ($photo = $request->file('photo')) {
@@ -243,7 +253,9 @@ class HrisEmployeeController extends Controller
     private function filtered(Request $request): Builder
     {
         $search = trim((string) $request->query('q'));
+        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false)])['project_id'] ?? null;
         $query = Employee::visibleTo($request->user())
+            ->when($project, fn (Builder $query, $id) => $query->whereHas('projects', fn (Builder $projects) => $projects->whereKey($id)))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner
                 ->where('full_name', 'like', "%{$search}%")->orWhere('employee_number', 'like', "%{$search}%")
                 ->orWhere('job_title', 'like', "%{$search}%")->orWhere('phone', 'like', "%{$search}%")))
@@ -263,7 +275,9 @@ class HrisEmployeeController extends Controller
             'employee' => $employee,
             'units' => OrganizationalUnit::where(fn (Builder $query) => $query->where('is_active', true)->orWhereIn('id', Position::where('is_active', true)->whereNotNull('organizational_unit_id')->select('organizational_unit_id'))
                 ->when($employee->organizational_unit_id, fn (Builder $inner, int $current) => $inner->orWhere('id', $current)))->orderBy('name')->get(),
-            'managers' => Employee::where('employment_status', 'active')->whereNotIn('id', $excluded)->orderBy('full_name')->get(['id', 'full_name', 'job_title', 'position_id']),
+            'managers' => Employee::where(fn (Builder $query) => $query->where('employment_status', 'active')
+                ->when($employee->manager_id, fn (Builder $inside, int $current) => $inside->orWhere('id', $current)))
+                ->whereNotIn('id', $excluded)->orderBy('full_name')->get(['id', 'full_name', 'job_title', 'position_id', 'employment_status']),
             'positions' => Position::where(fn (Builder $query) => $query->where('is_active', true)->when($employee->position_id, fn (Builder $inner, int $current) => $inner->orWhere('id', $current)))
                 ->ranked()->get(),
             'levelCHolders' => Employee::where('employment_status', 'active')->whereKeyNot($employee->id ?? 0)

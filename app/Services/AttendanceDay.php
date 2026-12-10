@@ -18,6 +18,17 @@ final readonly class AttendanceDay
         public ?string $note = null,
     ) {}
 
+    public function missedCheckIn(CarbonImmutable $now): bool
+    {
+        if (! in_array($this->status, [AttendanceStatus::Waiting, AttendanceStatus::Absent], true)) {
+            return false;
+        }
+
+        $closes = $this->shift?->checkInWindow($this->date)['closes'] ?? null;
+
+        return $closes !== null && $now->greaterThan($closes);
+    }
+
     /** Checked in on a past day but never checked out. */
     public function missingCheckOut(): bool
     {

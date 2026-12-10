@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\User;
+use App\Services\AccountingAccess;
 use App\Services\ActivityLogger;
+use App\Services\AssetAccess;
 use App\Services\Branding;
 use App\Services\EmployeeRequests;
 use App\Services\ReportPages;
@@ -13,7 +15,6 @@ use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\View;
@@ -42,6 +43,9 @@ class AppServiceProvider extends ServiceProvider
         }
         Paginator::defaultView('components.pagination');
 
+        foreach (array_keys(AccountingAccess::PERMISSIONS) as $permission) {
+            Gate::define(str_replace('.manage', '.edit', $permission), fn (User $user) => $user->can('accounting.view') && $user->canAny(['accounting.manage', $permission]));
+        }
         Gate::define('report.access', fn (User $user) => $user->hasAnyPermission(ReportPages::PERMISSIONS));
         Gate::define('hris.settings.delete', fn (User $user) => $user->hasRole('Super Admin'));
         Gate::define('superuser', fn (User $user) => $user->hasRole('Super Admin'));
@@ -55,7 +59,7 @@ class AppServiceProvider extends ServiceProvider
             $reviews = $user && ($user->can('hris.attendance.manage') || $user->can('hris.team.view'));
             $view->with('pendingCorrections', $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0)
                 ->with('pendingApprovals', $user ? app(EmployeeRequests::class)->pendingFor($user)->count() : 0)
-                ->with('assetRequestsWaiting', $user?->can('asset.view') ? DB::table('asset_requests')->whereIn('status', ['pending', 'approved'])->count() : 0)
+                ->with('assetRequestsWaiting', $user && AssetAccess::seesRequests($user) ? AssetAccess::requestRows($user)->whereIn('status', ['pending', 'approved'])->count() : 0)
                 ->with('employeesWithoutSite', $user?->can('hris.work_sites.manage') ? Employee::withoutSite()->count() : 0)
                 ->with('employeesWithoutShift', $user?->can('hris.settings.manage') ? Employee::withoutShift()->count() : 0);
         });

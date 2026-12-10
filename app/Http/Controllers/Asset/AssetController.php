@@ -8,6 +8,8 @@ use App\Models\Asset;
 use App\Models\AssetBranch;
 use App\Models\AssetCategory;
 use App\Models\AssetTransactionLine;
+use App\Models\Project;
+use App\Services\AssetAccess;
 use App\Services\AssetLedger;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -48,14 +50,14 @@ class AssetController extends Controller
         return view('asset::assets.show', [
             'asset' => $asset, 'schedule' => $schedule,
             'history' => AssetTransactionLine::with(['transaction.author', 'transaction.employee'])->where('asset_id', $asset->id)
-                ->whereHas('transaction', fn (Builder $query) => $query->where('type', '!=', 'depreciation'))->latest('id')->get(),
+                ->whereHas('transaction', fn (Builder $query) => $query->whereIn('type', AssetAccess::visibleTransactions(auth()->user())))->latest('id')->get(),
             'depreciated' => AssetTransactionLine::where('asset_id', $asset->id)->whereHas('transaction', fn (Builder $query) => $query->where('type', 'depreciation'))->count(),
         ]);
     }
 
     public function export(Request $request): BinaryFileResponse
     {
-        Gate::authorize('asset.view');
+        Gate::authorize('asset.export');
         $rows = $this->filtered($request)->get()->map(fn (Asset $asset) => [
             $asset->asset_tag, $asset->item->name, $asset->item->category->name, trim($asset->item->brand.' '.$asset->item->model), $asset->serial_number ?? '',
             $asset->branch->name, $asset->statusLabel(), Asset::CONDITIONS[$asset->condition] ?? $asset->condition, $asset->holder?->full_name ?? '',
@@ -71,7 +73,10 @@ class AssetController extends Controller
     /** @return Builder<Asset> */
     private function filtered(Request $request): Builder
     {
+        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false)])['project_id'] ?? null;
+
         return Asset::with(['item.category', 'branch', 'holder'])
+            ->when($project, fn (Builder $query, $id) => $query->where('project_id', $id))
             ->when($request->filled('branch'), fn (Builder $query) => $query->where('asset_branch_id', $request->integer('branch')))
             ->when($request->filled('category'), fn (Builder $query) => $query->whereHas('item', fn (Builder $item) => $item->where('asset_category_id', $request->integer('category'))))
             ->when(array_key_exists((string) $request->query('status'), Asset::STATUSES), fn (Builder $query) => $query->where('status', $request->query('status')))

@@ -20,7 +20,8 @@ class ProcessGuideController extends Controller
         $open = $isHr ? PayrollPeriod::whereIn('status', ['draft', 'calculated', 'approved'])->orderBy('ends_on')->first() : null;
 
         $processes = array_filter([
-            'onboarding' => $isHr, 'attendance' => true, 'requests' => true, 'payroll' => $user->can('hris.payroll.view'), 'offboarding' => $isHr,
+            'onboarding' => $isHr, 'attendance' => true, 'requests' => true, 'payroll' => $user->can('hris.payroll.view'),
+            'offboarding' => $isHr,
         ]);
         $active = array_key_exists((string) $request->query('p'), $processes) ? $request->query('p') : ($isHr ? 'onboarding' : 'attendance');
 

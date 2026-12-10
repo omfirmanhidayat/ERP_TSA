@@ -1,3 +1,5 @@
+import './live-search.js';
+
 const $ = (selector, root = document) => root.querySelector(selector);
 
 /* Angka di beranda menghitung naik sekali saat dibuka */
@@ -104,30 +106,91 @@ document.addEventListener('click', (event) => {
 });
 
 /* Centang semua: data-check-group="nama[]" mencentang semua kotak bernama itu yang tampil */
-document.querySelectorAll('input[data-check-group]').forEach((all) => {
-    all.addEventListener('change', () => {
-        document.querySelectorAll(`input[type="checkbox"][name="${all.dataset.checkGroup}"]`).forEach((box) => {
-            if (box.offsetParent !== null) box.checked = all.checked;
-        });
+document.addEventListener('change', ({ target }) => {
+    if (!target.matches('input[data-check-group]')) return;
+    document.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+        if (box.name === target.dataset.checkGroup && box.offsetParent !== null) box.checked = target.checked;
     });
+});
+document.addEventListener('submit', ({ target }) => {
+    if (!target.matches('form[data-filter]')) return;
+    const empty = [...target.elements].filter((field) => !field.disabled && field.matches('input, select') && field.value === '');
+    empty.forEach((field) => (field.disabled = true));
+    setTimeout(() => empty.forEach((field) => (field.disabled = false)));
 });
 
 /* Saringan langsung berlaku saat diganti */
-document.querySelectorAll('form[data-filter]').forEach((form) => {
-    form.addEventListener('change', (event) => {
-        const isDate = event.target.matches('input[type="date"], input[type="month"]');
-        if (event.target.matches('select') || (isDate && event.target.value)) form.requestSubmit();
-    });
-    form.addEventListener('submit', () => {
-        form.querySelectorAll('input, select').forEach((field) => (field.disabled = field.value === ''));
-        setTimeout(() => form.querySelectorAll('input, select').forEach((field) => (field.disabled = false)));
-    });
+document.addEventListener('change', ({ target }) => {
+    const form = target.form;
+    if (!form?.matches('form[data-filter]')) return;
+    if (target.matches('select') || (target.matches('input[type="date"], input[type="month"]') && target.value)) form.requestSubmit();
 });
 
 /* Nominal rupiah: titik ribuan saat diketik, angka polos saat dikirim */
 const groupDigits = (value) => value.replace(/\D/g, '').replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+$)/g, '.');
 const formatMoney = (root = document) => root.querySelectorAll('[data-money]').forEach((field) => (field.value = groupDigits(field.value)));
 formatMoney();
+document.addEventListener('erp:search-rendered', (event) => formatMoney(event.detail));
+
+document.querySelectorAll('[data-rab-form]').forEach((form) => {
+    const list = form.querySelector('[data-rab-rows]');
+    const template = form.querySelector('[data-rab-template]');
+    const add = form.querySelector('[data-rab-add]');
+    const defaults = JSON.parse(form.dataset.rabAccounts);
+    const limit = Number(form.dataset.rabLimit);
+    const format = new Intl.NumberFormat('id-ID');
+    const rows = () => [...list.querySelectorAll('[data-rab-row]')];
+    const recalculate = () => {
+        let total = 0n;
+        rows().forEach((row) => {
+            const quantity = row.querySelector('[data-rab-field="quantity"]').value.trim();
+            const price = row.querySelector('[data-rab-field="unit_price"]').value.replace(/\D/g, '');
+            let subtotal = 0n;
+            if (/^\d{1,6}(?:[.,]\d{1,3})?$/.test(quantity) && /^\d{1,9}$/.test(price)) {
+                const [whole, fraction = ''] = quantity.split(/[.,]/);
+                const thousandths = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'));
+                subtotal = (thousandths * BigInt(price) + 500n) / 1000n;
+            }
+            row.querySelector('[data-rab-subtotal]').textContent = 'Rp ' + format.format(subtotal);
+            total += subtotal;
+        });
+        form.querySelector('[data-rab-total]').textContent = 'Rp ' + format.format(total);
+    };
+    const renumber = () => {
+        const current = rows();
+        current.forEach((row, index) => {
+            row.querySelector('[data-rab-number]').textContent = 'Komponen ' + (index + 1);
+            row.querySelector('[data-rab-remove]').disabled = current.length === 1;
+            row.querySelectorAll('[data-rab-field]').forEach((input) => {
+                const label = input.closest('fieldset').querySelector('label[for="' + input.id + '"]');
+                input.name = input.id = 'items[' + index + '][' + input.dataset.rabField + ']';
+                if (label) label.htmlFor = input.id;
+            });
+        });
+        add.disabled = current.length >= limit;
+        recalculate();
+    };
+    add.addEventListener('click', () => {
+        if (rows().length >= limit) return;
+        list.append(template.content.cloneNode(true));
+        renumber();
+        rows().at(-1).querySelector('[data-rab-field="category"]').focus();
+    });
+    list.addEventListener('click', (event) => {
+        const remove = event.target.closest('[data-rab-remove]');
+        if (!remove || rows().length === 1) return;
+        remove.closest('[data-rab-row]').remove();
+        renumber();
+        add.focus();
+    });
+    list.addEventListener('change', (event) => {
+        if (event.target.dataset.rabField !== 'category') return;
+        const account = event.target.closest('[data-rab-row]').querySelector('[data-rab-field="account_id"]');
+        if (!account.value && defaults[event.target.value]) account.value = defaults[event.target.value];
+    });
+    list.addEventListener('input', recalculate);
+    renumber();
+});
 document.addEventListener('input', (event) => {
     if (!event.target.matches('[data-money]')) return;
     const fromEnd = event.target.value.length - event.target.selectionEnd;
@@ -137,6 +200,64 @@ document.addEventListener('input', (event) => {
 });
 document.addEventListener('formdata', (event) => {
     event.target.querySelectorAll('[data-money]').forEach((field) => event.formData.set(field.name, field.value.replace(/\D/g, '')));
+});
+
+/* Baris jurnal diberi nomor ulang agar nama field tetap berurutan saat baris dihapus. */
+document.querySelectorAll('[data-journal-lines]').forEach((panel) => {
+    const list = panel.querySelector('[data-journal-rows]');
+    const template = panel.querySelector('[data-journal-template]');
+    const add = panel.querySelector('[data-journal-add]');
+    const limit = Number(panel.dataset.limit);
+    const numberFormat = new Intl.NumberFormat('id-ID');
+    const rupiah = (value) => 'Rp ' + numberFormat.format(value);
+    const updateTotals = () => {
+        const total = (side) => [...list.querySelectorAll('[data-journal-field="' + side + '"]')]
+            .reduce((sum, field) => sum + Number(field.value.replace(/\D/g, '')), 0);
+        const debit = total('debit');
+        const credit = total('credit');
+        panel.querySelector('[data-journal-total="debit"]').textContent = rupiah(debit);
+        panel.querySelector('[data-journal-total="credit"]').textContent = rupiah(credit);
+        panel.querySelector('[data-journal-difference]').textContent = rupiah(debit - credit);
+    };
+    const updateRows = () => {
+        const rows = [...list.querySelectorAll('[data-journal-row]')];
+        rows.forEach((row, index) => {
+            row.querySelector('[data-journal-number]').textContent = index + 1;
+            row.querySelectorAll('[data-journal-field]').forEach((field) => {
+                const key = field.dataset.journalField;
+                field.id = 'journal-' + index + '-' + key;
+                field.name = 'lines[' + index + '][' + key + ']';
+                if (key === 'account') field.required = index < 2;
+                row.querySelector('[data-journal-label="' + key + '"]').htmlFor = field.id;
+            });
+            const remove = row.querySelector('[data-journal-remove]');
+            remove.disabled = rows.length <= 2;
+            remove.setAttribute('aria-label', 'Hapus baris ' + (index + 1));
+        });
+        add.disabled = rows.length >= limit;
+        panel.querySelector('[data-journal-count]').textContent = rows.length + ' dari ' + limit + ' baris';
+        updateTotals();
+    };
+
+    add.addEventListener('click', () => {
+        if (list.childElementCount >= limit) return;
+        const row = template.content.firstElementChild.cloneNode(true);
+        row.querySelectorAll('[data-journal-field]').forEach((field) => { field.value = ''; });
+        list.append(row);
+        updateRows();
+        row.querySelector('select').focus();
+    });
+    list.addEventListener('click', (event) => {
+        const remove = event.target.closest('[data-journal-remove]');
+        if (!remove || list.childElementCount <= 2) return;
+        const row = remove.closest('[data-journal-row]');
+        const next = row.nextElementSibling ?? row.previousElementSibling;
+        row.remove();
+        updateRows();
+        next?.querySelector('select')?.focus();
+    });
+    panel.addEventListener('input', updateTotals);
+    updateRows();
 });
 
 /* Konfirmasi: form dengan data-confirm="pertanyaan" dikirim setelah tombol di dialog #confirm ditekan.
@@ -199,9 +320,9 @@ if (employeeForm) {
     status.addEventListener('change', sync);
     sync();
 
-    /* Jabatan dipilih: atasan langsung yang masih kosong diisi pemegang jabatan atasan defaultnya */
     const position = $('[data-position-select]', employeeForm);
     const manager = $('[data-manager-select]', employeeForm);
+    const managerMessage = $('[data-manager-message]', employeeForm);
     const unit = $('[data-unit-select]', employeeForm);
     const unitWarning = $('[data-unit-warning]', employeeForm);
     const unitFix = $('[data-unit-fix]', employeeForm);
@@ -225,12 +346,42 @@ if (employeeForm) {
     });
     unit?.addEventListener('change', checkUnit);
     checkUnit();
-    position?.addEventListener('change', () => {
-        const parent = position.selectedOptions[0]?.dataset.parent;
-        if (!manager || manager.value || !parent) return;
-        const match = [...manager.options].find((option) => option.dataset.position === parent);
-        if (match) manager.value = match.value;
-    });
+    const filterManagers = () => {
+        if (!manager) return;
+        const selected = position?.selectedOptions[0];
+        const parent = selected?.dataset.parent;
+        const { currentPosition, currentManager } = manager.dataset;
+        const unchanged = selected?.value !== '' && selected?.value === currentPosition;
+        const needsManager = selected?.dataset.supervisor === '1' && (manager.dataset.new === '1' || !unchanged || !!currentManager);
+        const [placeholder, ...options] = manager.options;
+        const eligible = options.filter((option) => {
+            const matches = !!parent && option.dataset.position === parent && option.dataset.active === '1';
+            option.disabled = option.hidden = !matches && !(unchanged && option.value === currentManager);
+            return matches;
+        });
+        if (manager.selectedOptions[0]?.disabled) manager.value = '';
+        if (!manager.value && eligible.length === 1 && (!unchanged || manager.dataset.new === '1')) {
+            manager.value = eligible[0].value;
+        }
+        manager.required = needsManager;
+        placeholder.textContent = !selected?.value ? 'Pilih jabatan dahulu'
+            : selected.dataset.supervisor === '0' ? 'Jabatan puncak tanpa atasan' : 'Pilih atasan langsung';
+        if (managerMessage) {
+            managerMessage.hidden = !needsManager || !!manager.value || eligible.length > 0;
+            managerMessage.textContent = parent ? 'Jabatan atasan ini belum memiliki karyawan aktif.'
+                : 'Tentukan jabatan atasan di Pengaturan › Jabatan & unit sebelum menyimpan.';
+        }
+    };
+    position?.addEventListener('change', filterManagers);
+    filterManagers();
+
+    const sites = $('[data-require-work-site]', employeeForm);
+    const siteBoxes = [...(sites?.querySelectorAll('input[type=checkbox]') ?? [])];
+    if (siteBoxes.length) {
+        const requireSite = () => siteBoxes[0].setCustomValidity(siteBoxes.some((box) => box.checked) ? '' : 'Pilih minimal satu lokasi absen.');
+        sites.addEventListener('change', requireSite);
+        requireSite();
+    }
 }
 
 /* Alur persetujuan: tampilkan pilihan yang sesuai dengan caranya */
@@ -481,20 +632,30 @@ document.querySelectorAll('select[data-reload]').forEach((select) => {
 });
 document.querySelectorAll('form[data-asset-form]').forEach((form) => {
     const rows = [...form.querySelectorAll('tr[data-asset-row]')];
-    const boxes = () => rows.map((row) => row.querySelector('input[name="asset_ids[]"]'));
+    const boxes = (listedRows) => listedRows.map((row) => row.querySelector('input[name="asset_ids[]"]'));
+    const visibleBoxes = () => boxes(rows.filter((row) => !row.hidden));
     const counter = form.querySelector('[data-picked]');
     const all = form.querySelector('[data-check-all]');
     const count = () => {
-        if (counter) counter.textContent = `${boxes().filter((box) => box.checked).length} dipilih`;
+        if (counter) counter.textContent = `${boxes(rows).filter((box) => box.checked).length} dipilih`;
+        if (all) {
+            const visible = visibleBoxes();
+            const checked = visible.filter((box) => box.checked).length;
+            all.disabled = visible.length === 0;
+            all.checked = checked > 0 && checked === visible.length;
+            all.indeterminate = checked > 0 && checked < visible.length;
+        }
     };
     form.querySelector('[data-asset-search]')?.addEventListener('input', (event) => {
         const words = event.target.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
         rows.forEach((row) => (row.hidden = !words.every((word) => row.dataset.text.includes(word))));
-    });
-    all?.addEventListener('change', () => {
-        rows.filter((row) => !row.hidden).forEach((row) => (row.querySelector('input[name="asset_ids[]"]').checked = all.checked));
         count();
     });
+    all?.addEventListener('change', () => {
+        visibleBoxes().forEach((box) => (box.checked = all.checked));
+        count();
+    });
+    count();
     form.addEventListener('change', (event) => {
         if (event.target.name === 'asset_ids[]') count();
     });
@@ -529,25 +690,63 @@ const markTheme = () => {
     document.querySelectorAll('[data-theme-flip]').forEach((button) => button.setAttribute('aria-pressed', String(document.documentElement.dataset.theme === 'dark')));
 };
 markTheme();
+window.addEventListener('themechange', markTheme);
+let themeTransition;
+function revealTheme(choice, trigger, slider) {
+    const root = document.documentElement;
+    const nextTheme = choice === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : choice;
+    if (themeTransition) return;
+    if (nextTheme === root.dataset.theme || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        window.setTheme(choice);
+        return;
+    }
+
+    const track = slider?.getBoundingClientRect();
+    const origin = trigger.getBoundingClientRect();
+    const knobInset = 9;
+    const x = track?.width ? (nextTheme === 'dark' ? track.right - knobInset : track.left + knobInset) : origin.left + origin.width / 2;
+    const y = track?.height ? track.top + track.height / 2 : origin.top + origin.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    root.style.setProperty('--reveal-x', x + 'px');
+    root.style.setProperty('--reveal-y', y + 'px');
+    root.style.setProperty('--reveal-radius', Math.ceil(radius) + 'px');
+    root.setAttribute('data-theme-reveal', '');
+
+    themeTransition = document.startViewTransition(() => window.setTheme(choice));
+    themeTransition.ready.catch(() => {});
+    const cleanup = () => {
+        root.removeAttribute('data-theme-reveal');
+        ['--reveal-x', '--reveal-y', '--reveal-radius'].forEach((property) => root.style.removeProperty(property));
+        themeTransition = undefined;
+    };
+    themeTransition.finished.then(cleanup, cleanup);
+}
+
 document.addEventListener('click', (event) => {
     const button = event.target.closest('[data-theme-set]');
     const flip = event.target.closest('[data-theme-flip]');
     if ((button || flip) && window.setTheme) {
-        window.setTheme(button ? button.dataset.themeSet : document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-        markTheme();
+        const choice = button ? button.dataset.themeSet : document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+        revealTheme(choice, button || flip, flip?.querySelector('.nav-switch'));
     }
 });
 
-/* Grup menu samping: dilipat atau dibuka, diingat per grup di perangkat ini */
+/* Grup menu samping: satu grup terbuka dalam setiap modul. */
 document.addEventListener('click', (event) => {
     const toggle = event.target.closest('[data-nav-group]');
     if (!toggle) return;
+    const sidebar = toggle.closest('.sidebar');
+    if (sidebar.hasAttribute('data-searching')) return;
+
     const section = toggle.closest('[data-nav-section]');
-    const closed = section.toggleAttribute('data-closed');
-    toggle.setAttribute('aria-expanded', String(!closed));
-    const names = (localStorage.getItem('nav-closed') || '').split('|').filter((name) => name && name !== section.dataset.navSection);
-    if (closed) names.push(section.dataset.navSection);
-    localStorage.setItem('nav-closed', names.join('|'));
+    const open = section.hasAttribute('data-closed');
+    sidebar.querySelectorAll('[data-nav-section]').forEach((group) => {
+        const expanded = group === section && open;
+        group.toggleAttribute('data-closed', !expanded);
+        group.querySelector('[data-nav-group]').setAttribute('aria-expanded', String(expanded));
+    });
+    const key = 'nav-open-group:' + section.dataset.navSection.split(':', 1)[0];
+    localStorage.setItem(key, open ? section.dataset.navSection : '');
 });
 
 /* Cari menu samping: hanya menu yang cocok yang tampil */
@@ -586,7 +785,7 @@ document.querySelectorAll('[data-reveal]').forEach((box) => {
 
 /* Bagan struktur organisasi: muat selebar layar saat dibuka, tombol − / + untuk mengubah ukuran,
    lalu geser ke kartu puncak bila masih lebih lebar dari layar. */
-document.querySelectorAll('[data-org-scroll]').forEach((box) => {
+const setupOrganizationChart = (root) => root.querySelectorAll('[data-org-scroll]').forEach((box) => {
     const tree = box.querySelector('.org-tree');
     const board = box.closest('.org-board');
     const fitButton = board?.querySelector('[data-zoom=fit]');
@@ -618,6 +817,8 @@ document.querySelectorAll('[data-org-scroll]').forEach((box) => {
     }));
     fit();
 });
+setupOrganizationChart(document);
+document.addEventListener('erp:search-rendered', (event) => setupOrganizationChart(event.detail));
 /* Jam kerja: memilih "Libur 1 hari" mencentang semua hari lain sebagai hari kerja, dan mengisi nama bila masih kosong */
 document.querySelectorAll('[data-day-off]').forEach((select) => {
     select.addEventListener('change', () => {
@@ -731,6 +932,10 @@ if ($('[data-superuser]')) {
     import('./superuser.js');
 }
 
+if ($('[data-wo-entry], [data-wo-batch]')) {
+    import('./work-order-bonus.js');
+}
+
 /* Gerak tombol: cahaya lembut mengikuti titik kursor atau sentuhan (--mx, --my), dan tetap menyala sebentar
    setelah disentuh di layar sentuh, karena di sana tidak ada efek hover. */
 const PRESSABLE = '.btn, .btn-icon, .nav-item';
@@ -797,10 +1002,14 @@ document.querySelectorAll('[data-checked-count]').forEach((counter) => {
     });
 });
 
-/* Halaman masuk: pindah antara Masuk dan Ganti password tanpa memuat ulang, dengan geseran dan penanda yang meluncur */
+/* Halaman masuk: pan vertikal saat berpindah di antara formulir. */
 const loginRail = document.querySelector('[data-login-rail]');
-if (loginRail && document.querySelector('[data-login-panes]')) {
+const loginPanes = document.querySelector('[data-login-panes]');
+if (loginRail && loginPanes) {
     const indicator = loginRail.querySelector('[data-login-indicator]');
+    const visual = document.querySelector('[data-login-visual]');
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let transition = 0;
     const place = () => {
         const tab = loginRail.querySelector('.login-tab.is-active');
         if (!tab) return;
@@ -814,14 +1023,31 @@ if (loginRail && document.querySelector('[data-login-panes]')) {
     addEventListener('resize', place);
     document.addEventListener('click', (event) => {
         const link = event.target.closest('[data-login-tab]');
-        if (!link || event.metaKey || event.ctrlKey) return;
+        if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const panes = [...loginPanes.querySelectorAll('[data-login-pane]')];
+        const next = panes.find((item) => item.dataset.loginPane === link.dataset.loginTab);
+        if (!next) return;
         event.preventDefault();
-        const pane = link.dataset.loginTab;
-        if (document.querySelector('.login-pane.is-active')?.dataset.loginPane === pane) return;
-        document.querySelectorAll('[data-login-pane]').forEach((element) => {
-            const active = element.dataset.loginPane === pane;
-            element.classList.toggle('is-active', active);
-            element.inert = !active;
+        const previous = loginPanes.querySelector('.login-pane.is-active');
+        if (next === previous) return;
+
+        const current = ++transition;
+        const pane = next.dataset.loginPane;
+        const scenes = [...(visual?.querySelectorAll('[data-scene]') ?? [])];
+        const clearPan = (layer) => layer.classList.remove('is-panning-in', 'is-panning-out');
+        [...panes, ...scenes].forEach(clearPan);
+
+        const incoming = [next, scenes.find((scene) => scene.dataset.scene === pane)].filter(Boolean);
+        const outgoing = [previous, scenes.find((scene) => scene.dataset.scene === previous?.dataset.loginPane)].filter(Boolean);
+        const layers = [...incoming, ...outgoing];
+        if (!reducedMotion.matches) {
+            incoming.forEach((layer) => layer.classList.add('is-panning-in'));
+            outgoing.forEach((layer) => layer.classList.add('is-panning-out'));
+        }
+
+        panes.forEach((element) => {
+            element.classList.toggle('is-active', element === next);
+            element.inert = element !== next;
         });
         loginRail.querySelectorAll('[data-login-tab]').forEach((tab) => {
             const active = tab.dataset.loginTab === pane;
@@ -829,9 +1055,18 @@ if (loginRail && document.querySelector('[data-login-panes]')) {
             active ? tab.setAttribute('aria-current', 'page') : tab.removeAttribute('aria-current');
         });
         place();
-        const visual = document.querySelector('[data-login-visual]');
         if (visual) visual.dataset.mode = pane;
+        scenes.forEach((scene) => { scene.inert = scene.dataset.scene !== pane; });
         history.replaceState(null, '', link.href);
-        setTimeout(() => document.querySelector('.login-pane.is-active input:not([type=checkbox])')?.focus({ preventScroll: true }), 320);
+
+        const pans = layers.flatMap((layer) => layer.getAnimations?.() ?? [])
+            .filter((motion) => motion.animationName === 'login-pan-in' || motion.animationName === 'login-pan-out');
+        Promise.allSettled(pans.map((motion) => motion.finished)).then(() => {
+            if (current !== transition) return;
+            layers.forEach(clearPan);
+            if (document.activeElement === document.body || document.activeElement === link) {
+                next.querySelector('input:not([type=checkbox])')?.focus({ preventScroll: true });
+            }
+        });
     });
 }

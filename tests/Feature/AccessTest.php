@@ -24,8 +24,11 @@ class AccessTest extends TestCase
 
     public function test_only_the_super_admin_and_appointed_leaders_open_the_access_page(): void
     {
-        $this->actingAs($this->user('admin.demo'))->get(route('access.index'))->assertOk()->assertSee('Atur role &amp; akses', false)->assertSee('CEO');
-        $this->actingAs($this->user('admin.demo'))->get(route('access.index', ['tab' => 'accounts']))->assertOk()->assertSee('warehouse.demo');
+        $this->actingAs($this->user('admin.demo'))->get(route('access.index', ['module' => 'access']))->assertOk()->assertSee('Atur role &amp; akses', false)->assertSee('CEO');
+        $this->actingAs($this->user('admin.demo'))->get(route('access.index', ['tab' => 'accounts']))->assertOk()
+            ->assertSee('warehouse.demo')->assertSee('Portal superuser');
+        $this->get(route('hris.index'))->assertOk()->assertDontSee(route('access.index'), false);
+        $this->get('/settings/access?tab=accounts')->assertRedirect(route('access.index', ['tab' => 'accounts']));
         foreach (['hr.demo', 'finance.demo', 'karyawan.demo'] as $username) {
             $this->actingAs($this->user($username))->get(route('access.index'))->assertForbidden();
         }
@@ -38,7 +41,8 @@ class AccessTest extends TestCase
         $grid = $this->grid();
         $grid[Role::findByName('CFO')->id][] = 'access.manage';
         $this->actingAs($this->user('admin.demo'))->put(route('access.permissions'), ['permissions' => $grid])->assertSessionHasNoErrors();
-        $this->actingAs($cfo->fresh())->get(route('access.index'))->assertOk();
+        $this->actingAs($cfo->fresh())->get(route('access.index'))->assertOk()->assertSee('Portal superuser');
+        $this->get(route('superuser.database.index'))->assertForbidden();
     }
 
     public function test_an_appointed_leader_cannot_hand_out_the_power_to_appoint(): void
@@ -75,6 +79,28 @@ class AccessTest extends TestCase
         $this->delete(route('access.roles.destroy', Role::findByName('HR Admin')))->assertForbidden();
         $this->delete(route('access.roles.destroy', $role))->assertSessionHasNoErrors();
         $this->assertNull(Role::where('name', 'Kepala Area')->first());
+    }
+
+    public function test_saving_a_module_tab_preserves_permissions_in_other_modules(): void
+    {
+        $this->actingAs($this->user('admin.demo'));
+        $finance = Role::findByName('Finance');
+        $this->get(route('access.index', ['module' => 'project']))->assertOk()
+            ->assertSee('Lihat SPK Project')->assertDontSee('Kelola seluruh Accounting');
+
+        $this->put(route('access.permissions'), [
+            'module' => 'project',
+            'permissions' => [$finance->id => ['accounting.view']],
+        ])->assertSessionHasErrors('permissions.'.$finance->id.'.0');
+
+        $this->put(route('access.permissions'), [
+            'module' => 'project',
+            'permissions' => [$finance->id => ['project.view']],
+        ])->assertRedirect(route('access.index', ['module' => 'project']));
+
+        $this->assertTrue($finance->fresh()->hasPermissionTo('accounting.view'));
+        $this->assertTrue($finance->fresh()->hasPermissionTo('project.view'));
+        $this->assertFalse($finance->fresh()->hasPermissionTo('project.documents.view'));
     }
 
     public function test_hr_creates_accounts_but_cannot_pick_the_role(): void

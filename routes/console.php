@@ -1,9 +1,13 @@
 <?php
 
+use App\Services\AttendanceCheckInReminders;
 use App\Services\AttendancePhotoCleaner;
+use App\Services\DatabaseBackups;
 use App\Services\DemoDataCleaner;
 use App\Services\EmployeeAccounts;
 use App\Services\EmployeeImporter;
+use App\Services\ModuleRegistry;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -60,3 +64,32 @@ Artisan::command('hris:prune-attendance-photos {--days= : Hapus foto absen yang 
 })->purpose('Hapus foto absen masuk dan pulang yang lebih tua dari batas di portal superuser');
 
 Schedule::command('hris:prune-attendance-photos')->dailyAt('01:30')->withoutOverlapping();
+
+Artisan::command('hris:notify-missing-checkins', function (AttendanceCheckInReminders $reminders, ModuleRegistry $modules) {
+    if ($modules->isActive('hris')) {
+        $count = $reminders->sendDue(CarbonImmutable::now());
+        if ($count) {
+            $this->info("Pengingat absen dikirim untuk {$count} karyawan.");
+        }
+    }
+})->purpose('Ingatkan atasan langsung jika bawahan belum absen setelah batas jam masuk');
+
+Schedule::command('hris:notify-missing-checkins')->everyMinute()->withoutOverlapping();
+
+Artisan::command('database:backup {--now : Buat backup sekarang}', function (DatabaseBackups $backups) {
+    try {
+        $file = $this->option('now') ? $backups->create() : $backups->automate();
+    } catch (RuntimeException $error) {
+        $this->error($error->getMessage());
+
+        return 1;
+    }
+
+    if ($file) {
+        $this->info('Backup tersimpan: '.$file);
+    }
+
+    return 0;
+})->purpose('Buat backup database menurut jadwal Portal Superuser');
+
+Schedule::command('database:backup')->everyMinute()->withoutOverlapping(10);

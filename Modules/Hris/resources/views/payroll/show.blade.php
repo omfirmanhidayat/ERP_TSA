@@ -13,14 +13,36 @@
     ];
     $bpjsCodes = ['BPJS_HEALTH_EMPLOYEE', 'JHT_EMPLOYEE', 'JP_EMPLOYEE'];
     $rows = $items->map(function ($item) use ($bpjsCodes) {
-        $bpjs = $item->lines->whereIn('code', $bpjsCodes)->sum('amount');
-        return (object) ['item' => $item, 'bpjs' => $bpjs, 'other' => $item->employee_deductions - $bpjs - $item->income_tax, 'notes' => $item->notes()];
+        $woBonus = (int) $item->lines->where('component_type', 'earning')->where('code', 'WO_BONUS')->sum('amount');
+        $bpjs = (int) $item->lines->where('component_type', 'deduction')->whereIn('code', $bpjsCodes)->sum('amount');
+        $cashAdvance = (int) $item->lines->where('component_type', 'deduction')->where('code', 'CASH_ADVANCE')->sum('amount');
+        $otherLines = $item->lines->where('component_type', 'deduction')
+            ->reject(fn ($line) => in_array($line->code, [...$bpjsCodes, 'PPH21', 'CASH_ADVANCE'], true));
+        $other = (int) ($item->employee_deductions - $bpjs - $item->income_tax - $cashAdvance);
+
+        return (object) [
+            'item' => $item,
+            'woBonus' => $woBonus,
+            'bpjs' => $bpjs,
+            'cashAdvance' => $cashAdvance,
+            'other' => $other,
+            'otherLabels' => $otherLines->pluck('label')->unique()->implode(', '),
+            'notes' => $item->notes(),
+        ];
     });
     $noted = $rows->filter(fn ($row) => $row->notes !== [])->count();
+    $woInfo = $woSummary ?? ['recipients' => 0, 'total_bonus' => 0, 'tier_base_count' => 0];
 @endphp
 <x-layouts.app :title="'Gaji '.$period->title()">
     <x-page-head :title="'Gaji '.$period->title()" :back="route('hris.payroll.index')" back-label="Periode gaji" :meta="$period->starts_on->translatedFormat('j').'–'.$period->ends_on->translatedFormat('j F Y').($period->payment_date && $period->status !== 'paid' ? ', rencana bayar '.$period->payment_date->translatedFormat('j F Y') : '')">
-        @if ($items->isNotEmpty())<a class="btn" href="{{ route('hris.payroll.export', $period) }}"><x-icon name="download" class="size-4" />Daftar transfer</a>@endif
+        <a class="btn" href="{{ route('hris.payroll.wo-bonuses.index', $period) }}">
+            <x-icon name="wallet" class="size-4" />
+            <span>Bonus WO</span>
+            @if ($woInfo['recipients'] > 0)
+                <span class="num rounded-full bg-fiber-soft px-2 py-0.5 text-xs font-semibold text-fiber-ink">{{ $num($woInfo['recipients']) }}</span>
+            @endif
+        </a>
+        @if ($period->status !== 'draft' && $items->isNotEmpty())<a class="btn" href="{{ route('hris.payroll.export', $period) }}"><x-icon name="download" class="size-4" />Daftar transfer</a>@endif
         @if ($canManage)
             @if ($period->isOpen())
                 <form method="POST" action="{{ route('hris.payroll.calculate', $period) }}">@csrf<button class="btn {{ $period->status === 'draft' ? 'btn-primary' : '' }}" @disabled($blocked)>{{ $period->status === 'draft' ? 'Hitung gaji' : 'Hitung ulang' }}</button></form>
@@ -33,6 +55,28 @@
             @endif
         @endif
     </x-page-head>
+
+    @if ($period->status === 'draft' && $items->isNotEmpty())
+        <div class="panel mb-3 flex flex-wrap items-center justify-between gap-3 border-amber/35 bg-amber-soft/60 px-4 py-3 text-[13px]" role="status">
+            <div class="flex items-center gap-2.5">
+                <x-icon name="warn" class="size-4 shrink-0 text-amber-ink" />
+                <span>Data bonus berubah. Hitung ulang gaji sebelum menyiapkan pembayaran.</span>
+            </div>
+            @if ($canManage && ! $blocked)
+                <form method="POST" action="{{ route('hris.payroll.calculate', $period) }}">@csrf<button class="btn btn-primary" type="submit">Hitung ulang</button></form>
+            @endif
+        </div>
+    @endif
+
+    @if ($woInfo['recipients'] > 0)
+        <div class="panel mb-3 flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span class="inline-flex items-center gap-1.5 font-semibold"><x-icon name="wallet" class="size-4 text-fiber-ink" /> Bonus WO tercatat</span>
+                <span class="num text-muted">{{ $num($woInfo['recipients']) }} penerima · Total bonus <strong class="text-ink">{{ $rp($woInfo['total_bonus']) }}</strong>@if ($woInfo['tier_base_count'] > 0) · {{ $num($woInfo['tier_base_count']) }} gaji pokok tier @endif</span>
+            </div>
+            <a class="link font-medium" href="{{ route('hris.payroll.wo-bonuses.index', $period) }}">{{ $period->isOpen() && $canManage ? 'Kelola Bonus WO' : 'Lihat rincian' }}</a>
+        </div>
+    @endif
 
     <ol class="panel mb-3 grid divide-y divide-line-2 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
         @foreach ($steps as $index => [$label, $note])
@@ -69,23 +113,47 @@
             <div class="panel-head"><h2 class="panel-title">{{ $items->count() }} karyawan</h2>@if ($noted)<p class="text-[13px] text-amber-ink">{{ $noted }} slip punya catatan</p>@endif</div>
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th>Karyawan</th><th class="text-right">Hari dibayar</th><th class="text-right">Gaji kotor</th><th class="text-right">BPJS</th><th class="text-right">PPh 21 dipotong</th><th class="text-right">Lainnya</th><th class="text-right">Dibayarkan</th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Karyawan</th>
+                            <th class="text-right">Hari dibayar</th>
+                            <th class="text-right">Bonus WO</th>
+                            <th class="text-right" title="Termasuk gaji pokok, tunjangan, lembur, dan Bonus WO">Gaji kotor</th>
+                            <th class="text-right">BPJS</th>
+                            <th class="text-right">PPh 21 dipotong</th>
+                            <th class="text-right">Kasbon</th>
+                            <th class="text-right">Potongan lain</th>
+                            <th class="text-right">Dibayarkan</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         @foreach ($rows as $row)
                             @php $snapshot = $row->item->calculation_snapshot; @endphp
                             <tr data-row>
                                 <td class="min-w-52"><a data-main class="font-semibold" href="{{ route('hris.payroll.payslip', $row->item) }}">{{ $row->item->employee->full_name }}</a><span class="block text-xs text-muted">{{ $snapshot['job_title'] ?? '' }}</span>@foreach ($row->notes as $note)<span class="mt-0.5 block text-xs text-amber-ink">{{ $note }}</span>@endforeach</td>
                                 <td class="num text-right whitespace-nowrap {{ $snapshot['paid_days'] < $snapshot['full_days'] ? 'font-semibold' : '' }}">{{ $snapshot['paid_days'] }} / {{ $snapshot['full_days'] }}</td>
-                                <td class="num text-right">{{ $num($row->item->gross_amount) }}</td>
-                                <td class="num text-right">{{ $num($row->bpjs) }}</td>
-                                <td class="num text-right {{ $row->item->income_tax < 0 ? 'text-ok' : '' }}">{{ $row->item->income_tax < 0 ? '+'.$num(-$row->item->income_tax) : $num($row->item->income_tax) }}@if ($row->item->employer_income_tax != 0)<span class="block text-xs font-normal text-muted" title="Ditanggung perusahaan, tidak dipotong">+{{ $num($row->item->employer_income_tax) }} perusahaan</span>@endif</td>
-                                <td class="num text-right">{{ $row->other > 0 ? $num($row->other) : '–' }}</td>
-                                <td class="num text-right font-bold">{{ $num($row->item->net_amount) }}</td>
+                                <td class="num text-right whitespace-nowrap {{ $row->woBonus > 0 ? 'font-medium text-fiber-ink' : 'text-muted' }}">{{ $row->woBonus > 0 ? $num($row->woBonus) : '–' }}</td>
+                                <td class="num text-right whitespace-nowrap">{{ $num($row->item->gross_amount) }}</td>
+                                <td class="num text-right whitespace-nowrap">{{ $row->bpjs > 0 ? $num($row->bpjs) : '–' }}</td>
+                                <td class="num text-right whitespace-nowrap {{ $row->item->income_tax < 0 ? 'text-ok' : '' }}">{{ $row->item->income_tax < 0 ? '+'.$num(-$row->item->income_tax) : $num($row->item->income_tax) }}@if ($row->item->employer_income_tax != 0)<span class="block text-xs font-normal text-muted" title="Ditanggung perusahaan, tidak dipotong">+{{ $num($row->item->employer_income_tax) }} perusahaan</span>@endif</td>
+                                <td class="num text-right whitespace-nowrap {{ $row->cashAdvance > 0 ? '' : 'text-muted' }}">{{ $row->cashAdvance > 0 ? $num($row->cashAdvance) : '–' }}</td>
+                                <td class="num text-right whitespace-nowrap {{ $row->other > 0 ? '' : 'text-muted' }}">{{ $row->other > 0 ? $num($row->other) : '–' }}@if ($row->other > 0 && $row->otherLabels !== '')<span class="block max-w-36 truncate text-xs font-normal text-muted" title="{{ $row->otherLabels }}">{{ $row->otherLabels }}</span>@endif</td>
+                                <td class="num text-right whitespace-nowrap font-bold">{{ $num($row->item->net_amount) }}</td>
                             </tr>
                         @endforeach
                     </tbody>
                     <tfoot class="border-t border-line bg-mist font-bold">
-                        <tr><td>Jumlah</td><td></td><td class="num text-right">{{ $num($items->sum('gross_amount')) }}</td><td class="num text-right">{{ $num($rows->sum('bpjs')) }}</td><td class="num text-right">{{ $num($items->sum('income_tax')) }}</td><td class="num text-right">{{ $num($rows->sum('other')) }}</td><td class="num text-right">{{ $num($items->sum('net_amount')) }}</td></tr>
+                        <tr>
+                            <td>Jumlah</td>
+                            <td></td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($rows->sum('woBonus')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($items->sum('gross_amount')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($rows->sum('bpjs')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($items->sum('income_tax')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($rows->sum('cashAdvance')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($rows->sum('other')) }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ $num($items->sum('net_amount')) }}</td>
+                        </tr>
                     </tfoot>
                 </table>
             </div>

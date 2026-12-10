@@ -16,6 +16,8 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use RuntimeException;
 use Spatie\Permission\Models\Role;
 
@@ -61,6 +63,38 @@ class AssetDemoSeeder extends Seeder
         'KP' => ['Kantor Pusat', 'Jakarta Selatan', 'TSA-0021', false],
         'BT' => ['Basecamp Timur', 'Jakarta Timur', 'TSA-0008', false],
         'BB' => ['Basecamp Barat', 'Jakarta Barat', 'TSA-0015', false],
+    ];
+
+    private const PURCHASES = [
+        ['lpt1', 34, 'LPT-14', 6, 11_900_000, 'GDG', 'PT Datascrip', 36],
+        ['mtr-bt', 30, 'KND-MTR', 2, 20_750_000, 'BT', 'Dealer Honda Jakarta Timur', null],
+        ['mtr-bb', 30, 'KND-MTR', 1, 20_750_000, 'BB', 'Dealer Honda Jakarta Barat', null],
+        ['fs', 28, 'SPL-FS', 2, 68_500_000, 'GDG', 'PT Optik Fiber Nusantara', 24],
+        ['otdr', 28, 'ALU-OTDR', 1, 64_000_000, 'GDG', 'PT Optik Fiber Nusantara', 24],
+        ['opm-bt', 22, 'ALU-OPM', 3, 1_750_000, 'BT', 'Toko Fiber Optik Glodok', null],
+        ['opm-bb', 22, 'ALU-OPM', 3, 1_750_000, 'BB', 'Toko Fiber Optik Glodok', null],
+        ['clv-bt', 22, 'SPL-CLV', 2, 4_400_000, 'BT', 'Toko Fiber Optik Glodok', 12],
+        ['clv-bb', 22, 'SPL-CLV', 2, 4_400_000, 'BB', 'Toko Fiber Optik Glodok', 12],
+        ['hp-bt', 18, 'KMN-HP', 5, 4_950_000, 'BT', 'Erafone Corporate', 12],
+        ['hp-bb', 18, 'KMN-HP', 5, 4_950_000, 'BB', 'Erafone Corporate', 12],
+        ['tga-bt', 15, 'PRK-TGA', 2, 2_250_000, 'BT', 'Krisbow Cilandak', null],
+        ['tga-bb', 15, 'PRK-TGA', 2, 2_250_000, 'BB', 'Krisbow Cilandak', null],
+        ['apd-bt', 12, 'PRK-APD', 6, 1_200_000, 'BT', 'CV Safety Mandiri', null],
+        ['apd-bb', 12, 'PRK-APD', 6, 1_200_000, 'BB', 'CV Safety Mandiri', null],
+        ['apd-gdg', 12, 'PRK-APD', 8, 1_200_000, 'GDG', 'CV Safety Mandiri', null],
+        ['lpt2', 9, 'LPT-14', 4, 12_400_000, 'GDG', 'PT Datascrip', 36],
+        ['drf', 7, 'LPT-DRF', 2, 23_800_000, 'GDG', 'Dell Indonesia', 36],
+        ['fur', 4, 'FUR-MJ', 8, 3_450_000, 'KP', 'Informa Business', null],
+        ['hp2', 2, 'KMN-HP', 4, 5_200_000, 'GDG', 'Erafone Corporate', 12],
+        ['opm2', 1, 'ALU-OPM', 2, 1_850_000, 'GDG', 'Toko Fiber Optik Glodok', null],
+    ];
+
+    private const REQUESTS = [
+        ['TSA-0028', 'PRK-APD', 1, 6, 'Baru bergabung di tim galian, belum punya helm dan sepatu keselamatan.', 'fulfilled'],
+        ['TSA-0025', 'KMN-HP', 1, 2, 'Untuk aplikasi survei dan foto titik tiang di lapangan.', 'approved'],
+        ['TSA-0013', 'ALU-OPM', 1, 1, 'Power meter yang lama tidak akurat lagi saat cek redaman.', 'pending'],
+        ['TSA-0014', 'KMN-HP', 1, 0, 'Untuk menerima order pemasangan dari aplikasi.', 'pending'],
+        ['TSA-0032', 'LPT-14', 1, 9, 'Laptop pribadi sering dipakai untuk layanan pelanggan.', 'rejected'],
     ];
 
     /** @var array<string, Collection<int, int>> asset ids by purchase key */
@@ -152,29 +186,7 @@ class AssetDemoSeeder extends Seeder
 
     private function history(): void
     {
-        foreach ([
-            ['lpt1', 34, 'LPT-14', 6, 11_900_000, 'GDG', 'PT Datascrip', 36],
-            ['mtr-bt', 30, 'KND-MTR', 2, 20_750_000, 'BT', 'Dealer Honda Jakarta Timur', null],
-            ['mtr-bb', 30, 'KND-MTR', 1, 20_750_000, 'BB', 'Dealer Honda Jakarta Barat', null],
-            ['fs', 28, 'SPL-FS', 2, 68_500_000, 'GDG', 'PT Optik Fiber Nusantara', 24],
-            ['otdr', 28, 'ALU-OTDR', 1, 64_000_000, 'GDG', 'PT Optik Fiber Nusantara', 24],
-            ['opm-bt', 22, 'ALU-OPM', 3, 1_750_000, 'BT', 'Toko Fiber Optik Glodok', null],
-            ['opm-bb', 22, 'ALU-OPM', 3, 1_750_000, 'BB', 'Toko Fiber Optik Glodok', null],
-            ['clv-bt', 22, 'SPL-CLV', 2, 4_400_000, 'BT', 'Toko Fiber Optik Glodok', 12],
-            ['clv-bb', 22, 'SPL-CLV', 2, 4_400_000, 'BB', 'Toko Fiber Optik Glodok', 12],
-            ['hp-bt', 18, 'KMN-HP', 5, 4_950_000, 'BT', 'Erafone Corporate', 12],
-            ['hp-bb', 18, 'KMN-HP', 5, 4_950_000, 'BB', 'Erafone Corporate', 12],
-            ['tga-bt', 15, 'PRK-TGA', 2, 2_250_000, 'BT', 'Krisbow Cilandak', null],
-            ['tga-bb', 15, 'PRK-TGA', 2, 2_250_000, 'BB', 'Krisbow Cilandak', null],
-            ['apd-bt', 12, 'PRK-APD', 6, 1_200_000, 'BT', 'CV Safety Mandiri', null],
-            ['apd-bb', 12, 'PRK-APD', 6, 1_200_000, 'BB', 'CV Safety Mandiri', null],
-            ['apd-gdg', 12, 'PRK-APD', 8, 1_200_000, 'GDG', 'CV Safety Mandiri', null],
-            ['lpt2', 9, 'LPT-14', 4, 12_400_000, 'GDG', 'PT Datascrip', 36],
-            ['drf', 7, 'LPT-DRF', 2, 23_800_000, 'GDG', 'Dell Indonesia', 36],
-            ['fur', 4, 'FUR-MJ', 8, 3_450_000, 'KP', 'Informa Business', null],
-            ['hp2', 2, 'KMN-HP', 4, 5_200_000, 'GDG', 'Erafone Corporate', 12],
-            ['opm2', 1, 'ALU-OPM', 2, 1_850_000, 'GDG', 'Toko Fiber Optik Glodok', null],
-        ] as [$key, $monthsAgo, $item, $quantity, $cost, $branch, $supplier, $warranty]) {
+        foreach (self::PURCHASES as [$key, $monthsAgo, $item, $quantity, $cost, $branch, $supplier, $warranty]) {
             $this->receive($key, $this->day($monthsAgo), $item, $quantity, $cost, $branch, $supplier, $warranty);
         }
 
@@ -241,25 +253,19 @@ class AssetDemoSeeder extends Seeder
             $asset->update(['accumulated_depreciation' => $this->ledger->expectedAccumulated($asset, $opening), 'depreciated_until' => $opening]);
         }
         for ($month = $opening->addDay()->startOfMonth(); $month->lt(CarbonImmutable::today()->startOfMonth()); $month = $month->addMonth()) {
-            $this->ledger->depreciate($month, $finance);
+            $this->ledger->depreciate($month, $finance, demo: true);
         }
     }
 
     private function requests(): void
     {
         $items = AssetItem::pluck('id', 'code');
-        foreach ([
-            ['TSA-0028', 'PRK-APD', 1, 6, 'Baru bergabung di tim galian, belum punya helm dan sepatu keselamatan.', 'fulfilled'],
-            ['TSA-0025', 'KMN-HP', 1, 2, 'Untuk aplikasi survei dan foto titik tiang di lapangan.', 'approved'],
-            ['TSA-0013', 'ALU-OPM', 1, 1, 'Power meter yang lama tidak akurat lagi saat cek redaman.', 'pending'],
-            ['TSA-0014', 'KMN-HP', 1, 0, 'Untuk menerima order pemasangan dari aplikasi.', 'pending'],
-            ['TSA-0032', 'LPT-14', 1, 9, 'Laptop pribadi sering dipakai untuk layanan pelanggan.', 'rejected'],
-        ] as [$number, $item, $quantity, $daysAgo, $reason, $outcome]) {
+        foreach (self::REQUESTS as [$number, $item, $quantity, $daysAgo, $reason, $outcome]) {
             $employee = $this->people[$number];
             $asked = now()->subDays($daysAgo)->setTime(9, 15);
             $id = DB::table('asset_requests')->insertGetId([
                 'employee_id' => $employee->id, 'request_number' => 'PMA-'.$asked->format('ymd').'-'.strtoupper(substr(md5($number.$item), 0, 5)), 'asset_item_id' => $items[$item],
-                'quantity' => $quantity, 'needed_by' => now()->addDays(7 - min($daysAgo, 6))->toDateString(), 'reason' => $reason, 'status' => 'pending',
+                'quantity' => $quantity, 'needed_by' => now()->addDays(7 - min($daysAgo, 6))->toDateString(), 'reason' => $reason, 'status' => 'pending', 'is_demo' => true,
                 'submitted_by' => $employee->user_id, 'created_at' => $asked, 'updated_at' => $asked,
             ]);
             $state = $this->flow->start('asset', $id, $employee, $employee->user_id, $quantity);
@@ -303,7 +309,31 @@ class AssetDemoSeeder extends Seeder
     /** @param array<string, mixed> $data */
     private function record(string $type, string $reason, string $date, array $data): AssetTransaction
     {
-        return $this->ledger->record($type, ['reason' => $reason, 'transacted_on' => $date] + $data, $this->warehouse);
+        return $this->ledger->record($type, ['reason' => $reason, 'transacted_on' => $date] + $data, $this->warehouse, demo: true);
+    }
+
+    /** Reproduce only the serial numbers from the original fixture, independent of its seed date. */
+    public static function legacySerials(): array
+    {
+        $random = new Randomizer(new Mt19937(20261206));
+        $serials = [];
+        foreach (self::PURCHASES as [, , $item, $quantity]) {
+            $random->getInt(0, 6);
+            for ($unit = 0; $unit < $quantity; $unit++) {
+                $serial = substr(str_replace('-', '', $item), 0, 3).$random->getInt(10000000, 99999999);
+                $serials[$serial] = $item;
+            }
+            $random->getInt(1, 999);
+        }
+
+        return $serials;
+    }
+
+    public static function legacyRequestFingerprints(): array
+    {
+        return array_map(fn (array $request) => [
+            $request[0], $request[1], $request[4], strtoupper(substr(md5($request[0].$request[1]), 0, 5)),
+        ], self::REQUESTS);
     }
 
     private function take(string $key, int $index): int

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Report;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\HrisEmployeeController;
+use App\Models\Project;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -36,6 +37,7 @@ class ReportHomeController extends Controller
                 ? collect(RequestReportController::TITLES)->map(fn (string $title, string $type) => ['title' => $title] + $requests->stats($plain, $type, $month))->all()
                 : null,
             'payroll' => $user->can('report.payroll.view') ? $payroll->summary($plain, $month) : null,
+            'projects' => Project::available($user) ? Project::query()->toBase()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status') : null,
         ]);
     }
 }

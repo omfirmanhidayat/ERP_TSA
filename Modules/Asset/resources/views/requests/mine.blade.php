@@ -5,7 +5,7 @@
 @endphp
 <x-layouts.app title="Aset saya">
     <x-page-head title="Aset saya" :meta="'Peralatan kantor yang sedang dipegang '.$employee->full_name.' dan permintaan peralatan baru.'">
-        <button type="button" class="btn btn-primary" data-open="ask"><x-icon name="plus" class="size-4" />Minta aset</button>
+        @can('asset.mine.request')<button type="button" class="btn btn-primary" data-open="ask"><x-icon name="plus" class="size-4" />Minta aset</button>@endcan
     </x-page-head>
 
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_24rem]">
@@ -51,7 +51,7 @@
                             <p class="mt-0.5 line-clamp-2 text-xs text-muted">{{ $row['reason'] }}</p>
                             <div class="mt-1 flex items-center justify-between gap-3 text-xs text-muted">
                                 <span class="num">{{ Carbon::parse($row['submitted_at'])->translatedFormat('j M Y') }}{{ $row['waiting_for'] ? ', menunggu '.$row['waiting_for'] : '' }}</span>
-                                @if ($row['status'] === 'pending')
+                                @if ($row['status'] === 'pending' && auth()->user()->can('asset.mine.request'))
                                     <form method="POST" action="{{ route('asset.mine.cancel', $row['id']) }}" data-confirm="Batalkan permintaan ini?">@csrf @method('DELETE')<button class="font-semibold text-danger hover:underline">Batalkan</button></form>
                                 @endif
                             </div>
@@ -63,6 +63,7 @@
         </section>
     </div>
 
+    @can('asset.mine.request')
     <dialog id="ask" class="box" aria-label="Minta aset" @if ($errors->any()) data-autoopen @endif>
         <form method="POST" action="{{ route('asset.mine.store') }}" class="p-4">
             @csrf
@@ -84,4 +85,5 @@
             <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Kirim permintaan</button></div>
         </form>
     </dialog>
+    @endcan
 </x-layouts.app>

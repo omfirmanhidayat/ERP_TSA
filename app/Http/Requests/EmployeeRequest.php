@@ -6,6 +6,9 @@ use App\Http\Controllers\EmployeePhotoController;
 use App\Models\Employee;
 use App\Models\OrganizationalUnit;
 use App\Models\Position;
+use App\Models\WorkShift;
+use App\Models\WorkSite;
+use App\Services\ProjectRequirements;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Arr;
@@ -37,7 +40,7 @@ class EmployeeRequest extends FormRequest
             'phone' => $phone, 'identity_number' => $digits($this->input('identity_number')), 'tax_number' => $digits($this->input('tax_number')),
             'bpjs_health_number' => $digits($this->input('bpjs_health_number')), 'bpjs_employment_number' => $digits($this->input('bpjs_employment_number')),
             'bank_account_number' => $digits($this->input('bank_account_number')),
-            'bank_account_name' => $tidy($this->input('bank_account_name')) ?? ($digits($this->input('bank_account_number')) ? $tidy($this->input('full_name')) : null),
+            'bank_account_name' => $tidy($this->input('bank_account_name')) ?? ($this->route('employee') && $digits($this->input('bank_account_number')) ? $tidy($this->input('full_name')) : null),
             'address_rt' => $digits($this->input('address_rt')), 'address_rw' => $digits($this->input('address_rw')),
             'address_postal_code' => $digits($this->input('address_postal_code')),
         ] + collect(['address_street', 'address_village', 'address_district', 'address_city'])->mapWithKeys(fn (string $key) => [$key => $tidy($this->input($key))])->all());
@@ -47,6 +50,10 @@ class EmployeeRequest extends FormRequest
     public function rules(): array
     {
         $employee = $this->route('employee');
+        $position = filter_var($this->input('position_id'), FILTER_VALIDATE_INT) ? Position::find($this->input('position_id')) : null;
+        $requiredOnCreate = $employee ? 'nullable' : 'required';
+        $managerRequired = $position?->requiresSupervisor()
+            && (! $employee || (int) $employee->position_id !== $position->id || ($this->has('manager_id') && $employee->manager_id !== null));
 
         return [
             'employee_number' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9][A-Z0-9\-\/.]*$/', Rule::unique('employees')->ignore($employee)],
@@ -54,10 +61,14 @@ class EmployeeRequest extends FormRequest
             'preferred_name' => ['nullable', 'string', 'max:255'],
             'position_id' => ['required', 'integer', Rule::exists('positions', 'id')->where(fn ($query) => $query->where('is_active', true)->when($employee?->position_id, fn ($inner, int $current) => $inner->orWhere('id', $current))), $this->levelCIsFree(...)],
             'organizational_unit_id' => ['required', 'integer', 'exists:organizational_units,id', $this->unitMatchesPosition(...)],
-            'manager_id' => ['nullable', 'integer', 'exists:employees,id', Rule::notIn($employee ? [$employee->id, ...$employee->teamIds()] : [])],
-            'work_shift_id' => ['nullable', 'integer', 'exists:work_shifts,id'],
-            'work_site_ids' => ['nullable', 'array'],
-            'work_site_ids.*' => ['integer', 'exists:work_sites,id'],
+            'manager_id' => ['bail', $managerRequired ? 'required' : 'nullable', 'integer',
+                Rule::notIn($employee ? [$employee->id, ...$employee->teamIds()] : []),
+                fn (string $attribute, mixed $value, Closure $fail) => $this->matchesSupervisor($position, $employee, $value, $fail)],
+            'work_shift_id' => [$requiredOnCreate, 'integer', Rule::exists(WorkShift::class, 'id')->where(fn ($query) => $query->where('is_active', true)
+                ->when($employee?->work_shift_id, fn ($inner, int $current) => $inner->orWhere('id', $current)))],
+            'work_site_ids' => [$requiredOnCreate, 'array', ...($employee ? [] : ['min:1'])],
+            'work_site_ids.*' => ['integer', Rule::exists(WorkSite::class, 'id')->where('is_active', true)],
+            'project_id' => app(ProjectRequirements::class)->rules('employee'),
             'employment_type' => ['required', Rule::in(array_keys(Employee::TYPES))],
             'employment_status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
             'join_date' => ['required', 'date'],
@@ -70,16 +81,28 @@ class EmployeeRequest extends FormRequest
             'gender' => ['nullable', Rule::in(array_keys(Employee::GENDERS))],
             'birth_date' => ['nullable', 'date', 'after:1940-01-01', 'before_or_equal:'.today()->subYears(15)->toDateString()],
             ...$this->addressRules(),
-            'identity_number' => ['nullable', 'digits:16', 'regex:/^(1[1-9]|[2-9]\d)\d{14}$/', Rule::unique('employees')->ignore($employee)],
+            'identity_number' => [$requiredOnCreate, 'digits:16', 'regex:/^(1[1-9]|[2-9]\d)\d{14}$/', Rule::unique('employees')->ignore($employee)],
             'marital_tax_status' => ['nullable', Rule::in(Employee::TAX_STATUSES)],
             'tax_number' => ['nullable', 'regex:/^(\d{15}|\d{16})$/'],
             'bpjs_health_number' => ['nullable', 'digits:13'],
             'bpjs_employment_number' => ['nullable', 'digits_between:8,11'],
-            'bank_name' => ['nullable', Rule::in([...array_keys(Employee::BANKS), ...array_filter([$employee?->bank_name])])],
-            'bank_account_number' => ['nullable', 'digits_between:6,20', 'required_with:bank_name'],
-            'bank_account_name' => ['nullable', 'string', 'max:100', "regex:/^[\\pL\\s.,'\\-]+$/u", 'required_with:bank_account_number'],
+            'bank_name' => [$requiredOnCreate, Rule::in([...array_keys(Employee::BANKS), ...array_filter([$employee?->bank_name])])],
+            'bank_account_number' => [$requiredOnCreate, 'digits_between:6,20', 'required_with:bank_name'],
+            'bank_account_name' => [$requiredOnCreate, 'string', 'max:100', "regex:/^[\\pL\\s.,'\\-]+$/u", 'required_with:bank_account_number'],
             'photo' => EmployeePhotoController::RULES,
         ];
+    }
+
+    private function matchesSupervisor(?Position $position, ?Employee $employee, mixed $value, Closure $fail): void
+    {
+        if (! $position || ($employee && (int) $employee->position_id === $position->id && (int) $employee->manager_id === (int) $value)) {
+            return;
+        }
+        if (! $position->parent_id || ! Employee::whereKey($value)->where('employment_status', 'active')->where('position_id', $position->parent_id)->exists()) {
+            $fail($position->parent_id
+                ? 'Pilih karyawan aktif yang memegang jabatan atasan langsung sesuai struktur organisasi.'
+                : 'Jabatan ini belum memiliki jabatan atasan langsung di struktur organisasi.');
+        }
     }
 
     /**
@@ -147,9 +170,19 @@ class EmployeeRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'project_id.required' => 'Pilih project untuk karyawan.',
             'end_date.required' => 'Isi tanggal berakhir untuk karyawan kontrak, magang, atau yang sudah resign.',
             'probation_ends_on.after_or_equal' => 'Tanggal lulus probation tidak boleh sebelum tanggal bergabung.',
             'manager_id.not_in' => 'Atasan tidak boleh karyawan itu sendiri atau bawahannya.',
+            'manager_id.required' => 'Pilih atasan langsung sesuai struktur Jabatan & unit.',
+            'identity_number.required' => 'Isi NIK sesuai KTP.',
+            'work_shift_id.required' => 'Pilih jam kerja karyawan.',
+            'work_site_ids.required' => 'Pilih minimal satu lokasi absen.',
+            'work_site_ids.min' => 'Pilih minimal satu lokasi absen.',
+            'work_site_ids.*.exists' => 'Pilih lokasi absen yang masih aktif.',
+            'bank_name.required' => 'Pilih bank.',
+            'bank_account_number.required' => 'Isi nomor rekening.',
+            'bank_account_name.required' => 'Isi nama pemilik rekening.',
             'identity_number.digits' => 'NIK harus 16 angka.',
             'identity_number.regex' => 'NIK tidak sesuai format: dua angka pertama adalah kode provinsi (11–94).',
             'identity_number.unique' => 'NIK ini sudah dipakai karyawan lain.',
@@ -191,7 +224,7 @@ class EmployeeRequest extends FormRequest
     public function employeeData(): array
     {
         $validated = $this->validated();
-        $data = Arr::except($validated, ['work_site_ids', 'photo', ...array_map(fn (string $part) => 'address_'.$part, Employee::ADDRESS_PARTS)]);
+        $data = Arr::except($validated, ['work_site_ids', 'project_id', 'photo', ...array_map(fn (string $part) => 'address_'.$part, Employee::ADDRESS_PARTS)]);
         if (! $this->keepsImportedAddress()) {
             $data['address'] = Employee::composeAddress(collect(Employee::ADDRESS_PARTS)->mapWithKeys(fn (string $part) => [$part => $validated['address_'.$part] ?? null])->all());
         }

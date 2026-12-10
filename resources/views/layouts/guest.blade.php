@@ -36,36 +36,41 @@
             </nav>
             {{-- Gambar tinggi yang menyembul di atas kartu: nama aplikasi, kepanjangannya, dan kegunaannya --}}
             <div data-login-visual data-mode="{{ $changing ? 'password' : 'login' }}" class="login-visual relative mx-4 mt-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#1a2233] to-[#05070a] text-white md:mx-0 md:-my-6">
-                <div class="login-visual-pan absolute inset-0">@if ($background)<img src="{{ $background }}" alt="" class="login-visual-image absolute inset-0 size-full object-cover">@endif</div>
-                <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/80"></div>
-                <div class="login-visual-tint absolute inset-0"></div>
-                <div class="login-scenes relative grid h-full">
-                    {{-- Masuk: nama aplikasi, kepanjangannya, dan kegunaannya --}}
-                    <div class="login-scene flex flex-col p-6 md:p-9" data-scene="login">
-                        <div class="rise" style="--i: 4">
-                            <h1 class="font-display text-[34px] leading-tight font-normal md:text-[44px]">{{ $brand->appName() }}</h1>
-                            @if ($brand->tagline())<p class="login-tagline mt-1.5 max-w-md font-display text-[17px] leading-snug md:text-[19px]">{{ $brand->taglineHtml() }}</p>@endif
-                            <p class="mt-3 hidden max-w-md text-[14px] leading-relaxed text-white/75 sm:block">{{ $brand->loginDescription() }}</p>
+                <div class="login-scenes grid h-full">
+                    @foreach (['login', 'password'] as $scene)
+                        <div class="login-scene relative isolate flex flex-col p-6 md:p-9" data-scene="{{ $scene }}" @if (($scene === 'password') !== $changing) inert @endif>
+                            <div class="login-visual-art pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
+                                @if ($background)
+                                    <div class="login-visual-pan absolute inset-0"><img src="{{ $background }}" alt="" class="login-visual-image absolute inset-0 size-full object-cover"></div>
+                                @endif
+                                <div class="absolute inset-0 bg-gradient-to-b from-black/55 via-black/25 to-black/80"></div>
+                                <div class="login-visual-tint absolute inset-0"></div>
+                            </div>
+                            @if ($scene === 'login')
+                                <div class="rise" style="--i: 4">
+                                    <h1 class="font-display text-[34px] leading-tight font-normal md:text-[44px]">{{ $brand->appName() }}</h1>
+                                    @if ($brand->tagline())<p class="login-tagline mt-1.5 max-w-md font-display text-[17px] leading-snug md:text-[19px]">{{ $brand->taglineHtml() }}</p>@endif
+                                    <p class="mt-3 hidden max-w-md text-[14px] leading-relaxed text-white/75 sm:block">{{ $brand->loginDescription() }}</p>
+                                </div>
+                                <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
+                                    @foreach ($brand->lines('login_features') as $text)
+                                        <li class="flex items-center gap-3"><span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/12 ring-1 ring-white/20 backdrop-blur"><x-icon :name="['pin', 'check', 'box', 'users', 'wallet', 'report'][$loop->index % 6]" class="size-[18px]" /></span>{{ $text }}</li>
+                                    @endforeach
+                                </ul>
+                            @else
+                                <div>
+                                    <span class="login-lock"><x-icon name="shield" class="size-7" /></span>
+                                    <h2 class="mt-6 font-display text-[30px] leading-tight font-normal md:text-[40px]">Ganti password</h2>
+                                    <p class="mt-2 max-w-md text-[15px] leading-relaxed text-white/75">Password baru menjaga data absensi, gaji, dan pengajuan Anda tetap aman. Butuh kurang dari satu menit.</p>
+                                </div>
+                                <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
+                                    @foreach ([['key', 'Minimal '.\App\Services\EmployeeAccounts::MIN_PASSWORD.' karakter, campuran huruf dan angka'], ['warn', 'Hindari tanggal lahir, nama, atau nomor HP'], ['phone', 'Aplikasi Android di perangkat lain ikut keluar'], ['lock', 'Jangan beri tahu password kepada siapa pun, termasuk HR']] as [$icon, $text])
+                                        <li class="flex items-center gap-3"><span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/12 ring-1 ring-white/20 backdrop-blur"><x-icon :name="$icon" class="size-[18px]" /></span>{{ $text }}</li>
+                                    @endforeach
+                                </ul>
+                            @endif
                         </div>
-                        <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
-                            @foreach ($brand->lines('login_features') as $text)
-                                <li class="login-step flex items-center gap-3" style="--step: {{ $loop->index + 1 }}"><span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/12 ring-1 ring-white/20 backdrop-blur"><x-icon :name="['pin', 'check', 'box', 'users', 'wallet', 'report'][$loop->index % 6]" class="size-[18px]" /></span>{{ $text }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                    {{-- Ganti password: gembok yang berdenyut dan pegangan singkat membuat password yang aman --}}
-                    <div class="login-scene flex flex-col p-6 md:p-9" data-scene="password">
-                        <div class="login-step" style="--step: 0">
-                            <span class="login-lock"><x-icon name="shield" class="size-7" /></span>
-                            <h2 class="mt-6 font-display text-[30px] leading-tight font-normal md:text-[40px]">Ganti password</h2>
-                            <p class="mt-2 max-w-md text-[15px] leading-relaxed text-white/75">Password baru menjaga data absensi, gaji, dan pengajuan Anda tetap aman. Butuh kurang dari satu menit.</p>
-                        </div>
-                        <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
-                            @foreach ([['key', 'Minimal '.\App\Services\EmployeeAccounts::MIN_PASSWORD.' karakter, campuran huruf dan angka'], ['warn', 'Hindari tanggal lahir, nama, atau nomor HP'], ['phone', 'Aplikasi Android di perangkat lain ikut keluar'], ['lock', 'Jangan beri tahu password kepada siapa pun, termasuk HR']] as [$icon, $text])
-                                <li class="login-step flex items-center gap-3" style="--step: {{ $loop->index + 1 }}"><span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-white/12 ring-1 ring-white/20 backdrop-blur"><x-icon :name="$icon" class="size-[18px]" /></span>{{ $text }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
+                    @endforeach
                 </div>
             </div>
             <section class="rise px-6 py-6 sm:px-10 md:py-9" style="--i: 6">

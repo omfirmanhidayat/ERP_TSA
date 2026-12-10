@@ -69,7 +69,10 @@ class PositionTest extends TestCase
         $this->get(route('hris.positions.index'))->assertSee('Gudang');
         $this->get(route('hris.employees.create'))->assertSee('data-unit="'.$unit->id.'"', false);
 
-        $data = ['employee_number' => 'TSA-0099', 'full_name' => 'Dewi Kartika', 'position_id' => $warehouse->id, 'employment_type' => 'permanent', 'employment_status' => 'active', 'join_date' => today()->toDateString()];
+        $data = ['employee_number' => 'TSA-0099', 'full_name' => 'Dewi Kartika', 'position_id' => $warehouse->id, 'employment_type' => 'permanent', 'employment_status' => 'active', 'join_date' => today()->toDateString(),
+            'manager_id' => Employee::where('position_id', $warehouse->parent_id)->where('employment_status', 'active')->value('id'),
+            'work_shift_id' => WorkShift::where('is_active', true)->value('id'), 'work_site_ids' => [WorkSite::where('is_active', true)->value('id')],
+            'identity_number' => '3275999900000099', 'bank_name' => 'BCA', 'bank_account_number' => '1234567890', 'bank_account_name' => 'Dewi Kartika'];
         $other = OrganizationalUnit::where('id', '!=', $unit->id)->firstOrFail();
         $this->post(route('hris.employees.store'), $data + ['organizational_unit_id' => $other->id])
             ->assertSessionHasErrors(['organizational_unit_id' => "Jabatan {$warehouse->name} terdaftar di unit Gudang, bukan {$other->name}. Pilih unit Gudang, pilih jabatan yang ada di unit {$other->name}, atau ubah dulu unit jabatan {$warehouse->name} di Pengaturan › Jabatan & unit."]);
@@ -143,7 +146,9 @@ class PositionTest extends TestCase
             'employment_type' => 'permanent', 'employment_status' => 'active', 'join_date' => $employee->join_date->toDateString()];
         $this->put(route('hris.employees.update', $employee), $data)->assertSessionHasErrors('position_id');
         $this->put(route('hris.employees.update', $employee), $data + ['position_id' => $inactive->id])->assertSessionHasErrors('position_id');
-        $this->put(route('hris.employees.update', $employee), $data + ['position_id' => Position::where('code', 'TEK-FTTH')->value('id')])->assertSessionHasNoErrors();
+        $position = Position::where('code', 'TEK-FTTH')->firstOrFail();
+        $manager = Employee::where('position_id', $position->parent_id)->where('employment_status', 'active')->firstOrFail();
+        $this->put(route('hris.employees.update', $employee), $data + ['position_id' => $position->id, 'manager_id' => $manager->id])->assertSessionHasNoErrors();
         $this->assertSame('Teknisi FTTH', $employee->fresh()->job_title);
     }
 

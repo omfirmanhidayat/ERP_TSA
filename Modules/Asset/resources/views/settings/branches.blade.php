@@ -1,5 +1,5 @@
 @php
-    $canEdit = auth()->user()->can('asset.settings');
+    $canEdit = auth()->user()->can('asset.branches.manage');
     $blank = ['code' => '', 'name' => '', 'city' => '', 'address' => '', 'pic_employee_id' => '', 'phone' => '', 'is_warehouse' => false, 'is_active' => true, 'heading' => 'Tambah cabang'];
     $editing = old('branch_id');
 @endphp

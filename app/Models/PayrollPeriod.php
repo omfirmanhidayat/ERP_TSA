@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class PayrollPeriod extends Model
 {
@@ -47,6 +48,23 @@ class PayrollPeriod extends Model
     public function isOpen(): bool
     {
         return in_array($this->status, ['draft', 'calculated'], true);
+    }
+
+    public function lockForBonusEdit(): self
+    {
+        $locked = self::whereKey($this)->lockForUpdate()->firstOrFail();
+        if (! $locked->isOpen()) {
+            throw ValidationException::withMessages(['period' => 'Periode gaji sudah dikunci. Buka kembali periode sebelum mengubah bonus.']);
+        }
+
+        return $locked;
+    }
+
+    public function invalidateCalculation(): void
+    {
+        if ($this->status === 'calculated') {
+            $this->update(['status' => 'draft', 'processed_by' => null, 'processed_at' => null]);
+        }
     }
 
     /** Month name the pay belongs to, e.g. "November 2026". */

@@ -79,11 +79,14 @@ class DatabaseBrowser
             'tokens' => ['Sesi aplikasi Android lama', 'Sesi aplikasi yang sudah berakhir atau tidak dipakai lebih dari 90 hari.', 'employee_api_tokens'],
             'cache' => ['Cache kedaluwarsa', 'Data sementara yang masa berlakunya sudah habis.', 'cache'],
             'failed_jobs' => ['Tugas latar yang gagal', 'Catatan tugas latar belakang yang gagal dijalankan.', 'failed_jobs'],
+            'accounting_examples' => ['Data contoh Accounting', 'Jurnal, dokumen, dan anggaran dengan penanda contoh.', 'accounting_journals'],
         ];
         $result = [];
         foreach ($cleanups as $key => [$title, $detail, $table]) {
             if (Schema::hasTable($table)) {
-                $result[$key] = ['title' => $title, 'detail' => $detail, 'table' => $table, 'rows' => $this->cleanupQuery($key)?->count() ?? 0];
+                $result[$key] = ['title' => $title, 'detail' => $detail, 'table' => $table, 'rows' => $key === 'accounting_examples'
+                    ? DB::table($table)->where('is_simulation', true)->count()
+                    : ($this->cleanupQuery($key)?->count() ?? 0)];
             }
         }
 
@@ -93,6 +96,10 @@ class DatabaseBrowser
     /** Run one ready-made cleanup and return the rows removed. */
     public function runCleanup(string $key): int
     {
+        if ($key === 'accounting_examples') {
+            return AccountingSimulation::clear();
+        }
+
         $query = $this->cleanupQuery($key);
         abort_if($query === null, 404);
 
@@ -183,7 +190,7 @@ class DatabaseBrowser
 
     public function isLocked(string $table): bool
     {
-        return in_array($table, self::LOCKED, true) || $this->primaryKey($table) === null;
+        return str_starts_with($table, 'accounting_') || in_array($table, self::LOCKED, true) || $this->primaryKey($table) === null;
     }
 
     public function canEmpty(string $table): bool

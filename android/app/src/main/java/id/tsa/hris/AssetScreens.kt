@@ -35,22 +35,27 @@ class AssetsScreen(app: MainActivity) : Screen(app, "Aset") {
         val requests = data.optJSONObject("requests")
         val pending = requests?.optInt("pending") ?: 0
         val ready = requests?.optInt("waiting") ?: 0
-        content.put(app.stats(listOf(
-            Stat("Aset dimiliki", R.drawable.ic_tag, data.optDouble("total"), "unit", "Nilai buku ${data.text("book_value")}") { app.show(AssetListScreen(app, "held")) },
-            Stat("Tersedia", R.drawable.ic_box, count("available").toDouble(), "unit", "Siap diserahkan") { app.show(AssetListScreen(app, "available")) },
-            Stat("Dipakai karyawan", R.drawable.ic_users, count("assigned").toDouble(), "unit", "Sedang dipegang") { app.show(AssetListScreen(app, "assigned")) },
-            Stat("Permintaan", R.drawable.ic_inbox, (pending + ready).toDouble(), null, "$pending perlu disetujui") { app.show(AssetRequestsScreen(app)) },
+        fun register(status: String?): (() -> Unit)? =
+            if (profile.seesAssetRegister) ({ app.show(AssetListScreen(app, status)) }) else null
+        content.put(app.stats(listOfNotNull(
+            Stat("Aset dimiliki", R.drawable.ic_tag, data.optDouble("total"), "unit", "Nilai buku ${data.text("book_value")}", register("held")),
+            Stat("Tersedia", R.drawable.ic_box, count("available").toDouble(), "unit", "Siap diserahkan", register("available")),
+            Stat("Dipakai karyawan", R.drawable.ic_users, count("assigned").toDouble(), "unit", "Sedang dipegang", register("assigned")),
+            Stat("Permintaan", R.drawable.ic_inbox, (pending + ready).toDouble(), null, "$pending perlu disetujui") { app.show(AssetRequestsScreen(app)) }.takeIf { profile.seesAssetRequests },
         ), animate))
         animate = false
 
-        content.put(app.panel {
-            put(app.item("Cari aset", "Nomor aset, nomor seri, barang, atau pemakai", lead = app.icon(R.drawable.ic_search, R.color.fiber)) { app.show(AssetListScreen(app, "held")) })
-            line()
-            put(app.item("Permintaan aset", if (pending + ready == 0) "Tidak ada yang menunggu" else "$pending menunggu persetujuan, $ready siap diserahkan",
-                lead = app.icon(R.drawable.ic_inbox, if (pending > 0) R.color.status_late else R.color.muted)) { app.show(AssetRequestsScreen(app)) })
-            if (profile.hasEmployee) {
-                line()
-                put(app.item("Aset saya", "Barang yang Anda pegang, minta barang baru", lead = app.icon(R.drawable.ic_user, R.color.muted)) { app.show(MyAssetsScreen(app)) })
+        val shortcuts = listOfNotNull(
+            if (profile.seesAssetRegister) app.item("Cari aset", "Nomor aset, nomor seri, barang, atau pemakai",
+                lead = app.icon(R.drawable.ic_search, R.color.fiber), action = register("held")) else null,
+            if (profile.seesAssetRequests) app.item("Permintaan aset", if (pending + ready == 0) "Tidak ada yang menunggu" else "$pending menunggu persetujuan, $ready siap diserahkan",
+                lead = app.icon(R.drawable.ic_inbox, if (pending > 0) R.color.status_late else R.color.muted)) { app.show(AssetRequestsScreen(app)) } else null,
+            if (profile.seesOwnAssets) app.item("Aset saya", "Barang yang Anda pegang", lead = app.icon(R.drawable.ic_user, R.color.muted)) { app.show(MyAssetsScreen(app)) } else null,
+        )
+        if (shortcuts.isNotEmpty()) content.put(app.panel {
+            shortcuts.forEachIndexed { index, item ->
+                if (index > 0) line()
+                put(item)
             }
         }, top = 10)
 
@@ -61,7 +66,7 @@ class AssetsScreen(app: MainActivity) : Screen(app, "Aset") {
                     line()
                 }
                 val key = status.text("key")
-                put(app.item(status.text("label") ?: "", value = status.optInt("count").toString(), valueColor = assetColor(key)) { app.show(AssetListScreen(app, key)) })
+                put(app.item(status.text("label") ?: "", value = status.optInt("count").toString(), valueColor = assetColor(key), action = register(key)))
             }
         }, top = 10)
 
@@ -119,8 +124,10 @@ private fun drawMine(app: MainActivity, content: android.widget.LinearLayout, da
                 asset.text("condition"), if (asset.text("condition") == "Baik") R.color.ok else R.color.amber_ink, asset.text("since")?.let { "sejak $it" }))
         }
     })
-    content.put(app.button("Minta barang ke gudang", ButtonKind.PRIMARY, R.drawable.ic_plus) { app.show(AssetRequestForm(app)) }, top = 12)
-    content.put(app.label("Permintaan diputuskan bagian gudang. Statusnya ada di Pengajuan.", 13f, color = R.color.muted), top = 8)
+    if (app.session.profile?.requestsOwnAssets == true) {
+        content.put(app.button("Minta barang ke gudang", ButtonKind.PRIMARY, R.drawable.ic_plus) { app.show(AssetRequestForm(app)) }, top = 12)
+        content.put(app.label("Permintaan diputuskan bagian gudang. Statusnya ada di Pengajuan.", 13f, color = R.color.muted), top = 8)
+    }
 }
 
 /** Every unit, searchable, filtered by status. */

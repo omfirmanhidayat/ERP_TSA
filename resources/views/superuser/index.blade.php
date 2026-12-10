@@ -34,7 +34,10 @@
                     ['grid', 'Modul', 'Pilih modul yang aktif. Modul baru di folder Modules muncul dengan sendirinya.', route('superuser.modules')],
                     ['camera', 'Foto absen', 'Hapus otomatis foto absen yang lebih dari 30, 60, 90 hari atau lebih.', route('superuser.attendance-photos')],
                     ['phone', 'Aplikasi mobile', 'Unggah APK Android terbaru dan bagikan tautan unduhannya ke karyawan.', route('superuser.mobile-app')],
+                    ['key', 'Role & akses', 'Atur hak akses setiap role dan akun pengguna.', route('access.index')],
                     ['database', 'Database', 'Lihat isi setiap tabel, hapus baris, kosongkan tabel, atau bersihkan data lama.', route('superuser.database.index')],
+                    ['download', 'Backup database', 'Atur jadwal pencadangan dan unduh salinan database.', route('superuser.database-backups')],
+                    ['sparkle', 'Data dummy', 'Lihat dan hapus data simulasi per modul.', route('superuser.demo-data')],
                 ] as [$icon, $name, $detail, $href])
                     <a href="{{ $href }}" class="group flex gap-3.5 bg-surface p-5 hover:bg-mist/60">
                         <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-fiber-soft text-fiber-ink"><x-icon :name="$icon" class="size-5" /></span>

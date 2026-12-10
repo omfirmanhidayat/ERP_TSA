@@ -12,6 +12,8 @@ use App\Http\Controllers\MyAttendanceController;
 use App\Http\Controllers\PayrollComponentController;
 use App\Http\Controllers\PayrollController;
 use App\Http\Controllers\PayrollRuleController;
+use App\Http\Controllers\PayrollWorkOrderBonusController;
+use App\Http\Controllers\PersonalProfileController;
 use App\Http\Controllers\PositionController;
 use App\Http\Controllers\ProcessGuideController;
 use App\Http\Controllers\RequestTypeController;
@@ -30,6 +32,9 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::post('/check-out', [MyAttendanceController::class, 'checkOut'])->middleware('throttle:10,1')->name('me.check-out');
         Route::post('/corrections', [MyAttendanceController::class, 'requestCorrection'])->name('me.corrections.store');
         Route::get('/payslips', [PayrollController::class, 'mine'])->name('me.payslips');
+        Route::post('/payslips/unlock', [PayrollController::class, 'unlock'])->middleware('throttle:20,1')->name('me.payslips.unlock');
+        Route::get('/profile', [PersonalProfileController::class, 'edit'])->name('me.profile');
+        Route::put('/profile', [PersonalProfileController::class, 'update'])->name('me.profile.update');
     });
 
     Route::prefix('employees')->name('employees.')->group(function () {
@@ -111,7 +116,16 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::get('/payslips/{item}', [PayrollController::class, 'payslip'])->name('payslip');
         Route::get('/{period}', [PayrollController::class, 'show'])->name('show');
         Route::get('/{period}/export', [PayrollController::class, 'export'])->name('export');
+        Route::get('/{period}/wo-bonuses', [PayrollWorkOrderBonusController::class, 'index'])->middleware('can:hris.payroll.view')->name('wo-bonuses.index');
         Route::middleware('can:hris.settings.manage')->group(function () {
+            Route::put('/{period}/wo-bonuses/projects/{project}/scheme', [PayrollWorkOrderBonusController::class, 'saveScheme'])->middleware('can:hris.payroll.view')->name('wo-bonuses.scheme');
+            Route::put('/{period}/wo-bonuses/projects/{project}/counts', [PayrollWorkOrderBonusController::class, 'saveCounts'])->middleware('can:hris.payroll.view')->name('wo-bonuses.counts');
+            Route::delete('/{period}/wo-bonuses/projects/{project}/counts/{employee}', [PayrollWorkOrderBonusController::class, 'removeCount'])->middleware('can:hris.payroll.view')->whereNumber('employee')->name('wo-bonuses.counts.destroy');
+            Route::post('/{period}/wo-bonuses', [PayrollWorkOrderBonusController::class, 'store'])->middleware('can:hris.payroll.view')->name('wo-bonuses.store');
+            Route::match(['post', 'put'], '/{period}/wo-bonuses/preview', [PayrollWorkOrderBonusController::class, 'preview'])->middleware('can:hris.payroll.view')->name('wo-bonuses.preview');
+            Route::put('/{period}/wo-bonuses/{entry}', [PayrollWorkOrderBonusController::class, 'update'])->middleware('can:hris.payroll.view')->whereNumber('entry')->name('wo-bonuses.update');
+            Route::delete('/{period}/wo-bonuses/{entry}', [PayrollWorkOrderBonusController::class, 'destroy'])->middleware('can:hris.payroll.view')->whereNumber('entry')->name('wo-bonuses.destroy');
+            Route::delete('/{period}/wo-bonuses/teams/{team}', [PayrollWorkOrderBonusController::class, 'destroyTeam'])->middleware('can:hris.payroll.view')->whereNumber('team')->name('wo-bonuses.teams.destroy');
             Route::post('/', [PayrollController::class, 'store'])->name('store');
             Route::post('/{period}/calculate', [PayrollController::class, 'calculate'])->name('calculate');
             Route::post('/{period}/approve', [PayrollController::class, 'approve'])->name('approve');

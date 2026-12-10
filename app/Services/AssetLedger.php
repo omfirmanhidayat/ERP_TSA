@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Asset;
 use App\Models\AssetItem;
 use App\Models\AssetTransaction;
+use App\Models\Project;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,27 +85,52 @@ class AssetLedger
      *                                      values (asset id => new book value), condition, counterparty, reference, total_value, notes, and for new units
      *                                      asset_item_id, quantity, unit_cost, serial_numbers, warranty_until
      */
-    public function record(string $type, array $data, User $by): AssetTransaction
+    public function record(string $type, array $data, User $by, bool $demo = false): AssetTransaction
     {
-        return DB::transaction(function () use ($type, $data, $by): AssetTransaction {
+        return DB::transaction(function () use ($type, $data, $by, $demo): AssetTransaction {
             $reason = $data['reason'];
-            $transaction = AssetTransaction::create([
-                'number' => $this->nextNumber($type, CarbonImmutable::parse($data['transacted_on'])), 'type' => $type, 'reason' => $reason,
-                'transacted_on' => $data['transacted_on'], 'asset_branch_id' => $data['asset_branch_id'] ?? null, 'destination_branch_id' => $data['destination_branch_id'] ?? null,
-                'employee_id' => $data['employee_id'] ?? null, 'asset_request_id' => $data['asset_request_id'] ?? null, 'counterparty' => $data['counterparty'] ?? null,
-                'reference' => $data['reference'] ?? null, 'total_value' => $data['total_value'] ?? 0, 'notes' => $data['notes'] ?? null, 'created_by' => $by->id,
-            ]);
+            $project = empty($data['project_id']) ? null : Project::lockOpen((int) $data['project_id']);
+            $new = $type === 'in' && in_array($reason, self::NEW_UNITS, true);
+            $requestId = $type === 'assignment' && $reason === 'assign' ? ($data['asset_request_id'] ?? null) : null;
+            $assetRequest = $requestId ? DB::table('asset_requests')->lockForUpdate()->find($requestId) : null;
+            if ($requestId && $assetRequest?->status !== 'approved') {
+                throw ValidationException::withMessages(['asset_ids' => 'Permintaan aset sudah berubah. Buka kembali daftar permintaan sebelum menyerahkan aset.']);
+            }
 
-            if ($type === 'in' && in_array($reason, self::NEW_UNITS, true)) {
-                $this->receiveNew($transaction, $data);
-            } else {
-                $assets = Asset::whereIn('id', $data['asset_ids'] ?? [])->lockForUpdate()->get();
+            if (! $new) {
+                $assets = Asset::whereIn('id', $data['asset_ids'] ?? [])->orderBy('id')->lockForUpdate()->get();
                 $allowed = $this->startingStatuses($type, $reason);
                 if ($assets->isEmpty() || $assets->contains(fn (Asset $asset) => ! in_array($asset->status, $allowed, true))) {
                     throw ValidationException::withMessages(['asset_ids' => 'Ada aset yang statusnya sudah berubah. Muat ulang halaman lalu pilih lagi.']);
                 }
+                if ($type === 'assignment') {
+                    $data = $this->assignmentData($data, $assets, $assetRequest);
+                }
+            }
+
+            $sourceProject = $project?->id;
+            if (! $new && ! $sourceProject && $assets->pluck('project_id')->unique()->count() === 1) {
+                $sourceProject = $assets->first()->project_id;
+            }
+            $transaction = AssetTransaction::create([
+                'number' => $this->nextNumber($type, CarbonImmutable::parse($data['transacted_on'])), 'type' => $type, 'reason' => $reason,
+                'transacted_on' => $data['transacted_on'], 'asset_branch_id' => $data['asset_branch_id'] ?? null, 'destination_branch_id' => $data['destination_branch_id'] ?? null,
+                'employee_id' => $data['employee_id'] ?? null, 'asset_request_id' => $assetRequest?->id, 'counterparty' => $data['counterparty'] ?? null,
+                'reference' => $data['reference'] ?? null, 'total_value' => $data['total_value'] ?? 0, 'notes' => $data['notes'] ?? null, 'created_by' => $by->id,
+                'project_id' => $sourceProject, 'is_demo' => $demo,
+            ]);
+
+            if ($new) {
+                $this->receiveNew($transaction, $data, $demo);
+            } else {
                 foreach ($assets as $asset) {
-                    $this->apply($transaction, $asset, $this->changes($type, $reason, $asset, $data));
+                    $changes = $this->changes($type, $reason, $asset, $data);
+                    if (in_array($changes['status'] ?? null, ['lost', 'disposed'], true)) {
+                        $changes['project_id'] = null;
+                    } elseif ($project && in_array($type, ['in', 'assignment', 'adjustment'], true)) {
+                        $changes['project_id'] = $project->id;
+                    }
+                    $this->apply($transaction, $asset, $changes);
                 }
                 if ($type === 'adjustment' && $reason === 'value') {
                     $transaction->update(['total_value' => $transaction->lines()->sum('amount')]);
@@ -120,6 +146,40 @@ class AssetLedger
 
             return $transaction;
         });
+    }
+
+    /** @param  Collection<int, Asset>  $assets */
+    private function assignmentData(array $data, Collection $assets, ?object $assetRequest): array
+    {
+        if ($data['reason'] === 'return') {
+            $holders = $assets->pluck('assigned_employee_id')->uniqueStrict();
+            $holder = $holders->first() === null ? null : (int) $holders->first();
+            if ($holders->count() !== 1 || (isset($data['employee_id']) && (int) $data['employee_id'] !== $holder)) {
+                throw ValidationException::withMessages(['asset_ids' => 'Pilih aset dari satu pemakai untuk setiap berita acara pengembalian.']);
+            }
+            if ($assets->contains(fn (Asset $asset) => $asset->assigned_at && $asset->assigned_at->toDateString() > $data['transacted_on'])) {
+                throw ValidationException::withMessages(['transacted_on' => 'Tanggal pengembalian tidak boleh lebih awal dari tanggal penyerahan.']);
+            }
+            $data['employee_id'] = $holder;
+
+            return $data;
+        }
+
+        $branches = $assets->pluck('asset_branch_id')->uniqueStrict();
+        $branch = (int) $branches->first();
+        if ($branches->count() !== 1 || (isset($data['asset_branch_id']) && (int) $data['asset_branch_id'] !== $branch)) {
+            throw ValidationException::withMessages(['asset_ids' => 'Pilih unit yang masih tersedia di cabang pengambilan.']);
+        }
+        if ($assetRequest && (
+            (int) $data['employee_id'] !== (int) $assetRequest->employee_id
+            || $assets->count() !== (int) $assetRequest->quantity
+            || ($assetRequest->asset_item_id && $assets->contains(fn (Asset $asset) => (int) $asset->asset_item_id !== (int) $assetRequest->asset_item_id))
+        )) {
+            throw ValidationException::withMessages(['asset_ids' => 'Penerima, item, dan jumlah unit harus sesuai dengan permintaan aset yang disetujui.']);
+        }
+        $data['asset_branch_id'] = $branch;
+
+        return $data;
     }
 
     /**
@@ -150,7 +210,7 @@ class AssetLedger
     }
 
     /** @param array<string, mixed> $data */
-    private function receiveNew(AssetTransaction $transaction, array $data): void
+    private function receiveNew(AssetTransaction $transaction, array $data, bool $demo): void
     {
         $item = AssetItem::with('category')->findOrFail($data['asset_item_id']);
         $serials = array_values(array_filter(array_map('trim', preg_split('/\r?\n/', (string) ($data['serial_numbers'] ?? '')))));
@@ -159,13 +219,15 @@ class AssetLedger
             $asset = Asset::create([
                 'asset_item_id' => $item->id, 'asset_branch_id' => $data['asset_branch_id'], 'asset_tag' => $this->nextTag($item->category->code, CarbonImmutable::parse($data['transacted_on'])),
                 'serial_number' => $serials[$index - 1] ?? null, 'status' => 'available', 'condition' => $data['condition'] ?? 'good',
+                'project_id' => $transaction->project_id,
+                'is_demo' => $demo,
                 'acquired_on' => $data['transacted_on'], 'acquisition_cost' => $cost, 'residual_value' => round($cost * $item->category->residual_percent / 100, 2),
                 'depreciation_method' => $item->category->depreciation_method, 'useful_life_months' => $item->category->useful_life_months,
                 'supplier' => $data['counterparty'] ?? null, 'purchase_reference' => $data['reference'] ?? null, 'warranty_until' => $data['warranty_until'] ?? null,
             ]);
             $transaction->lines()->create([
                 'asset_id' => $asset->id, 'status_after' => 'available', 'branch_after_id' => $asset->asset_branch_id, 'condition_after' => $asset->condition,
-                'value_after' => $cost, 'amount' => $cost,
+                'value_after' => $cost, 'amount' => $cost, 'project_id' => $asset->project_id,
             ]);
         }
         $transaction->update(['total_value' => $cost * (int) $data['quantity']]);
@@ -175,11 +237,13 @@ class AssetLedger
     private function apply(AssetTransaction $transaction, Asset $asset, array $changes, ?float $amount = null): void
     {
         $before = [$asset->status, $asset->asset_branch_id, $asset->condition, $asset->assigned_employee_id, $asset->bookValue()];
+        $project = $transaction->project_id ?? $asset->project_id;
         $asset->fill($changes)->save();
         $transaction->lines()->create([
             'asset_id' => $asset->id, 'status_before' => $before[0], 'status_after' => $asset->status, 'branch_before_id' => $before[1], 'branch_after_id' => $asset->asset_branch_id,
             'condition_before' => $before[2], 'condition_after' => $asset->condition, 'employee_before_id' => $before[3], 'employee_after_id' => $asset->assigned_employee_id,
             'value_before' => $before[4], 'value_after' => $asset->bookValue(), 'amount' => $amount ?? round($asset->bookValue() - $before[4], 2),
+            'project_id' => $project,
         ]);
     }
 
@@ -201,7 +265,7 @@ class AssetLedger
     }
 
     /** Post a month of depreciation. Months go in order: none earlier than the last one posted, none in the future. */
-    public function depreciate(CarbonImmutable $month, User $by): AssetTransaction
+    public function depreciate(CarbonImmutable $month, User $by, bool $demo = false): AssetTransaction
     {
         $code = $month->format('Y-m');
         if ($month->startOfMonth()->gt(CarbonImmutable::today()->startOfMonth())) {
@@ -215,11 +279,11 @@ class AssetLedger
             throw ValidationException::withMessages(['month' => 'Tidak ada aset yang perlu disusutkan bulan ini.']);
         }
 
-        return DB::transaction(function () use ($month, $code, $rows, $by): AssetTransaction {
+        return DB::transaction(function () use ($month, $code, $rows, $by, $demo): AssetTransaction {
             $end = $month->endOfMonth()->startOfDay();
             $transaction = AssetTransaction::create([
                 'number' => $this->nextNumber('depreciation', $end), 'type' => 'depreciation', 'transacted_on' => $end, 'period_code' => $code,
-                'total_value' => $rows->sum('amount'), 'notes' => 'Depresiasi '.$month->translatedFormat('F Y'), 'created_by' => $by->id,
+                'total_value' => $rows->sum('amount'), 'notes' => 'Depresiasi '.$month->translatedFormat('F Y'), 'created_by' => $by->id, 'is_demo' => $demo,
             ]);
             foreach ($rows as ['asset' => $asset, 'amount' => $amount]) {
                 $this->apply($transaction, $asset, ['accumulated_depreciation' => $asset->accumulated_depreciation + $amount, 'depreciated_until' => $end], $amount);
@@ -237,6 +301,11 @@ class AssetLedger
             throw ValidationException::withMessages(['month' => 'Hanya depresiasi bulan terakhir yang bisa dibatalkan.']);
         }
         DB::transaction(function () use ($transaction) {
+            $transaction = AssetTransaction::query()->lockForUpdate()->findOrFail($transaction->id);
+            if (DB::table('accounting_asset_links')->whereIn('asset_transaction_line_id', $transaction->lines()->select('id'))->exists()) {
+                throw ValidationException::withMessages(['month' => 'Balik jurnal depresiasi yang terhubung di Accounting sebelum membatalkan depresiasi di Modul Aset.']);
+            }
+
             $previous = AssetTransaction::where('type', 'depreciation')->where('period_code', '<', $transaction->period_code)->orderByDesc('period_code')->first();
             foreach ($transaction->lines()->with('asset')->get() as $line) {
                 $line->asset->update([

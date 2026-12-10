@@ -15,7 +15,7 @@ class ActivityLog extends Model
         'create' => 'Tambah', 'update' => 'Ubah', 'delete' => 'Hapus', 'decide' => 'Keputusan', 'action' => 'Tindakan',
     ];
 
-    public const MODULES = ['account' => 'Akun', 'hris' => 'HRIS', 'asset' => 'Aset', 'access' => 'Role & akses', 'system' => 'Sistem'];
+    public const MODULES = ['account' => 'Akun', 'hris' => 'HRIS', 'asset' => 'Aset', 'accounting' => 'Accounting', 'project' => 'Project', 'access' => 'Role & akses', 'system' => 'Sistem'];
 
     public const CHANNELS = ['web' => 'Web', 'app' => 'Aplikasi'];
 

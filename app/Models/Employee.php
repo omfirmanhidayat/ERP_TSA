@@ -159,6 +159,11 @@ class Employee extends Model
             ->withPivot(['id', 'effective_from', 'effective_until'])->withTimestamps();
     }
 
+    public function projects(): BelongsToMany
+    {
+        return $this->belongsToMany(Project::class, 'project_employee');
+    }
+
     public function currentSites(): BelongsToMany
     {
         return $this->workSites()->where('work_sites.is_active', true)

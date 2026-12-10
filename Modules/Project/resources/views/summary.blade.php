@@ -1,0 +1,70 @@
+@php
+    $page = fn (string $tab) => route('project.show', [$project, 'tab' => $tab]);
+    $format = fn ($amount) => $amount / 1_000_000;
+    $quote = $access['finance'] && $project->budget > 0 ? (int) round(100 * $expense / $project->budget) : null;
+@endphp
+<section class="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Ringkasan project">
+    <x-stat label="Progres milestone" icon="check" suffix="%" :value="$progress" :href="$page('milestones')">
+        {{ $done }} dari {{ $milestoneCount }} milestone
+    </x-stat>
+    @if ($access['employees'])
+        <x-stat label="Karyawan aktif" icon="users" :value="$teamCount" :href="$page('employees')" :order="1">Penugasan project</x-stat>
+    @endif
+    @if ($access['assets'])
+        <x-stat label="Aset siap/pakai" icon="box" :value="$assetCount" :href="$page('assets')" :order="2">Unit teralokasi</x-stat>
+    @endif
+    @if ($access['finance'])
+        <x-stat label="Pagu anggaran" icon="wallet" prefix="Rp" suffix="jt" :value="$format($project->budget)" :href="$page('finance')" :order="3">{{ $money($project->budget) }}</x-stat>
+        <x-stat label="Beban aktual" icon="report" prefix="Rp" suffix="jt" :value="$format($expense)" :href="$page('finance')" :order="4">{{ $money($expense) }} terposting</x-stat>
+        <x-stat label="Kas keluar" icon="bank" prefix="Rp" suffix="jt" :value="$format($cashOut)" :href="$page('finance')" :order="5">{{ $money($cashOut) }} · operasi & investasi</x-stat>
+    @endif
+</section>
+
+<div class="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <section class="panel min-w-0">
+        <div class="panel-head"><h2 class="panel-title">Profil Project</h2><x-icon name="flow" class="size-4 text-fiber" /></div>
+        <dl class="grid gap-3 p-4 text-sm sm:grid-cols-2">
+            <div><dt class="text-muted">Client</dt><dd class="font-semibold">{{ $project->displayedClient() ?: '—' }}</dd></div>
+            <div><dt class="text-muted">Jenis Project</dt><dd class="font-semibold">{{ $project->projectType?->label ?? '—' }}</dd></div>
+            <div>
+                <dt class="text-muted">Lokasi Project</dt>
+                <dd class="mt-0.5 font-semibold">
+                    @if ($project->workSites->count() > 1)
+                        <ul class="flex flex-wrap gap-1.5">
+                            @foreach ($project->workSites as $site)
+                                <li class="rounded bg-mist px-2 py-0.5 text-xs font-semibold ring-1 ring-line-2">{{ $site->name }}</li>
+                            @endforeach
+                        </ul>
+                    @else
+                        {{ $project->displayedLocation() ?: '—' }}
+                    @endif
+                </dd>
+            </div>
+            @if ($project->description)
+                <div class="sm:col-span-2"><dt class="text-muted">Ruang lingkup</dt><dd class="mt-1 whitespace-pre-line">{{ $project->description }}</dd></div>
+            @endif
+        </dl>
+    </section>
+    <section class="panel min-w-0">
+        <div class="panel-head"><h2 class="panel-title">Jadwal & realisasi</h2><a class="btn" href="{{ $page('timeline') }}"><x-icon name="calendar" class="size-4" />Buka Timeline</a></div>
+        <div class="space-y-4 p-4 text-sm">
+            <dl class="grid gap-3 sm:grid-cols-2">
+                <div><dt class="text-muted">Mulai</dt><dd class="font-semibold">{{ $project->starts_on->translatedFormat('j M Y') }}</dd></div>
+                <div><dt class="text-muted">Target selesai</dt><dd class="font-semibold">{{ $project->ends_on?->translatedFormat('j M Y') ?? 'Belum ditentukan' }}</dd></div>
+            </dl>
+            <div>
+                <div class="mb-1.5 flex items-center justify-between gap-2"><span>Milestone selesai</span><strong class="num">{{ $done }} / {{ $milestoneCount }}</strong></div>
+                <div class="flex h-2.5 rounded-full bg-mist ring-1 ring-line-2" role="progressbar" aria-label="Milestone selesai"
+                    aria-valuenow="{{ $progress }}" aria-valuetext="{{ $done }} / {{ $milestoneCount }} ({{ $progress }}%)">
+                    <span class="rounded-full bg-fiber" style="width: {{ $progress }}%"></span>
+                </div>
+            </div>
+            @if ($quote !== null)
+                <div>
+                    <div class="mb-1.5 flex items-center justify-between gap-2"><span>Realisasi pagu</span><strong class="num">{{ $quote }}%</strong></div>
+                    <div class="flex h-2.5 rounded-full bg-mist ring-1 ring-line-2" aria-hidden="true"><span @class(['rounded-full', 'bg-danger' => $quote > 100, 'bg-ok' => $quote <= 100]) style="width: {{ min(100, max(0, $quote)) }}%"></span></div>
+                </div>
+            @endif
+        </div>
+    </section>
+</div>

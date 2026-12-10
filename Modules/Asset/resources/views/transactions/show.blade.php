@@ -13,22 +13,25 @@
         $key === 'out.disposal' => 'Berita acara penghapusan aset',
         default => $typeLabel.': '.mb_strtolower($reasons[$transaction->reason] ?? ''),
     };
+    $previousHolders = $key === 'assignment.return' ? $transaction->lines->pluck('employeeBefore')->filter()->unique('id') : collect();
+    $employee = $transaction->employee ?? ($previousHolders->count() === 1 ? $previousHolders->first() : null);
     $parties = array_filter([
         'Tanggal' => $transaction->transacted_on->translatedFormat('l, j F Y'),
         'Alasan' => $reasons[$transaction->reason] ?? null,
-        'Cabang' => $transaction->branch?->name,
+        (match ($key) { 'assignment.assign' => 'Diambil dari', 'assignment.return' => 'Dikembalikan ke', default => 'Cabang' }) => $transaction->branch?->name,
         'Cabang tujuan' => $transaction->destination?->name,
-        'Karyawan' => $transaction->employee ? $transaction->employee->full_name.' ('.$transaction->employee->employee_number.')' : null,
-        'Jabatan' => $transaction->employee ? trim(($transaction->employee->job_title ?? '').($transaction->employee->unit ? ', '.$transaction->employee->unit->name : ''), ', ') : null,
+        'Karyawan' => $employee ? $employee->full_name.' ('.$employee->employee_number.')' : $previousHolders->map(fn ($holder) => $holder->full_name.' ('.$holder->employee_number.')')->join(', '),
+        'Jabatan' => $employee ? trim(($employee->job_title ?? '').($employee->unit ? ', '.$employee->unit->name : ''), ', ') : null,
         'Pihak lain' => $transaction->counterparty,
         'Referensi' => $transaction->reference,
+        'Project' => \App\Models\Project::available(auth()->user()) ? $transaction->project?->label : null,
         'Dicatat oleh' => $transaction->author?->name,
     ]);
     $showValueChange = $key === 'adjustment.value';
     $signatures = match ($transaction->type) {
         'assignment' => $transaction->reason === 'assign'
             ? [['Diserahkan oleh', $transaction->author?->name], ['Diterima oleh', $transaction->employee?->full_name], ['Mengetahui', 'Atasan karyawan']]
-            : [['Dikembalikan oleh', $transaction->employee?->full_name ?? 'Karyawan'], ['Diterima oleh', $transaction->author?->name], ['Mengetahui', 'Kepala gudang']],
+            : [['Dikembalikan oleh', $employee?->full_name ?? 'Karyawan'], ['Diterima oleh', $transaction->author?->name], ['Mengetahui', 'Kepala gudang']],
         'lost' => [['Pelapor', $transaction->employee?->full_name ?? 'Pemakai'], ['Diperiksa oleh', $transaction->author?->name], ['Disetujui', 'Finance']],
         'out' => [['Dikeluarkan oleh', $transaction->author?->name], ['Diterima oleh', $transaction->counterparty ?? $transaction->destination?->name ?? ''], ['Mengetahui', 'Kepala gudang']],
         default => [['Dibuat oleh', $transaction->author?->name], ['Diperiksa oleh', ''], ['Mengetahui', 'Finance']],
@@ -60,7 +63,7 @@
                             $change = array_filter([
                                 $line->status_before && $line->status_before !== $line->status_after ? (Asset::STATUSES[$line->status_before] ?? '').' → '.(Asset::STATUSES[$line->status_after] ?? '') : (! $line->status_before ? Asset::STATUSES[$line->status_after] ?? null : null),
                                 $line->branch_before_id && $line->branch_before_id !== $line->branch_after_id ? $branchNames[$line->branch_before_id].' → '.$branchNames[$line->branch_after_id] : null,
-                                $line->condition_before !== $line->condition_after ? 'Kondisi '.mb_strtolower(Asset::CONDITIONS[$line->condition_after] ?? '') : null,
+                                ($transaction->type === 'assignment' || $line->condition_before !== $line->condition_after) && $line->condition_after ? 'Kondisi '.mb_strtolower(Asset::CONDITIONS[$line->condition_after] ?? '') : null,
                             ]);
                         @endphp
                         <tr>

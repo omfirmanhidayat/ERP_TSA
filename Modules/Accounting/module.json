@@ -1,0 +1,11 @@
+{
+    "name": "Accounting",
+    "alias": "accounting",
+    "label": "Accounting",
+    "summary": "Buku besar, utang, piutang, kas, pajak, anggaran, dan laporan keuangan.",
+    "icon": "bank",
+    "permission": "accounting.view",
+    "priority": 3,
+    "providers": [],
+    "files": []
+}

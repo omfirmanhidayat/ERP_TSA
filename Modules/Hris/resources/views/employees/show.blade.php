@@ -15,13 +15,16 @@
     }
     $work['Jam kerja'] = $employee->shift ? $employee->shift->name.', '.$employee->shift->hours().', '.$employee->shift->dayRange() : 'Mengikuti jam kerja utama';
     $work['Lokasi absen'] = $employee->currentSites->pluck('name')->join(', ');
+    if ($employee->relationLoaded('projects')) {
+        $work['Project'] = $employee->projects->pluck('label')->join(', ');
+    }
 
     $sections = ['Pekerjaan' => $work, 'Kontak' => ['Telepon' => $employee->phone, 'Email' => $employee->email]];
     if ($private) {
         $sections['Kontak']['Alamat'] = $employee->address;
         $sections['Data pribadi'] = [
             'NIK' => $employee->identity_number,
-            'Tanggal lahir' => $employee->birth_date ? $employee->birth_date->translatedFormat('j F Y').' ('.$employee->birth_date->age.' th)' : null,
+            'Tanggal lahir' => auth()->user()->can('hris.employee.view') && $employee->birth_date ? $employee->birth_date->translatedFormat('j F Y').' ('.$employee->birth_date->age.' th)' : null,
             'Jenis kelamin' => Employee::GENDERS[$employee->gender] ?? null,
         ];
         $sections['Pajak, BPJS, rekening'] = [
@@ -53,6 +56,7 @@
             @can('update', $employee)
                 <a href="{{ route('hris.employees.edit', $employee) }}" class="btn"><x-icon name="edit" class="size-4" />Ubah data</a>
             @endcan
+            @if (auth()->id() === $employee->user_id)<a href="{{ route('hris.me.profile') }}" class="btn"><x-icon name="edit" class="size-4" />Ubah kontak &amp; data pribadi</a>@endif
             @can('delete', $employee)
                 <form method="POST" action="{{ route('hris.employees.destroy', $employee) }}" data-confirm="Hapus {{ $employee->full_name }} dari daftar karyawan? Akun login dan role-nya ikut dihapus. Riwayat absensi, pengajuan, dan slip gaji tetap tersimpan." data-confirm-button="Hapus karyawan">@csrf @method('DELETE')<button class="btn text-danger"><x-icon name="trash" class="size-4" />Hapus</button></form>
             @endcan

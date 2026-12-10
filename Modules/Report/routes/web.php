@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\Report\AttendanceReportController;
 use App\Http\Controllers\Report\CashPayrollReportController;
 use App\Http\Controllers\Report\OrganizationReportController;
@@ -12,6 +13,7 @@ Route::permanentRedirect('/report/activity', '/superuser/activity');
 
 Route::middleware(['auth', 'can:report.access'])->prefix('report')->name('report.')->group(function () {
     Route::get('/', ReportHomeController::class)->name('index');
+    Route::get('/projects', [ProjectController::class, 'report'])->middleware(['employee.active', 'can:project.view'])->name('projects');
 
     Route::middleware('can:report.organization.view')->group(function () {
         Route::get('/ranks', [OrganizationReportController::class, 'ranks'])->name('ranks');

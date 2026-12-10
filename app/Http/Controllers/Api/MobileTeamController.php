@@ -7,6 +7,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Services\AttendanceBoard;
 use App\Services\AttendanceCorrections;
+use App\Services\EmployeeRequestAccess;
 use App\Services\EmployeeRequests;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -84,10 +85,10 @@ class MobileTeamController extends Controller
     }
 
     /** Supporting document of a request waiting for this user, or of their own request. */
-    public function attachment(Request $request, string $type, int $id, EmployeeRequests $requests): StreamedResponse
+    public function attachment(Request $request, string $type, int $id, EmployeeRequests $requests, EmployeeRequestAccess $access): StreamedResponse
     {
         $row = DB::table(EmployeeRequests::TABLES[$type])->find($id);
-        $mayOpen = $row && ($request->user()->employee?->id === $row->employee_id
+        $mayOpen = $row && ($request->user()->employee?->id === $row->employee_id || $access->canViewEmployee($request->user(), $type, $row->employee_id)
             || $requests->pendingFor($request->user())->contains(fn (object $item) => $item->type === $type && $item->request->id === $id));
         abort_unless($mayOpen && $row->attachment_path && Storage::disk('local')->exists($row->attachment_path), 404, 'Lampiran tidak ditemukan.');
 

@@ -16,6 +16,7 @@ class PayrollCalculator
     /**
      * @param array{
      *   components: list<array{code:string, label:string, type:string, calculation:string, amount:float, taxable:bool, fixed_wage:bool, component_id?:int}>,
+     *   wo_bonus?: ?array{base_salary:?int, amount:int, detail:array},
      *   paid_days: int, attended_days: int, full_days: int,
      *   overtime?: list<array{date?:string, hours:float, day_type:string}>,
      *   cash_advances?: list<array{repayment_ids:list<int>, label:string, amount:float}>,
@@ -39,14 +40,24 @@ class PayrollCalculator
         $gross = $taxable = 0;
         $fixedWage = $totalWage = 0.0;
         $otherDeductions = [];
-        foreach ($input['components'] as $component) {
+        $wo = $input['wo_bonus'] ?? null;
+        $tierBase = $wo['base_salary'] ?? null;
+        $components = $input['components'];
+        if ($tierBase !== null && ! in_array('BASIC_SALARY', array_column($components, 'code'), true)) {
+            array_unshift($components, ['code' => 'BASIC_SALARY', 'label' => 'Gaji Pokok', 'type' => 'earning',
+                'amount' => $tierBase, 'calculation' => 'fixed', 'taxable' => true, 'fixed_wage' => true]);
+        }
+        foreach ($components as $component) {
+            $usesTier = $tierBase !== null && $component['code'] === 'BASIC_SALARY';
             $daily = $component['calculation'] === 'daily';
-            $monthly = $component['amount'] * ($daily ? $fullDays : 1);
-            $days = $daily && ! $component['fixed_wage'] ? $attendedDays : $paidDays;
+            $monthly = $usesTier ? $tierBase : $component['amount'] * ($daily ? $fullDays : 1);
+            $days = $usesTier ? $fullDays : ($daily && ! $component['fixed_wage'] ? $attendedDays : $paidDays);
             $amount = (int) round($monthly * $days / $fullDays);
             $line = $this->line($component['code'], $component['label'], $component['type'], $amount, [
-                'rate' => $component['amount'], 'per' => $daily ? 'day' : 'month', 'days' => $days, 'full_days' => $fullDays,
-            ], $component['component_id'] ?? null);
+                'rate' => $usesTier ? $tierBase : $component['amount'], 'per' => $daily && ! $usesTier ? 'day' : 'month', 'days' => $days, 'full_days' => $fullDays,
+            ] + ($usesTier ? [
+                'wo_tier' => $wo['detail']['tier'], 'wo_team' => $wo['detail']['team'] ?? null, 'wo_project' => $wo['detail']['project'] ?? null,
+            ] : []), $component['component_id'] ?? null);
             if ($component['type'] === 'deduction') {
                 $otherDeductions[] = $line;
 
@@ -66,7 +77,13 @@ class PayrollCalculator
             $taxable += $overtime['amount'];
         }
 
-        $contributions = $paidDays > 0 && ($input['bpjs_applies'] ?? true) ? $this->bpjs($fixedWage, $input) : [];
+        if (($wo['amount'] ?? 0) > 0 || ($tierBase !== null && ($wo['detail']['bonus_mode'] ?? 'tier') !== 'none')) {
+            $lines[] = $this->line('WO_BONUS', 'Bonus WO', 'earning', $wo['amount'], $wo['detail']);
+            $gross += $wo['amount'];
+            $taxable += $wo['amount'];
+        }
+
+        $contributions = ($paidDays > 0 || $tierBase > 0) && ($input['bpjs_applies'] ?? true) ? $this->bpjs($fixedWage, $input) : [];
         $employee = array_values(array_filter($contributions, fn (array $line) => $line['component_type'] === 'deduction'));
         $employer = array_values(array_filter($contributions, fn (array $line) => $line['component_type'] === 'employer'));
         $taxable += array_sum(array_map(fn (array $line) => in_array($line['code'], ['BPJS_HEALTH_EMPLOYER', 'JKK_EMPLOYER', 'JKM_EMPLOYER'], true) ? $line['amount'] : 0, $employer));

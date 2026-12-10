@@ -2,7 +2,6 @@
     use App\Services\EmployeeRequests;
     use Illuminate\Support\Carbon;
     $isRequest = $type !== null;
-    $canManage = auth()->user()->can($isRequest ? 'hris.attendance.manage' : 'hris.settings.manage');
     $employeeOptions = $employees->mapWithKeys(fn ($employee) => [$employee->id => $employee->full_name.' ('.$employee->employee_number.')']);
     $typeOptions = $types->mapWithKeys(fn ($type) => [$type->id => $type->name.(isset($type->rule) ? ' · '.mb_strtolower($type->rule) : '').(($type->requires_attachment ?? false) ? ' (wajib lampiran)' : '')]);
     $date = fn ($value) => $value ? Carbon::parse($value)->translatedFormat('j M Y') : '–';
@@ -17,6 +16,10 @@
     </x-page-head>
 
     <div class="panel">
+        <form method="GET" class="flex flex-wrap gap-2 border-b border-line-2 px-4 py-3" role="search">
+            <x-input name="q" type="search" :value="$search" :placeholder="$isRequest ? 'Nama, NIP, atau alasan' : 'Nama atau kode unit'" aria-label="Cari" maxlength="100" class="input-sm max-w-sm" />
+            <button class="btn" type="submit">Cari</button>
+        </form>
         <div class="table-wrap">
             <table class="table">
                 @if ($isRequest)

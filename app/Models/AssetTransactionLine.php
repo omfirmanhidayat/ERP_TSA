@@ -10,7 +10,7 @@ class AssetTransactionLine extends Model
 {
     protected $fillable = [
         'asset_transaction_id', 'asset_id', 'status_before', 'status_after', 'branch_before_id', 'branch_after_id', 'condition_before', 'condition_after',
-        'employee_before_id', 'employee_after_id', 'value_before', 'value_after', 'amount',
+        'employee_before_id', 'employee_after_id', 'value_before', 'value_after', 'amount', 'project_id',
     ];
 
     protected function casts(): array
@@ -21,6 +21,16 @@ class AssetTransactionLine extends Model
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class);
+    }
+
+    public function employeeBefore(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'employee_before_id');
+    }
+
+    public function branchAfter(): BelongsTo
+    {
+        return $this->belongsTo(AssetBranch::class, 'branch_after_id');
     }
 
     public function transaction(): BelongsTo

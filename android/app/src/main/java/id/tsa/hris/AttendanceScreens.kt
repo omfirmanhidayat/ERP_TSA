@@ -246,11 +246,12 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
     /** Requests and the employee's own pages as icon tiles. */
     private fun menu(profile: Profile) {
-        val tiles = RequestType.entries.map { type -> MenuTile(type.label, type.icon, "Ajukan ${type.label}") { app.show(app.requestForm(type)) } } +
+        val tiles = RequestType.entries.filter { it != RequestType.ASSET || profile.requestsOwnAssets }
+            .map { type -> MenuTile(type.label, type.icon, "Ajukan ${type.label}") { app.show(app.requestForm(type)) } } +
             listOfNotNull(
                 MenuTile("Kehadiran", R.drawable.ic_calendar, "Kehadiran saya") { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } },
                 MenuTile("Slip gaji", R.drawable.ic_receipt) { app.visit(Tab.PAYSLIPS) { PayslipsScreen(app) } },
-                MenuTile("Aset saya", R.drawable.ic_tag) { app.show(MyAssetsScreen(app)) }.takeIf { Tab.ASSETS !in profile.tabs },
+                MenuTile("Aset saya", R.drawable.ic_tag) { app.show(MyAssetsScreen(app)) }.takeIf { profile.seesOwnAssets && Tab.ASSETS !in profile.tabs },
             )
         content.put(app.panel {
             head("Menu")

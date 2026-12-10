@@ -1,5 +1,7 @@
 package id.tsa.hris
 
+import org.json.JSONObject
+
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
@@ -139,17 +141,18 @@ class AccountScreen(app: MainActivity) : Screen(app, "Akun") {
                 "Kontrak sampai" to employee.text("contract_ends"), "Jadwal" to employee.text("shift"),
             ))
             section("Kontak dan gaji", listOf(
-                "Telepon" to employee.text("phone"), "Email" to employee.text("email"),
+                "Nama panggilan" to employee.text("preferred_name"), "Telepon" to employee.text("phone"), "Email" to employee.text("email"),
+                "Alamat" to employee.text("address"),
                 "Rekening gaji" to employee.text("bank"), "Status PTKP" to employee.text("tax_status"),
             ))
-            content.put(app.label("Ada yang salah? Minta HR memperbaikinya.", 13f, color = R.color.muted), top = 10)
+            content.put(app.button("Ubah kontak & data pribadi", ButtonKind.PRIMARY) { app.show(PersonalProfileScreen(app, employee)) }, top = 12)
         }
         section("Akun", listOf("Username" to profile.username, "Versi aplikasi" to BuildConfig.VERSION_NAME, "Server" to app.session.server.takeIf { BuildConfig.DEBUG }))
         content.put(app.panel {
             put(app.item("Ganti password", "Berlaku juga untuk web", lead = app.icon(R.drawable.ic_key, R.color.muted)) { app.show(PasswordScreen(app)) })
             line()
             put(app.item("Notifikasi", if (profile.unread > 0) "${profile.unread} belum dibaca" else "Persetujuan, keputusan, aset, gaji", lead = app.icon(R.drawable.ic_bell, R.color.muted)) { app.show(NotificationsScreen(app)) })
-            if (profile.hasEmployee && Tab.ASSETS !in profile.tabs) {
+            if (profile.seesOwnAssets && Tab.ASSETS !in profile.tabs) {
                 line()
                 put(app.item("Aset saya", "Barang yang Anda pegang, minta barang baru", lead = app.icon(R.drawable.ic_box, R.color.muted)) { app.show(MyAssetsScreen(app)) })
             }
@@ -176,6 +179,29 @@ class AccountScreen(app: MainActivity) : Screen(app, "Akun") {
 
     /** The phone forgets the account even when the server cannot be told. */
     private fun signOut() = app.background({ runCatching { app.api.post("/logout") } }) { app.leave() }
+}
+
+class PersonalProfileScreen(app: MainActivity, private val employee: JSONObject) : FormScreen(app, "Ubah data pribadi", "Simpan data") {
+    override fun build() {
+        fun text(key: String, name: String, type: Int = InputType.TYPE_CLASS_TEXT, lines: Int = 1) =
+            TextField(app, key, name, type = type, lines = lines).apply { input.setText(employee.text(key).orEmpty()) }
+
+        fields += listOf(
+            text("preferred_name", "Nama panggilan"),
+            text("phone", "Nomor HP / WhatsApp", InputType.TYPE_CLASS_PHONE),
+            text("email", "Email pribadi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
+            text("address", "Alamat", lines = 3),
+            ChoiceField(app, "gender", "Jenis kelamin", listOf("" to "Belum diisi", "male" to "Laki-laki", "female" to "Perempuan"), employee.text("gender")),
+        )
+        ready(app.notice("Perubahan tanggal lahir, NIK, dan rekening gaji ditangani oleh HR.", Tone.INFO))
+    }
+
+    override fun submit(): String = app.api.post("/profile", fields.associate { it.key to it.value }).text("message") ?: "Data pribadi disimpan."
+
+    override fun finished() {
+        super.finished()
+        app.refreshProfile()
+    }
 }
 
 /** Change the password from the phone. Other phones signed in to this account are signed out. */

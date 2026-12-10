@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Asset;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssetTransaction;
+use App\Services\AssetAccess;
 use App\Services\AssetLedger;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -18,7 +19,7 @@ class AssetDepreciationController extends Controller
 
     public function index(Request $request): View
     {
-        Gate::authorize('asset.view');
+        abort_unless(AssetAccess::depreciation($request->user()), 403);
         $latest = AssetTransaction::where('type', 'depreciation')->orderByDesc('period_code')->first();
         $next = $latest ? CarbonImmutable::createFromFormat('!Y-m', $latest->period_code)->addMonth() : CarbonImmutable::today()->startOfMonth();
         $month = preg_match('/^\d{4}-\d{2}$/', (string) $request->query('month')) ? CarbonImmutable::createFromFormat('!Y-m', $request->query('month')) : $next;
@@ -33,7 +34,7 @@ class AssetDepreciationController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        Gate::authorize('asset.depreciation');
+        Gate::authorize('asset.depreciation.post');
         $data = $request->validate(['month' => ['required', 'date_format:Y-m']]);
         $transaction = $this->ledger->depreciate(CarbonImmutable::createFromFormat('!Y-m', $data['month']), $request->user());
 
@@ -42,7 +43,7 @@ class AssetDepreciationController extends Controller
 
     public function destroy(AssetTransaction $transaction): RedirectResponse
     {
-        Gate::authorize('asset.depreciation');
+        Gate::authorize('asset.depreciation.reverse');
         $this->ledger->reverseDepreciation($transaction);
 
         return redirect()->route('asset.depreciation')->with('status', 'Depresiasi '.$transaction->transacted_on->translatedFormat('F Y').' dibatalkan.');

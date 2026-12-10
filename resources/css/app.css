@@ -4,6 +4,28 @@
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../Modules/**/*.blade.php';
 
+:root[data-theme-reveal]::view-transition-group(root),
+:root[data-theme-reveal]::view-transition-old(root),
+:root[data-theme-reveal]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+:root[data-theme-reveal]::view-transition-new(root) {
+    animation: theme-reveal 660ms cubic-bezier(0.32, 0.72, 0.2, 1) both;
+}
+
+:root[data-theme-reveal] *,
+:root[data-theme-reveal] *::before,
+:root[data-theme-reveal] *::after {
+    transition: none !important;
+}
+
+@keyframes theme-reveal {
+    from { clip-path: circle(0 at var(--reveal-x) var(--reveal-y)); }
+    to { clip-path: circle(var(--reveal-radius) at var(--reveal-x) var(--reveal-y)); }
+}
+
 /* Bahasa desain mengikuti DESIGN.md (gaya lab riset DeepSeek): kanvas putih hangat #f9f8f8 dengan langit biru pucat
    dan kisi samar, kaca beku (glass) untuk header, menu, dan kartu, satu warna kobalt untuk aksi utama,
    judul Montserrat 400 yang ringan di atas teks DM Sans 400/500 (tanpa tebal 700), tombol pill.
@@ -429,7 +451,7 @@ img.logo-dark {
     .nav-group {
         display: grid;
         grid-template-rows: 1fr;
-        transition: grid-template-rows 0.28s var(--ease-out), opacity 0.22s ease, visibility 0.28s;
+        transition: grid-template-rows 0.32s var(--ease-out), opacity 0.24s ease, visibility 0.32s;
     }
     .nav-group-inner {
         @apply grid min-h-0 gap-0.5 overflow-hidden;
@@ -476,6 +498,11 @@ img.logo-dark {
 
     /* Menu samping diciutkan (layar lebar): hanya ikon, judul grup jadi garis, angka jadi lencana kecil */
     @media (width >= 64rem) {
+        :root[data-nav-collapsed] .sidebar .nav-section[data-closed] .nav-group {
+            grid-template-rows: 1fr;
+            opacity: 1;
+            visibility: visible;
+        }
         :root[data-nav-collapsed] .sidebar .nav-label {
             @apply sr-only;
         }
@@ -998,6 +1025,26 @@ dialog.nudge {
     }
 }
 
+@media print {
+    body:has(.accounting-print),
+    .accounting-print {
+        background: white !important;
+        color: black !important;
+        box-shadow: none !important;
+    }
+    body:has(.accounting-print) > :not(main),
+    body:has(.accounting-print) main .announcement {
+        display: none !important;
+    }
+    body:has(.accounting-print) main { min-height: 0; }
+    .accounting-print :is(.text-ink, .text-muted, .text-fiber-ink) { color: black !important; }
+    .accounting-print .table-wrap { overflow: visible; }
+    .accounting-print thead { display: table-header-group; }
+    .accounting-print :is(tr, .accounting-letterhead, .accounting-print-total) { break-inside: avoid; }
+    .accounting-print .table :is(th, td) { color: black; }
+    .accounting-print .accounting-letterhead { border-bottom-color: #152443; }
+}
+
 /* Diagram database di portal superuser: kotak tabel dan garis relasi, seperti ERD alat database. */
 .er-stage {
     position: relative;
@@ -1185,42 +1232,73 @@ dialog.nudge {
     }
 }
 
-/* Halaman masuk: kedua formulir di sel yang sama (tinggi kartu tidak berubah); yang aktif bergeser masuk,
-   yang lain memudar ke samping. Penanda biru di rel ikut meluncur ke tab yang dipilih. */
+/* The two forms and illustrations share grid cells so the transition keeps the card stable. */
 .login-panes {
     display: grid;
+    isolation: isolate;
+}
+.login-pane,
+.login-scene {
+    grid-area: 1 / 1;
 }
 .login-pane {
-    grid-area: 1 / 1;
-    transition:
-        opacity 0.35s ease,
-        transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
-        visibility 0.5s;
+    position: relative;
+    background: var(--color-surface);
 }
-.login-pane:not(.is-active) {
-    opacity: 0;
+.login-pane:not(.is-active),
+.login-visual:not([data-mode="password"]) [data-scene="password"],
+.login-visual[data-mode="password"] [data-scene="login"] {
     visibility: hidden;
     pointer-events: none;
 }
-.login-pane[data-login-pane="login"]:not(.is-active) {
-    transform: translateX(-36px);
+.login-visual-art {
+    background: linear-gradient(#1a2233, #05070a);
 }
-.login-pane[data-login-pane="password"]:not(.is-active) {
-    transform: translateX(36px);
+.login-scene[data-scene="password"] .login-visual-pan {
+    transform: scale(1.18) translate3d(-4%, -6%, 0);
+    filter: brightness(0.78) saturate(0.85);
 }
-.login-pane.is-active > * {
-    animation: login-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+.login-scene[data-scene="password"] .login-visual-tint {
+    background: radial-gradient(120% 80% at 80% 10%, color-mix(in srgb, var(--color-fiber) 32%, transparent), transparent 65%);
 }
-.login-pane.is-active > :nth-child(2) { animation-delay: 40ms; }
-.login-pane.is-active > :nth-child(3) { animation-delay: 80ms; }
-.login-pane.is-active > :nth-child(4) { animation-delay: 120ms; }
-.login-pane.is-active > :nth-child(5) { animation-delay: 160ms; }
-@keyframes login-in {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
+
+@media (prefers-reduced-motion: no-preference) {
+    .login-panes:has(.is-panning-in) {
+        overflow: clip;
+    }
+    :is(.login-pane, .login-scene).is-panning-in,
+    .login-pane.is-panning-out,
+    .login-visual [data-scene].is-panning-out {
+        visibility: visible;
+        animation-timing-function: cubic-bezier(0.36, 0.02, 0.22, 1);
+        animation-fill-mode: both;
+    }
+    :is([data-login-pane="password"], [data-scene="password"]) {
+        --login-pan-direction: -1;
+    }
+    :is(.login-pane, .login-scene).is-panning-in {
+        animation-name: login-pan-in;
+        animation-duration: 720ms;
+        animation-delay: 40ms;
+        z-index: 1;
+    }
+    .login-pane.is-panning-out,
+    .login-visual [data-scene].is-panning-out {
+        pointer-events: none;
+        animation-name: login-pan-out;
+        animation-duration: 460ms;
     }
 }
+
+@keyframes login-pan-in {
+    from { transform: translateY(calc(2rem * var(--login-pan-direction, 1))); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+@keyframes login-pan-out {
+    from { transform: translateY(0); opacity: 1; }
+    to { transform: translateY(calc(1rem * var(--login-pan-direction, 1))); opacity: 0; }
+}
+
 .login-indicator {
     position: absolute;
     display: none;
@@ -1238,97 +1316,71 @@ dialog.nudge {
 .login-rail.has-indicator .login-tab.is-active::before {
     display: none;
 }
-/* Pilihan tampilan di rel: pil tegak yang ramping dan tinggi */
+/* Indikator tema mengikuti urutan Terang, Gelap, dan Ikuti perangkat. */
 .login-theme {
+    --theme-index: 2;
+    --theme-width: 2.25rem;
+    --theme-height: 2.75rem;
+    --theme-gap: 0.375rem;
+    --theme-padding: 0.3rem;
+    --theme-step-x: 0px;
+    --theme-step-y: calc(var(--theme-height) + var(--theme-gap));
+    position: relative;
+    isolation: isolate;
     flex-direction: column;
-    gap: 0.375rem;
-    padding: 0.3rem !important;
+    gap: var(--theme-gap);
+    padding: var(--theme-padding) !important;
     border-radius: 9999px !important;
 }
+:root[data-theme-choice="light"] .login-theme {
+    --theme-index: 0;
+}
+:root[data-theme-choice="dark"] .login-theme {
+    --theme-index: 1;
+}
+.login-theme::before {
+    content: "";
+    position: absolute;
+    top: var(--theme-padding);
+    left: var(--theme-padding);
+    width: var(--theme-width);
+    height: var(--theme-height);
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--color-fiber) 14%, var(--color-surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-fiber) 32%, var(--color-line-2));
+    pointer-events: none;
+    transform: translate(calc(var(--theme-index) * var(--theme-step-x)), calc(var(--theme-index) * var(--theme-step-y)));
+    transition: transform 360ms cubic-bezier(0.24, 0.72, 0.24, 1);
+}
 .login-theme button {
-    width: 2.25rem;
-    height: 2.75rem !important;
+    position: relative;
+    width: var(--theme-width);
+    height: var(--theme-height) !important;
     flex: none !important;
     padding: 0 !important;
     border-radius: 9999px !important;
 }
+.login-theme button[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
+    color: var(--color-ink);
+}
 @media (width < 48rem) {
     .login-theme {
+        --theme-height: 2.25rem;
+        --theme-step-x: calc(var(--theme-width) + var(--theme-gap));
+        --theme-step-y: 0px;
         flex-direction: row;
-    }
-    .login-theme button {
-        height: 2.25rem !important;
     }
 }
 @media (prefers-reduced-motion: reduce) {
-    .login-pane,
-    .login-pane.is-active > *,
+    .login-theme::before,
     .login-indicator,
-    .login-visual-pan,
-    .login-visual-tint,
-    .login-scene,
-    .login-step,
-    .login-lock::before {
-        transition: none !important;
-        animation: none !important;
+    .login-lock::before,
+    .login-lock::after {
+        transition: none;
+        animation: none;
     }
-}
-
-/* Panel gambar halaman masuk: saat pindah ke Ganti password, gambar bergeser dan membesar pelan (tidak melompat,
-   karena geseran ada di bungkusnya sementara zoom halus tetap berjalan di gambarnya), warna biru merembes masuk,
-   dan teks berganti satu per satu. */
-.login-visual-pan {
-    transition:
-        transform 1.6s cubic-bezier(0.22, 1, 0.36, 1),
-        filter 1.6s ease;
-    will-change: transform;
-}
-.login-visual[data-mode="password"] .login-visual-pan {
-    transform: scale(1.18) translate3d(-4%, -6%, 0);
-    filter: brightness(0.78) saturate(0.85);
-}
-.login-visual-tint {
-    opacity: 0;
-    background:
-        radial-gradient(120% 80% at 80% 10%, color-mix(in srgb, var(--color-fiber) 55%, transparent), transparent 60%),
-        radial-gradient(90% 60% at 10% 100%, color-mix(in srgb, var(--color-fiber) 30%, transparent), transparent 70%);
-    transition: opacity 1.2s ease;
-}
-.login-visual[data-mode="password"] .login-visual-tint {
-    opacity: 0.55;
-}
-.login-scene {
-    grid-area: 1 / 1;
-    transition: visibility 0s 0.6s;
-}
-.login-step {
-    transition:
-        opacity 0.45s ease,
-        transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.login-visual:not([data-mode="password"]) [data-scene="password"],
-.login-visual[data-mode="password"] [data-scene="login"] {
-    visibility: hidden;
-    pointer-events: none;
-}
-.login-visual:not([data-mode="password"]) [data-scene="password"] :is(.login-step, .rise),
-.login-visual[data-mode="password"] [data-scene="login"] :is(.login-step, .rise) {
-    opacity: 0;
-    transform: translateY(-14px);
-    transition-delay: 0s;
-}
-.login-visual[data-mode="password"] [data-scene="password"],
-.login-visual:not([data-mode="password"]) [data-scene="login"] {
-    transition-delay: 0s;
-}
-.login-visual[data-mode="password"] [data-scene="password"] .login-step,
-.login-visual:not([data-mode="password"]) [data-scene="login"] .login-step {
-    transition-delay: calc(0.25s + var(--step, 0) * 0.09s);
-}
-.login-scene .rise {
-    transition:
-        opacity 0.45s ease 0.25s,
-        transform 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
 }
 .login-lock {
     position: relative;

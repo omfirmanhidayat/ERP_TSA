@@ -7,6 +7,7 @@ use App\Services\Branding;
 use App\Services\DatabaseBrowser;
 use App\Services\MobileAppRelease;
 use App\Services\ModuleRegistry;
+use App\Services\ProjectRequirements;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,6 +21,23 @@ class SuperuserSystemController extends Controller
     public function modules(ModuleRegistry $modules): View
     {
         return view('superuser.modules', ['modules' => $modules->all()]);
+    }
+
+    public function projectOptions(ProjectRequirements $settings): View
+    {
+        return view('superuser.project-options', compact('settings'));
+    }
+
+    public function updateProjectOptions(Request $request, ProjectRequirements $settings): RedirectResponse
+    {
+        $flows = array_keys(ProjectRequirements::FORMS);
+        $rules = ['modes' => ['required', 'array:'.implode(',', $flows)]];
+        foreach ($flows as $flow) {
+            $rules['modes.'.$flow] = ['required', Rule::in(['required', 'optional'])];
+        }
+        $settings->save($request->validate($rules)['modes']);
+
+        return back()->with('status', 'Pengaturan pilihan project disimpan.');
     }
 
     public function updateModules(Request $request, ModuleRegistry $modules): RedirectResponse

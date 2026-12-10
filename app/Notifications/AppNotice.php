@@ -11,7 +11,7 @@ use Illuminate\Notifications\Notification;
 class AppNotice extends Notification
 {
     /**
-     * @param  string  $target  the app screen to open: approvals, requests, assets, payslips, attendance
+     * @param  string  $target  the app screen to open: approvals, requests, assets, payslips, attendance, team
      */
     public function __construct(
         public readonly string $title,

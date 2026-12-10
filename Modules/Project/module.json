@@ -1,0 +1,11 @@
+{
+    "name": "Project",
+    "alias": "project",
+    "label": "Project",
+    "summary": "Portofolio proyek, tim, aset, milestone, persediaan, dan realisasi biaya.",
+    "icon": "flow",
+    "permission": "project.view",
+    "priority": 4,
+    "providers": [],
+    "files": []
+}

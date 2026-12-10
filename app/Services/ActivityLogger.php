@@ -31,6 +31,36 @@ class ActivityLogger
      * @var array<string, array{0:string, 1:string, 2:string}> description, event, module
      */
     private const ROUTES = [
+        'project.store' => ['Menambah project', 'create', 'project'],
+        'project.rab.update' => ['Menyimpan RAB project', 'update', 'project'],
+        'project.settings.store' => ['Menambah Client atau Jenis Project', 'create', 'project'],
+        'project.settings.update' => ['Mengubah Client atau Jenis Project', 'update', 'project'],
+        'project.update' => ['Mengubah project', 'update', 'project'],
+        'project.milestones.store' => ['Menambah milestone project', 'create', 'project'],
+        'project.milestones.update' => ['Mengubah jadwal project', 'update', 'project'],
+        'project.work-orders.store' => ['Mengunggah SPK project', 'create', 'project'],
+        'project.milestones.complete' => ['Memperbarui status milestone project', 'update', 'project'],
+        'project.employees.assign' => ['Menugaskan karyawan ke project', 'update', 'project'],
+        'project.employees.release' => ['Melepas karyawan dari project', 'update', 'project'],
+        'project.assets.assign' => ['Menautkan aset ke project', 'update', 'project'],
+        'project.assets.release' => ['Melepas aset dari project', 'update', 'project'],
+        'superuser.project-options.update' => ['Mengubah pengaturan pilihan project', 'update', 'system'],
+        'superuser.database-backups.settings' => ['Mengubah jadwal backup database', 'update', 'system'],
+        'superuser.database-backups.create' => ['Membuat backup database', 'create', 'system'],
+        'superuser.demo-data.destroy' => ['Membersihkan data dummy modul', 'delete', 'system'],
+        'accounting.accounts.store' => ['Menambah akun Accounting', 'create', 'accounting'],
+        'accounting.accounts.group' => ['Mengubah kelompok laporan akun', 'update', 'accounting'],
+        'accounting.assets.disposals.post' => ['Posting pelepasan aset', 'create', 'accounting'],
+        'accounting.assets.post' => ['Menautkan jurnal Accounting ke Modul Aset', 'create', 'accounting'],
+        'accounting.assets.reverse' => ['Membalik jurnal depresiasi Modul Aset', 'create', 'accounting'],
+        'accounting.entries.store' => ['Posting transaksi Accounting', 'create', 'accounting'],
+        'accounting.journals.store' => ['Posting jurnal umum', 'create', 'accounting'],
+        'accounting.documents.store' => ['Membuat draf Accounting', 'create', 'accounting'],
+        'accounting.documents.post' => ['Posting dokumen Accounting', 'create', 'accounting'],
+        'accounting.documents.settle' => ['Mencatat pelunasan', 'create', 'accounting'],
+        'accounting.cash.store' => ['Posting transaksi kas', 'create', 'accounting'],
+        'accounting.cash.reconcile' => ['Mencocokkan transaksi bank', 'update', 'accounting'],
+        'accounting.budgets.store' => ['Menyimpan anggaran Accounting', 'update', 'accounting'],
         'account.password.update' => ['Mengganti password', 'update', 'account'],
         'account.photo.update' => ['Mengganti foto profil', 'update', 'account'],
         'access.permissions' => ['Mengubah akses per role', 'update', 'access'],
@@ -79,6 +109,13 @@ class ActivityLogger
         'hris.holidays.destroy' => ['Menghapus hari libur', 'delete', 'hris'],
         'hris.payroll.store' => ['Membuat periode gaji', 'create', 'hris'],
         'hris.payroll.calculate' => ['Menghitung gaji', 'action', 'hris'],
+        'hris.payroll.wo-bonuses.store' => ['Menambah bonus WO ke periode gaji', 'create', 'hris'],
+        'hris.payroll.wo-bonuses.update' => ['Mengubah bonus WO periode gaji', 'update', 'hris'],
+        'hris.payroll.wo-bonuses.destroy' => ['Menghapus bonus WO dari periode gaji', 'delete', 'hris'],
+        'hris.payroll.wo-bonuses.teams.destroy' => ['Menghapus catatan Bonus WO tim lama', 'delete', 'hris'],
+        'hris.payroll.wo-bonuses.scheme' => ['Menyimpan skema Bonus WO project', 'update', 'hris'],
+        'hris.payroll.wo-bonuses.counts' => ['Menyimpan jumlah WO karyawan project', 'update', 'hris'],
+        'hris.payroll.wo-bonuses.counts.destroy' => ['Menghapus jumlah WO karyawan project', 'delete', 'hris'],
         'hris.payroll.approve' => ['Menyetujui periode gaji', 'decide', 'hris'],
         'hris.payroll.paid' => ['Menandai gaji sudah dibayar', 'action', 'hris'],
         'hris.payroll.reopen' => ['Membuka ulang periode gaji', 'action', 'hris'],
@@ -227,7 +264,7 @@ class ActivityLogger
                 return Str::limit((string) $value->title(), 250);
             }
         }
-        if ($request->routeIs('hris.positions.store') && $request->filled('name')) {
+        if ($request->routeIs('hris.positions.store', 'project.store', 'project.settings.*') && $request->filled('name')) {
             return Str::limit((string) $request->input('name'), 250);
         }
         if ($request->routeIs('hris.employees.store', 'access.roles.store') && $request->filled($request->routeIs('access.*') ? 'name' : 'full_name')) {
