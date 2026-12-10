@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->redirectUsersTo(fn () => route('hris.index'));
         $middleware->appendToGroup('web', RecordActivity::class);
         $middleware->appendToGroup('api', RecordActivity::class);
         $middleware->appendToGroup('web', EnsureModuleIsActive::class);

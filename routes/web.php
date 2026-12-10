@@ -96,7 +96,9 @@ Route::middleware('auth')->group(function () {
 });
 
 Route::get('/', function () {
-    return redirect()->route('login');
+    return auth()->check()
+        ? redirect()->route('hris.index')
+        : redirect()->route('login');
 });
 
 require __DIR__.'/auth.php';

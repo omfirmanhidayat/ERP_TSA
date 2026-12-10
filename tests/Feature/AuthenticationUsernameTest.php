@@ -60,4 +60,15 @@ class AuthenticationUsernameTest extends TestCase
     {
         $this->get('/register')->assertNotFound();
     }
+
+    public function test_authenticated_user_visiting_root_or_login_redirects_to_hris_without_loop(): void
+    {
+        $this->get('/')->assertRedirect(route('login'));
+
+        $user = User::factory()->create(['username' => 'firman']);
+        $this->actingAs($user);
+
+        $this->get('/')->assertRedirect(route('hris.index'));
+        $this->get('/login')->assertRedirect(route('hris.index'));
+    }
 }
