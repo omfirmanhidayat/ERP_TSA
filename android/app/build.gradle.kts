@@ -8,7 +8,7 @@ plugins {
 val mobileApiBaseUrl = providers.gradleProperty("apiBaseUrl")
     .orElse("http://10.0.2.2:8000/api/mobile")
 val mobileAppName = providers.gradleProperty("appName")
-    .orElse("TRIVOHUB")
+    .orElse("trivo")
 
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties()
@@ -24,8 +24,8 @@ android {
         applicationId = "id.tsa.hris"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "0.8.7"
+        versionCode = 18
+        versionName = "0.8.8"
         resValue("string", "app_name", mobileAppName.get())
         buildConfigField("String", "APP_DISPLAY_NAME", "\"${mobileAppName.get().replace("\"", "\\\"")}\"")
         buildConfigField("String", "API_BASE_URL", "\"${mobileApiBaseUrl.get()}\"")

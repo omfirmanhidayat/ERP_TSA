@@ -56,4 +56,5 @@
     <color name="primary_fill">#3B6FE0</color>
     <color name="primary_ink">#FFFFFF</color>
     <color name="ripple">#2E3B6FE0</color>
+    <color name="launcher_bg">#141237</color>
 </resources>
