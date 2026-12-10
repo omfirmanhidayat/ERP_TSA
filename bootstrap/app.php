@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->trustProxies(at: '*');
         $middleware->appendToGroup('web', RecordActivity::class);
         $middleware->appendToGroup('api', RecordActivity::class);
         $middleware->appendToGroup('web', EnsureModuleIsActive::class);
