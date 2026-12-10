@@ -25,13 +25,13 @@
                 [
                     'lane' => 'project',
                     'title' => 'Siapkan master data',
-                    'text' => 'Lengkapi Client (kode & nama), Jenis Project, serta pastikan Lokasi Kerja HRIS yang akan dipakai sudah aktif.',
+                    'text' => 'Lengkapi Client berkode, Jenis Project, dan Lokasi Kerja HRIS yang aktif.',
                     'link' => $link($canProjectManage, 'Pengaturan Project', 'project.settings'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Daftarkan project',
-                    'text' => 'Isi kode, Client, Jenis Project, pilih satu atau lebih Lokasi Kerja HRIS, jadwal, ruang lingkup, dan pagu anggaran.',
+                    'text' => 'Isi kode, Client, jenis, multi Lokasi Kerja HRIS, jadwal, dan pagu.',
                     'link' => $link($canProjectManage, 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
                 ],
                 ...(
@@ -39,39 +39,39 @@
                         ? [[
                             'lane' => 'project',
                             'title' => 'Susun RAB',
-                            'text' => 'Rinci komponen material, jasa, dan beban berikut volume, harga satuan, serta akun beban untuk kontrol anggaran.',
+                            'text' => 'Rinci item, volume, harga satuan, dan akun beban untuk kontrol anggaran.',
                             'link' => ['RAB Project', route('project.rab.index')],
                         ]]
                         : []
                 ),
                 [
                     'lane' => 'operations',
-                    'title' => 'Tautkan tim dan aset',
-                    'text' => 'Tugaskan karyawan dari detail Project atau data Karyawan HRIS, dan alokasikan unit aset melalui detail Project atau transaksi Aset.',
+                    'title' => 'Tautkan tim & aset',
+                    'text' => 'Tugaskan karyawan dan alokasikan unit aset ke project yang berjalan.',
                     'link' => $link($canHrisEmployees, 'Karyawan HRIS', 'hris.employees.index') ?? $link($canAssets, 'Daftar Aset', 'asset.assets.index'),
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Jadwalkan pekerjaan & unggah SPK',
-                    'text' => 'Kelola Milestone dan tugas di Timeline, pantau durasi di Gantt Chart & Kalender, lalu unggah dokumen SPK/WO di tab SPK.',
+                    'title' => 'Jadwalkan & unggah SPK',
+                    'text' => 'Atur Milestone, Timeline, Gantt Chart, Kalender, dan unggah dokumen SPK/WO.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'finance',
                     'title' => 'Catat biaya & Bonus WO',
-                    'text' => 'Tautkan project pada jurnal, tagihan, invoice, kas, atau persediaan di Accounting serta skema Bonus WO pada Periode Gaji HRIS.',
+                    'text' => 'Tautkan transaksi Accounting ke project serta kelola Bonus WO di Payroll HRIS.',
                     'link' => $link($canAccounting, 'Accounting', 'accounting.index') ?? $link($canPayroll, 'Periode Gaji', 'hris.payroll.index'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Tinjau realisasi',
-                    'text' => 'Bandingkan progres milestone, RAB vs Aktual, pemakaian kas & beban, serta ringkasan portofolio pada Overview & Laporan Project.',
+                    'text' => 'Pantau progres milestone, RAB vs Aktual, dan ringkasan di Laporan Project.',
                     'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
                 ],
             ],
             'notes' => [
                 'Satu Project dapat dihubungkan ke lebih dari satu Lokasi Kerja HRIS; data nonaktif tetap dipertahankan pada Project lama agar riwayat tidak berubah.',
-                'Client kini memiliki kode unik tersendiri selain nama agar pencarian dan pengelompokan lebih konsisten.',
+                'Client memiliki kode unik tersendiri selain nama agar pencarian dan pengelompokan lebih konsisten.',
             ],
         ],
         'planning' => [
@@ -82,30 +82,30 @@
                 [
                     'lane' => 'project',
                     'title' => 'Atur master & lokasi',
-                    'text' => 'Pastikan Client berkode, Jenis Project, dan Lokasi Kerja HRIS tersedia sebelum membuat Project.',
+                    'text' => 'Siapkan Client berkode, Jenis Project, dan Lokasi Kerja HRIS sebelum input project.',
                     'link' => $link($canWorkSites, 'Lokasi Kerja HRIS', 'hris.work-sites.index') ?? $link($canProjectManage, 'Client & Jenis', 'project.settings'),
                 ],
                 [
                     'lane' => 'finance',
                     'title' => 'Susun & revisi RAB',
-                    'text' => 'Isi komponen anggaran per kategori dan tautkan akun beban. Simpan revisi setiap ada perubahan ruang lingkup.',
+                    'text' => 'Isi komponen anggaran per kategori dan simpan revisi tiap perubahan lingkup.',
                     'link' => $link($canAccounting, 'Buka RAB Project', 'project.rab.index'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Susun Milestone & Timeline',
-                    'text' => 'Tambahkan milestone dan tugas pada detail Project; tandai selesai untuk menghitung persentase progres secara otomatis.',
+                    'text' => 'Tambahkan milestone serta tugas dan tandai selesai untuk hitung progres.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Pantau Gantt & Kalender',
-                    'text' => 'Tinjau rentang waktu pengerjaan per bulan melalui tab Gantt Chart dan jadwal jatuh tempo pada tab Kalender.',
+                    'text' => 'Tinjau durasi pengerjaan bulanan di Gantt Chart serta jatuh tempo di Kalender.',
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Unggah dokumen SPK / WO',
-                    'text' => 'Simpan nomor, tanggal terbit, nominal, dan berkas PDF/gambar SPK pada tab SPK (izin dokumen) untuk arsip privat.',
+                    'text' => 'Simpan nomor, tanggal terbit, nominal, dan berkas SPK/WO pada tab SPK.',
                 ],
             ],
             'notes' => [
@@ -119,32 +119,32 @@
             'steps' => [
                 [
                     'lane' => 'project',
-                    'title' => 'Buka detail Project aktif',
-                    'text' => 'Penugasan tim dan penautan aset hanya tersedia selama status Project masih terbuka (Perencanaan, Berjalan, atau Ditunda).',
+                    'title' => 'Buka Project aktif',
+                    'text' => 'Penugasan tim & aset aktif selama status Project Perencanaan, Berjalan, atau Ditunda.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'hris',
                     'title' => 'Tugaskan karyawan',
-                    'text' => 'Tambahkan personel dari tab Tim pada Project atau saat mengisi form Karyawan di HRIS.',
+                    'text' => 'Tambahkan personel dari tab Tim pada detail Project atau form Karyawan HRIS.',
                     'link' => $link($canHrisEmployees, 'Daftar Karyawan', 'hris.employees.index'),
                 ],
                 [
                     'lane' => 'asset',
                     'title' => 'Alokasikan aset project',
-                    'text' => 'Tautkan unit aset yang berstatus tersedia/dipakai melalui tab Aset atau saat mencatat transaksi masuk/keluar aset.',
+                    'text' => 'Tautkan unit aset tersedia lewat tab Aset atau transaksi masuk/keluar Aset.',
                     'link' => $link($canAssets, 'Daftar Aset', 'asset.assets.index'),
                 ],
                 [
                     'lane' => 'hris',
                     'title' => 'Catat Bonus WO Project',
-                    'text' => 'Di menu Periode Gaji HRIS, buka Bonus WO untuk memilih aturan skema per Project, tim kerja, atau input work order karyawan.',
+                    'text' => 'Buka Bonus WO pada Periode Gaji untuk atur skema, tim kerja, dan unit WO.',
                     'link' => $link($canPayroll, 'Periode Gaji', 'hris.payroll.index'),
                 ],
                 [
                     'lane' => 'hris',
                     'title' => 'Hitung gaji periode',
-                    'text' => 'Jalankan Hitung Gaji agar Bonus WO masuk ke komponen penghasilan kotor dan tampil terperinci pada tabel gaji serta slip.',
+                    'text' => 'Jalankan Hitung Gaji agar Bonus WO masuk ke rincian gaji dan slip karyawan.',
                 ],
             ],
             'notes' => [
@@ -158,26 +158,26 @@
             'steps' => [
                 [
                     'lane' => 'finance',
-                    'title' => 'Posting transaksi ke Project',
-                    'text' => 'Pilih Project saat mencatat General Ledger, tagihan supplier, invoice pelanggan, kas/bank, mutasi persediaan, maupun anggaran.',
+                    'title' => 'Posting transaksi Project',
+                    'text' => 'Pilih Project saat catat jurnal, tagihan, invoice, kas, persediaan, atau anggaran.',
                     'link' => $link($canAccounting, 'Buka Accounting', 'accounting.index'),
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Periksa persediaan & keuangan',
-                    'text' => 'Tab Persediaan menampilkan mutasi material, sedangkan tab Keuangan meringkas daftar jurnal, beban aktual, kas keluar, dan anggaran.',
+                    'title' => 'Cek persediaan & keuangan',
+                    'text' => 'Tinjau mutasi material, beban aktual, kas keluar, dan pagu di detail Project.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'finance',
                     'title' => 'Bandingkan RAB vs Aktual',
-                    'text' => 'Pantau selisih tiap komponen anggaran RAB terhadap realisasi jurnal terposting berdasarkan akun beban dan Project terkait.',
+                    'text' => 'Pantau selisih tiap komponen RAB terhadap realisasi jurnal per akun beban.',
                     'link' => $link($canAccounting, 'RAB Project', 'project.rab.index'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Tinjau Overview & Laporan',
-                    'text' => 'Pantau distribusi status, agenda 30 hari, keterlibatan tim/aset, serta ekspor/evaluasi lintas Project dari Laporan Project.',
+                    'text' => 'Pantau distribusi status, agenda 30 hari, serta rekap pada Laporan Project.',
                     'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
                 ],
             ],

@@ -4,6 +4,7 @@
     $money = fn ($amount) => 'Rp '.number_format((float) $amount, 0, ',', '.');
     $period = ['from' => $from, 'to' => $to];
     $cashAccounts = $accounts->where('is_cash', true);
+    $pettyCashAccounts = $accounts->where('is_petty_cash', true);
     $filters = array_filter([...$period, 'account' => $selectedAccount, 'search' => $search, 'project_id' => $selectedProject], fn ($value) => $value !== null);
     $createForm = AccountingController::CREATE_FORMS[$section] ?? null;
 @endphp
@@ -50,14 +51,14 @@
             @if ($section === 'fixed-assets')<input type="hidden" name="tab" value="{{ $assetTab }}">@endif
             <label class="text-sm">Dari tanggal<input type="date" class="input mt-1" name="from" value="{{ $from }}" required></label>
             <label class="text-sm">Sampai tanggal<input type="date" class="input mt-1" name="to" value="{{ $to }}" min="{{ $from }}" required></label>
-            @if (in_array($section, ['ledger', 'cash-bank'], true))
+            @if (in_array($section, ['ledger', 'cash-bank', 'petty-cash'], true))
                 <label class="text-sm">Akun<select name="account" class="input mt-1"><option value="">Semua akun</option>
-                    @foreach ($section === 'cash-bank' ? $cashAccounts : $accounts as $account)
+                    @foreach ($section === 'petty-cash' ? $pettyCashAccounts : ($section === 'cash-bank' ? $cashAccounts : $accounts) as $account)
                         <option value="{{ $account->id }}" @selected((int) $selectedAccount === (int) $account->id)>{{ $account->code }} · {{ $account->name }}</option>
                     @endforeach
                 </select></label>
             @endif
-            @if ($section === 'ledger')
+            @if (in_array($section, ['ledger', 'petty-cash'], true))
                 <label class="text-sm">Cari jurnal<input type="search" class="input mt-1" name="search" value="{{ $search }}" maxlength="100" placeholder="Nomor dokumen atau keterangan"></label>
             @elseif ($section === 'invoicing')
                 <x-field name="search" label="Cari invoice"><x-input name="search" type="search" :value="$search" maxlength="100" placeholder="Nomor, mitra, atau keterangan" /></x-field>
@@ -135,6 +136,8 @@
                 </tbody>
             </table></div>
         </section>
+    @elseif ($section === 'petty-cash')
+        @include('accounting::petty-cash')
     @else
         @include('accounting::ledger-cash')
     @endif

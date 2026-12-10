@@ -131,6 +131,38 @@ class AccountingLedger
         DB::transaction(fn () => $this->post($data, $lines, $data['kind'], $actor));
     }
 
+    public function pettyCash(array $data, int $actor): void
+    {
+        $pettyCash = DB::table('accounting_accounts')->find($data['petty_cash_account']);
+        if (! $pettyCash || ! $pettyCash->is_petty_cash) {
+            $this->reject('petty_cash_account', 'Pilih akun Kas Kecil (Petty Cash) yang valid.');
+        }
+
+        $offset = DB::table('accounting_accounts')->find($data['offset']);
+        if (! $offset || $offset->is_control) {
+            $this->reject('offset', 'Akun kontrol tidak dapat dipakai langsung di Petty Cash.');
+        }
+
+        $kind = $data['kind'];
+        if ($kind === 'expense' && $offset->is_cash) {
+            $this->reject('offset', 'Pengeluaran Petty Cash harus memakai akun beban, persediaan, atau aset nonkas.');
+        }
+        if (in_array($kind, ['topup', 'return'], true) && (! $offset->is_cash || $offset->is_petty_cash)) {
+            $this->reject('offset', 'Pengisian dan pengembalian Petty Cash harus memakai akun Kas atau Bank utama.');
+        }
+
+        $amount = (int) $data['amount'];
+        $lines = match ($kind) {
+            'topup' => [[$pettyCash->id, $amount, 0], [$offset->id, 0, $amount]],
+            default => [[$offset->id, $amount, 0], [$pettyCash->id, 0, $amount]],
+        };
+        if ($kind === 'expense' && empty($data['cash_flow'])) {
+            $data['cash_flow'] = 'operating';
+        }
+
+        DB::transaction(fn () => $this->post($data, $lines, 'petty-cash', $actor));
+    }
+
     public function reconcile(int $id, array $data, int $actor): void
     {
         DB::transaction(function () use ($id, $data, $actor) {
@@ -194,6 +226,15 @@ class AccountingLedger
                 'rows' => $movement->where('a.is_cash', true)->when($account, fn (Builder $query) => $query->where('l.account_id', $account))->select('l.*', 'a.code', 'a.name', 'j.date', 'j.description', 'j.source')->orderByDesc('j.date')->orderByDesc('l.id')->paginate(30)->withQueryString(),
                 'balances' => $this->balances($lines->where('a.is_cash', true)->where('j.date', '<=', $to)),
             ],
+            'petty-cash' => [
+                'rows' => (clone $movement)->where('a.is_petty_cash', true)
+                    ->when($account, fn (Builder $query) => $query->where('l.account_id', $account))
+                    ->when($search, fn (Builder $query) => $query->where('j.description', 'like', '%'.$search.'%'))
+                    ->select('l.*', 'a.code', 'a.name', 'j.date', 'j.description', 'j.source')
+                    ->orderByDesc('j.date')->orderByDesc('l.id')->paginate(30)->withQueryString(),
+                'balances' => $this->balances((clone $lines)->where('a.is_petty_cash', true)->where('j.date', '<=', $to)),
+                'summary' => $this->pettyCashSummary($lines, $movement, $to, $account),
+            ],
             'tax' => [
                 'rows' => (clone $documents)->whereNotNull('posted_at')->where('tax', '>', 0)->whereBetween('date', [$from, $to])->orderByDesc('date')->orderByDesc('id')->paginate(30)->withQueryString(),
                 'tax' => $documents->whereNotNull('posted_at')->whereBetween('date', [$from, $to])->groupBy('kind')->selectRaw('kind, SUM(tax) AS amount')->pluck('amount', 'kind'),
@@ -239,6 +280,39 @@ class AccountingLedger
     private function lines(): Builder
     {
         return DB::table('accounting_lines as l')->join('accounting_journals as j', 'j.id', '=', 'l.journal_id')->join('accounting_accounts as a', 'a.id', '=', 'l.account_id');
+    }
+
+    /** @return array{balance: int, topup: int, expense: int, return: int} */
+    private function pettyCashSummary(Builder $lines, Builder $movement, string $to, ?int $account): array
+    {
+        $balance = (int) (clone $lines)->where('a.is_petty_cash', true)
+            ->when($account, fn (Builder $query, int $id) => $query->where('l.account_id', $id))
+            ->where('j.date', '<=', $to)
+            ->selectRaw('COALESCE(SUM(CAST(l.debit AS SIGNED) - CAST(l.credit AS SIGNED)), 0) AS balance')
+            ->value('balance');
+
+        $periodLines = (clone $movement)->where('a.is_petty_cash', true)
+            ->when($account, fn (Builder $query, int $id) => $query->where('l.account_id', $id));
+
+        $topup = (int) (clone $periodLines)->sum('l.debit');
+        $totalCredit = (int) (clone $periodLines)->sum('l.credit');
+        $return = (int) (clone $periodLines)->whereExists(function (Builder $query): void {
+            $query->selectRaw('1')
+                ->from('accounting_lines as cl')
+                ->join('accounting_accounts as ca', 'ca.id', '=', 'cl.account_id')
+                ->whereColumn('cl.journal_id', 'l.journal_id')
+                ->whereColumn('cl.id', '!=', 'l.id')
+                ->where('ca.is_cash', true)
+                ->where('ca.is_petty_cash', false)
+                ->where('cl.debit', '>', 0);
+        })->sum('l.credit');
+
+        return [
+            'balance' => $balance,
+            'topup' => $topup,
+            'expense' => max(0, $totalCredit - $return),
+            'return' => $return,
+        ];
     }
 
     private function balances(Builder $query): Collection

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,6 +7,12 @@ plugins {
 
 val mobileApiBaseUrl = providers.gradleProperty("apiBaseUrl")
     .orElse("http://10.0.2.2:8000/api/mobile")
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties()
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
 
 android {
     namespace = "id.tsa.hris"
@@ -14,9 +22,19 @@ android {
         applicationId = "id.tsa.hris"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.8.5"
+        versionCode = 16
+        versionName = "0.8.6"
         buildConfigField("String", "API_BASE_URL", "\"${mobileApiBaseUrl.get()}\"")
+    }
+    signingConfigs {
+        if (keystorePropertiesFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
     }
     buildTypes {
         debug {
@@ -27,6 +45,9 @@ android {
         release {
             manifestPlaceholders["cleartext"] = "false"
             buildConfigField("String", "DEMO_PASSWORD", "\"\"")
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
     compileOptions {

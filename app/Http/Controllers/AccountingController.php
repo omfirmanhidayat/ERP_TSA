@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\OrganizationalUnit;
 use App\Models\Project;
+use App\Services\AccountingAccess;
 use App\Services\AccountingAssetBridge;
 use App\Services\AccountingAssetDisposal;
 use App\Services\AccountingEntryTemplates;
@@ -29,6 +30,7 @@ class AccountingController extends Controller
         'receivables' => ['Accounts Receivable', 'arrow-in'],
         'invoicing' => ['Invoicing', 'edit'],
         'cash-bank' => ['Cash & Bank', 'bank'],
+        'petty-cash' => ['Petty Cash', 'wallet'],
         'tax' => ['Tax', 'scale'],
         'budgeting' => ['Budgeting', 'wallet'],
         'income-cost' => ['Pendapatan & HPP', 'receipt'],
@@ -51,6 +53,7 @@ class AccountingController extends Controller
         'payables' => ['Catat tagihan supplier', 'accounting.documents.edit'],
         'invoicing' => ['Buat invoice pelanggan', 'accounting.documents.edit'],
         'cash-bank' => ['Catat transaksi kas & bank', 'accounting.cash.edit'],
+        'petty-cash' => ['Catat transaksi Petty Cash', 'accounting.petty_cash.edit'],
         'income-cost' => ['Catat pendapatan & HPP', 'accounting.adjustments.edit'],
         'inventory' => ['Catat transaksi persediaan', 'accounting.adjustments.edit'],
         'accruals' => ['Catat akrual, prabayar & PPh', 'accounting.adjustments.edit'],
@@ -64,6 +67,7 @@ class AccountingController extends Controller
 
     public function index(Request $request, AccountingLedger $ledger, string $section): View
     {
+        abort_unless(AccountingAccess::canView($request->user(), $section), 403);
         $defaultFrom = ($section === 'fixed-assets' ? today()->startOfYear() : today()->startOfMonth())->toDateString();
         $defaultTo = ($section === 'fixed-assets' ? today()->endOfMonth() : today())->toDateString();
         $period = $request->validate([
@@ -116,6 +120,7 @@ class AccountingController extends Controller
     {
         $document = DB::table('accounting_documents')->find($id);
         abort_unless($document && $document->posted_at, 404);
+        abort_unless(AccountingAccess::canViewDocument(auth()->user(), $document->kind), 403);
 
         return view('accounting::print-document', ['document' => $document]);
     }
@@ -127,6 +132,7 @@ class AccountingController extends Controller
 
     public function reports(Request $request, AccountingStatements $statements): View
     {
+        abort_unless(AccountingAccess::canView($request->user(), 'reports'), 403);
         $filters = $request->validate([
             'start_month' => ['nullable', 'required_with:end_month', 'date_format:Y-m'],
             'end_month' => ['nullable', 'required_with:start_month', 'date_format:Y-m', 'after_or_equal:start_month'],
@@ -161,15 +167,19 @@ class AccountingController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'type' => ['required', Rule::in(array_keys(AccountingLedger::TYPES))],
             'is_cash' => ['nullable', 'boolean'],
+            'is_petty_cash' => ['nullable', 'boolean'],
             'report_group' => ['nullable', Rule::in(array_keys(AccountingReportAccounts::GROUPS))],
         ]);
-        if ($request->boolean('is_cash') && $data['type'] !== 'asset') {
-            return back()->withErrors(['is_cash' => 'Akun kas atau bank harus bertipe aset.'])->withInput();
+        $isPettyCash = $request->boolean('is_petty_cash');
+        $isCash = $request->boolean('is_cash') || $isPettyCash;
+        if ($isCash && $data['type'] !== 'asset') {
+            return back()->withErrors(['is_cash' => 'Akun kas, bank, atau petty cash harus bertipe aset.'])->withInput();
         }
         if (! empty($data['report_group'])) {
-            $this->validateReportGroup($data['type'], $request->boolean('is_cash'), $data['report_group']);
+            $this->validateReportGroup($data['type'], $isCash, $data['report_group']);
         }
-        $data['is_cash'] = $request->boolean('is_cash');
+        $data['is_cash'] = $isCash;
+        $data['is_petty_cash'] = $isPettyCash;
         DB::table('accounting_accounts')->insert($data);
 
         return back()->with('status', 'Akun ditambahkan.');
@@ -190,7 +200,7 @@ class AccountingController extends Controller
 
     public function disposals(Request $request, AccountingAssetBridge $bridge, AccountingAssetDisposal $disposal): View
     {
-        abort_unless($bridge->enabled(), 403);
+        abort_unless($bridge->enabled() && AccountingAccess::canView($request->user(), 'asset-disposal'), 403);
         $filters = $request->validate([
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.($request->input('from') ?: today()->startOfYear()->toDateString())],
@@ -207,7 +217,7 @@ class AccountingController extends Controller
 
     public function showDisposal(AccountingAssetBridge $bridge, AccountingAssetDisposal $disposal, int $id): View
     {
-        abort_unless($bridge->enabled(), 403);
+        abort_unless($bridge->enabled() && AccountingAccess::canView(auth()->user(), 'asset-disposal'), 403);
 
         return view('accounting::disposal', [
             'source' => $disposal->details($id), 'posting' => $disposal->posted($id),
@@ -378,6 +388,21 @@ class AccountingController extends Controller
         $ledger->cash($data, $request->user()->id);
 
         return back()->with('status', 'Transaksi kas diposting.');
+    }
+
+    public function pettyCash(Request $request, AccountingLedger $ledger): RedirectResponse
+    {
+        $this->normalizeMoney($request, 'amount');
+        $data = $request->validate([
+            ...$this->journalRules(),
+            'kind' => ['required', Rule::in(['expense', 'topup', 'return'])],
+            'petty_cash_account' => ['required', 'integer', Rule::exists('accounting_accounts', 'id')->where('is_petty_cash', true)],
+            'offset' => ['required', 'integer', 'different:petty_cash_account', 'exists:accounting_accounts,id'],
+            'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
+        ], [], ['petty_cash_account' => 'Akun Petty Cash', 'offset' => 'Akun lawan']);
+        $ledger->pettyCash($data, $request->user()->id);
+
+        return back()->with('status', 'Transaksi Petty Cash diposting.');
     }
 
     public function reconcile(Request $request, AccountingLedger $ledger, int $id): RedirectResponse

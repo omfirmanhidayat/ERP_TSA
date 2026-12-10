@@ -7,6 +7,7 @@ use App\Models\User;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class AccountingTest extends TestCase
@@ -146,6 +147,49 @@ class AccountingTest extends TestCase
         $this->post(route('accounting.journals.store'), $data + ['lines' => [array_replace($debit, ['debit' => '10.00']), $credit]])
             ->assertSessionHasErrors('lines.0.debit');
         $this->assertDatabaseCount('accounting_journals', 1);
+    }
+
+    public function test_petty_cash_tracks_topup_expense_and_return_and_enforces_granular_permissions(): void
+    {
+        $pettyCash = $this->account('1105');
+        $bank = $this->account('1110');
+        $expense = $this->account('6100');
+
+        $role = Role::findOrCreate('Kasir Kas Kecil', 'web');
+        $role->syncPermissions(['accounting.view', 'accounting.petty_cash.view', 'accounting.petty_cash.manage']);
+        $user = User::factory()->create()->assignRole($role);
+        $this->actingAs($user);
+
+        $this->get(route('accounting.section', 'petty-cash'))->assertOk()->assertSee('Saldo Petty Cash');
+        $this->get(route('accounting.create', 'petty-cash'))->assertOk()->assertSee('Kas Kecil (Petty Cash)');
+        $this->get(route('accounting.section', 'ledger'))->assertForbidden();
+        $this->get(route('accounting.section', 'payables'))->assertForbidden();
+        $this->get(route('accounting.section', 'cash-bank'))->assertForbidden();
+        $this->get(route('accounting.reports'))->assertForbidden();
+
+        $this->post(route('accounting.petty-cash.store'), [
+            'kind' => 'topup', 'date' => '2026-12-08', 'description' => 'Pengisian kas kecil',
+            'petty_cash_account' => $pettyCash, 'offset' => $bank, 'amount' => '1.000.000',
+        ])->assertSessionHasNoErrors();
+
+        $this->post(route('accounting.petty-cash.store'), [
+            'kind' => 'expense', 'date' => '2026-12-08', 'description' => 'Beli perlengkapan kantor',
+            'petty_cash_account' => $pettyCash, 'offset' => $expense, 'amount' => '250.000',
+        ])->assertSessionHasNoErrors();
+
+        $this->post(route('accounting.petty-cash.store'), [
+            'kind' => 'return', 'date' => '2026-12-08', 'description' => 'Setor sisa kas kecil',
+            'petty_cash_account' => $pettyCash, 'offset' => $bank, 'amount' => '150.000',
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(DB::table('accounting_lines')->sum('debit'), DB::table('accounting_lines')->sum('credit'));
+        $this->get(route('accounting.section', ['petty-cash', 'from' => '2026-12-01', 'to' => '2026-12-08']))
+            ->assertOk()
+            ->assertViewHas('data', fn (array $data) => $data['summary']['balance'] === 600_000
+                && $data['summary']['topup'] === 1_000_000
+                && $data['summary']['expense'] === 250_000
+                && $data['summary']['return'] === 150_000)
+            ->assertSee('Rp 600.000');
     }
 
     private function account(string $code): int

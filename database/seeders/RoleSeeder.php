@@ -31,6 +31,7 @@ class RoleSeeder extends Seeder
         $asset = array_keys(AssetAccess::PERMISSIONS);
         $report = ['report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view'];
         $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
+        $accountingViewOnly = ['accounting.view', ...AccountingAccess::VIEW_PERMISSIONS];
         $projects = ['project.view', 'project.manage', 'project.documents.view'];
         $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
@@ -49,7 +50,7 @@ class RoleSeeder extends Seeder
             'Atasan' => [...$lead, ...array_slice(EmployeeRequestAccess::TEAM_PERMISSIONS, 0, 3)],
             'Karyawan' => [],
             'CEO' => [...$viewAll, 'approval.override', 'report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
-            'CFO' => ['accounting.view', 'hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
+            'CFO' => [...$accountingViewOnly, 'hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
             'CTO' => ['hris.employee.view', 'hris.attendance.view', 'asset.view', 'approval.override', 'report.organization.view', 'report.attendance.view', 'chat.broadcast'],
         ];
 

@@ -36,5 +36,6 @@ Route::middleware(['auth', 'employee.active', 'can:accounting.view'])->prefix('a
         Route::post('/cash', 'cash')->name('cash.store');
         Route::post('/cash/{id}/reconcile', 'reconcile')->whereNumber('id')->name('cash.reconcile');
     });
+    Route::post('/petty-cash', 'pettyCash')->middleware('can:accounting.petty_cash.edit')->name('petty-cash.store');
     Route::post('/budgets', 'budget')->middleware('can:accounting.budget.edit')->name('budgets.store');
 });

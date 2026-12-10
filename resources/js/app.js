@@ -82,11 +82,16 @@ document.querySelectorAll('dialog[data-autoopen]').forEach((dialog) => dialog.sh
 /* Rincian absensi dibuka di panel samping tanpa meninggalkan daftar */
 const panel = $('#panel');
 async function openPanel(url) {
+    const parsed = new URL(url, location.href);
+    if (parsed.origin !== location.origin) {
+        location.assign(parsed.href);
+        return;
+    }
     const body = $('[data-panel-body]', panel);
     body.innerHTML = '<p class="p-6 text-muted">Memuat…</p>';
     if (!panel.open) panel.showModal();
     try {
-        const response = await fetch(url, { headers: { 'X-Panel': '1' } });
+        const response = await fetch(parsed.href, { headers: { 'X-Panel': '1' } });
         if (!response.ok || response.redirected) throw new Error(String(response.status));
         body.innerHTML = await response.text();
     } catch {

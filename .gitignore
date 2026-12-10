@@ -35,6 +35,9 @@ android/app/build/
 android/build/
 android/.gradle/
 android/.kotlin/
+android/keystore.properties
+*.jks
+*.keystore
 *.apk
 *.aab
 

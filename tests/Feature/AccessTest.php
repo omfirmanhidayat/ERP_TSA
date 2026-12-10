@@ -87,6 +87,8 @@ class AccessTest extends TestCase
         $finance = Role::findByName('Finance');
         $this->get(route('access.index', ['module' => 'project']))->assertOk()
             ->assertSee('Lihat SPK Project')->assertDontSee('Kelola seluruh Accounting');
+        $this->get(route('access.index', ['module' => 'accounting']))->assertOk()
+            ->assertSee('Kelola Petty Cash')->assertSee('Lihat Financial Reports')->assertSee('Kelola seluruh Accounting');
 
         $this->put(route('access.permissions'), [
             'module' => 'project',

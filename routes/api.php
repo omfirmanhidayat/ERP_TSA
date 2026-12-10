@@ -14,17 +14,17 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('mobile')->group(function () {
     Route::post('/login', [MobileAuthController::class, 'login'])->middleware('throttle:5,1');
 
-    Route::middleware('mobile.token')->group(function () {
+    Route::middleware(['mobile.token', 'throttle:120,1,mobile-api'])->group(function () {
         Route::post('/logout', [MobileAuthController::class, 'logout']);
         Route::get('/me', [MobileHrisController::class, 'me']);
         Route::post('/profile', [PersonalProfileController::class, 'mobile'])->middleware('throttle:20,1');
-        Route::post('/web-link', [MobileWebController::class, 'link']);
+        Route::post('/web-link', [MobileWebController::class, 'link'])->middleware('throttle:20,1,mobile-weblink');
 
         Route::get('/home', [MobileHrisController::class, 'home']);
         Route::get('/attendance', [MobileHrisController::class, 'attendance']);
         Route::get('/attendance/today', [MobileHrisController::class, 'attendanceToday']);
-        Route::post('/attendance/check-in', [MobileHrisController::class, 'checkIn']);
-        Route::post('/attendance/check-out', [MobileHrisController::class, 'checkOut']);
+        Route::post('/attendance/check-in', [MobileHrisController::class, 'checkIn'])->middleware('throttle:10,1,mobile-attendance');
+        Route::post('/attendance/check-out', [MobileHrisController::class, 'checkOut'])->middleware('throttle:10,1,mobile-attendance');
         Route::get('/corrections', [MobileHrisController::class, 'corrections']);
         Route::post('/corrections', [MobileHrisController::class, 'submitCorrection']);
 
@@ -40,7 +40,7 @@ Route::prefix('mobile')->group(function () {
         Route::delete('/requests/{type}/{id}', [MobileHrisController::class, 'cancelRequest'])->whereIn('type', ['leave', 'permit', 'cash_advance', 'overtime', 'asset'])->whereNumber('id');
         Route::get('/requests/{type}/{id}/attachment', [MobileTeamController::class, 'attachment'])->whereIn('type', ['leave', 'permit'])->whereNumber('id');
 
-        Route::post('/payslips/unlock', [MobileHrisController::class, 'unlockPayslips']);
+        Route::post('/payslips/unlock', [MobileHrisController::class, 'unlockPayslips'])->middleware('throttle:10,1,mobile-payslip');
         Route::get('/payslips', [MobileHrisController::class, 'payslips']);
         Route::get('/payslips/{item}', [MobileHrisController::class, 'payslip']);
 

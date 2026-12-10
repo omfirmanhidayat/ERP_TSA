@@ -90,10 +90,11 @@ class AccountingSimulationWorkflowTest extends TestCase
 
     public function test_granular_permissions_control_writes_and_visible_actions(): void
     {
-        $viewer = User::factory()->create()->givePermissionTo(['accounting.view', 'accounting.budget.manage']);
+        $viewer = User::factory()->create()->givePermissionTo(['accounting.view', 'accounting.ledger.view', 'accounting.budget.manage']);
         $this->actingAs($viewer);
         $this->get(route('accounting.section', 'budgeting'))->assertOk()->assertSee('Simpan anggaran');
         $this->get(route('accounting.section', 'ledger'))->assertOk()->assertDontSee('Posting jurnal');
+        $this->get(route('accounting.section', 'petty-cash'))->assertForbidden();
         $this->post(route('accounting.journals.store'))->assertForbidden();
         $this->post(route('accounting.documents.store'))->assertForbidden();
         $this->post(route('accounting.cash.store'))->assertForbidden();

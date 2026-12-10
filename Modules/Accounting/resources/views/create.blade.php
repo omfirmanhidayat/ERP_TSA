@@ -5,10 +5,13 @@
 
     $journal = $section === 'ledger';
     $cash = $section === 'cash-bank';
+    $pettyCash = $section === 'petty-cash';
     $bill = $section === 'payables';
     $document = $bill || $section === 'invoicing';
     $cashAccounts = $accounts->where('is_cash', true);
+    $pettyCashAccounts = $accounts->where('is_petty_cash', true);
     $postedAccounts = $accounts->where('is_control', false);
+    $pettyCashOffsetAccounts = $postedAccounts->where('is_petty_cash', false);
     $presets = AccountingEntryTemplates::PRESETS[$section] ?? [];
     $active = request()->query('preset', old('preset'));
     if ($presets && (! is_string($active) || ! isset($presets[$active]))) {
@@ -25,6 +28,7 @@
     [$action, $submit] = match (true) {
         $journal => [route('accounting.journals.store'), 'Posting jurnal'],
         $cash => [route('accounting.cash.store'), 'Posting transaksi kas'],
+        $pettyCash => [route('accounting.petty-cash.store'), 'Posting Petty Cash'],
         $document => [route('accounting.documents.store'), 'Simpan draf'],
         default => [route('accounting.entries.store', $section), 'Posting transaksi'],
     };
@@ -58,6 +62,10 @@
                     <x-field name="kind" label="Jenis transaksi">
                         <x-select name="kind" :options="['receipt' => 'Penerimaan', 'payment' => 'Pembayaran', 'transfer' => 'Mutasi antar kas/bank']" value="receipt" required />
                     </x-field>
+                @elseif ($pettyCash)
+                    <x-field name="kind" label="Jenis transaksi Petty Cash">
+                        <x-select name="kind" :options="['expense' => 'Pengeluaran kas kecil', 'topup' => 'Pengisian (top-up) dari kas/bank', 'return' => 'Pengembalian ke kas/bank']" value="expense" required />
+                    </x-field>
                 @endif
 
                 <x-field name="description" :label="$document ? 'Keterangan transaksi' : 'Keterangan jurnal'">
@@ -65,7 +73,7 @@
                 </x-field>
                 @include('accounting::unit-field')
                 <x-project-field :flow="$document ? 'accounting_document' : 'accounting_entry'" :value="$filters['project_id'] ?? null" />
-                @if ($journal || $cash)
+                @if ($journal || $cash || $pettyCash)
                     <x-field name="cash_flow" label="Klasifikasi arus kas" optional hint="Pilih klasifikasi apabila transaksi menambah atau mengurangi saldo kas.">
                         <x-select name="cash_flow" :options="AccountingLedger::FLOWS" empty="Pilih klasifikasi arus kas" />
                     </x-field>
@@ -89,6 +97,9 @@
                     @elseif ($cash)
                         @include('accounting::account-field', ['field' => 'bank', 'label' => 'Kas atau bank utama', 'choices' => $cashAccounts])
                         @include('accounting::account-field', ['field' => 'offset', 'label' => 'Akun lawan', 'choices' => $postedAccounts])
+                    @elseif ($pettyCash)
+                        @include('accounting::account-field', ['field' => 'petty_cash_account', 'label' => 'Akun Petty Cash', 'choices' => $pettyCashAccounts, 'default' => $pettyCashAccounts->first()?->id])
+                        @include('accounting::account-field', ['field' => 'offset', 'label' => 'Akun lawan', 'choices' => $pettyCashOffsetAccounts])
                     @else
                         <p class="text-sm text-muted sm:col-span-2">{{ $hint }}</p>
                         @if ($canSubmit)
@@ -108,6 +119,8 @@
                         <x-field name="tax" label="Nominal pajak (Rp)" optional><x-money name="tax" :value="0" maxlength="15" /></x-field>
                     @elseif ($cash)
                         <p class="text-xs text-muted sm:col-span-2">Untuk mutasi antar kas/bank, pilih rekening sumber pada Kas atau bank utama dan rekening tujuan sebagai Akun lawan.</p>
+                    @elseif ($pettyCash)
+                        <p class="text-xs text-muted sm:col-span-2">Untuk pengeluaran kas kecil pilih akun beban/aset non-kas; untuk pengisian atau pengembalian pilih akun Kas atau Bank utama sebagai Akun lawan.</p>
                     @endif
                 </div>
             </section>

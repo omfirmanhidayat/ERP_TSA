@@ -35,10 +35,11 @@
             'notes' => ['Untuk pembelian aset tempo, tautkan baris debit tagihan yang sudah terposting dari menu Aset Tetap & Penyusutan.'],
         ],
         'cash' => [
-            'title' => 'Kas, bank & pajak', 'summary' => 'Periksa mutasi kas, rekening koran, dan rekap pajak dokumen.',
+            'title' => 'Kas, bank, petty cash & pajak', 'summary' => 'Periksa mutasi kas, kas kecil (Petty Cash), rekening koran, dan rekap pajak dokumen.',
             'lanes' => ['finance' => 'Finance', 'review' => 'Pemeriksa'],
             'steps' => [
                 ['lane' => 'finance', 'title' => 'Catat transaksi kas', 'text' => 'Pilih penerimaan, pembayaran langsung, atau mutasi antar akun kas dan bank.', 'link' => $page('cash-bank', 'Cash & Bank')],
+                ['lane' => 'finance', 'title' => 'Kelola Petty Cash', 'text' => 'Catat pengisian kas kecil dari kas/bank, pengeluaran operasional kecil, serta pengembalian sisa.', 'link' => $page('petty-cash', 'Petty Cash')],
                 ['lane' => 'finance', 'title' => 'Rekonsiliasi mutasi', 'text' => 'Cocokkan tanggal, nominal, dan referensi setiap mutasi dengan rekening koran.'],
                 ['lane' => 'review', 'title' => 'Periksa pajak', 'text' => 'Cocokkan pajak masukan dan keluaran dengan tagihan dan invoice terposting.', 'link' => $page('tax', 'Tax')],
             ],

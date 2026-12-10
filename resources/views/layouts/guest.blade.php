@@ -21,24 +21,28 @@
         ];
         $background = $brand->loginBackgroundUrl();
     @endphp
-    <main class="flex min-h-dvh flex-col items-center justify-center px-4 py-5 sm:px-6 md:py-8">
-        <div class="login-card rise relative grid w-full max-w-[68rem] rounded-[2rem] bg-surface shadow-2xl shadow-navy/15 ring-1 ring-line-2 md:grid-cols-[5.5rem_minmax(0,1.15fr)_minmax(0,1fr)]">
+    <main class="flex min-h-dvh flex-col items-center justify-center px-3 py-4 sm:px-6 md:py-8">
+        <div class="login-card rise relative grid w-full max-w-[68rem] rounded-2xl bg-surface shadow-2xl shadow-navy/15 ring-1 ring-line-2 md:grid-cols-[5.5rem_minmax(0,1.15fr)_minmax(0,1fr)] md:rounded-[2rem]">
             {{-- Rel kiri: logo, dua tab (masuk dan ganti password), dan pilihan tampilan --}}
-            <nav aria-label="Pilihan halaman masuk" data-login-rail class="login-rail relative flex items-center gap-2 border-b border-line-2 px-4 py-3 md:flex-col md:items-stretch md:gap-1 md:border-r md:border-b-0 md:px-0 md:py-6">
-                <a href="{{ route('login') }}" class="mr-auto flex justify-center md:mr-0 md:mb-6" aria-label="{{ $brand->company() }}"><x-brand-logo :height="34" class="max-w-16" /></a>
+            <nav aria-label="Pilihan halaman masuk" data-login-rail class="login-rail relative flex flex-col gap-3 border-b border-line-2 px-3.5 py-3 md:items-stretch md:gap-1 md:border-r md:border-b-0 md:px-0 md:py-6">
+                <div class="flex w-full items-center justify-between gap-2 md:contents">
+                    <a href="{{ route('login') }}" class="flex shrink-0 justify-center md:mb-6" aria-label="{{ $brand->company() }}"><x-brand-logo :height="32" class="max-w-28 md:max-w-16" /></a>
+                    <div class="md:order-last md:mt-auto md:flex md:justify-center"><x-theme-switch class="login-theme" compact /></div>
+                </div>
                 <span class="login-indicator" data-login-indicator aria-hidden="true"></span>
-                @foreach ($tabs as [$label, $icon, $href, $active, $pane])
-                    <a href="{{ $href }}" data-login-tab="{{ $pane }}" @class(['login-tab', 'is-active' => $active]) @if ($active) aria-current="page" @endif>
-                        <x-icon :name="$icon" class="size-5" /><span>{{ $label }}</span>
-                    </a>
-                @endforeach
-                <div class="md:mt-auto md:flex md:justify-center"><x-theme-switch class="login-theme" compact /></div>
+                <div class="grid w-full grid-cols-2 gap-1.5 rounded-xl bg-mist p-1 md:contents">
+                    @foreach ($tabs as [$label, $icon, $href, $active, $pane])
+                        <a href="{{ $href }}" data-login-tab="{{ $pane }}" @class(['login-tab justify-center', 'is-active' => $active]) @if ($active) aria-current="page" @endif>
+                            <x-icon :name="$icon" class="size-4 md:size-5" /><span>{{ $label }}</span>
+                        </a>
+                    @endforeach
+                </div>
             </nav>
             {{-- Gambar tinggi yang menyembul di atas kartu: nama aplikasi, kepanjangannya, dan kegunaannya --}}
-            <div data-login-visual data-mode="{{ $changing ? 'password' : 'login' }}" class="login-visual relative mx-4 mt-4 overflow-hidden rounded-3xl bg-gradient-to-b from-[#1a2233] to-[#05070a] text-white md:mx-0 md:-my-6">
+            <div data-login-visual data-mode="{{ $changing ? 'password' : 'login' }}" class="login-visual relative mx-3 mt-3 overflow-hidden rounded-2xl bg-gradient-to-b from-[#1a2233] to-[#05070a] text-white md:mx-0 md:-my-6 md:rounded-3xl">
                 <div class="login-scenes grid h-full">
                     @foreach (['login', 'password'] as $scene)
-                        <div class="login-scene relative isolate flex flex-col p-6 md:p-9" data-scene="{{ $scene }}" @if (($scene === 'password') !== $changing) inert @endif>
+                        <div class="login-scene relative isolate flex flex-col p-4 sm:p-6 md:p-9" data-scene="{{ $scene }}" @if (($scene === 'password') !== $changing) inert @endif>
                             <div class="login-visual-art pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
                                 @if ($background)
                                     <div class="login-visual-pan absolute inset-0"><img src="{{ $background }}" alt="" class="login-visual-image absolute inset-0 size-full object-cover"></div>
@@ -48,8 +52,8 @@
                             </div>
                             @if ($scene === 'login')
                                 <div class="rise" style="--i: 4">
-                                    <h1 class="font-display text-[34px] leading-tight font-normal md:text-[44px]">{{ $brand->appName() }}</h1>
-                                    @if ($brand->tagline())<p class="login-tagline mt-1.5 max-w-md font-display text-[17px] leading-snug md:text-[19px]">{{ $brand->taglineHtml() }}</p>@endif
+                                    <h1 class="font-display text-[24px] leading-tight font-normal sm:text-[32px] md:text-[44px]">{{ $brand->appName() }}</h1>
+                                    @if ($brand->tagline())<p class="login-tagline mt-1 max-w-md font-display text-[14px] leading-snug sm:text-[17px] md:mt-1.5 md:text-[19px]">{{ $brand->taglineHtml() }}</p>@endif
                                     <p class="mt-3 hidden max-w-md text-[14px] leading-relaxed text-white/75 sm:block">{{ $brand->loginDescription() }}</p>
                                 </div>
                                 <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
@@ -59,9 +63,9 @@
                                 </ul>
                             @else
                                 <div>
-                                    <span class="login-lock"><x-icon name="shield" class="size-7" /></span>
-                                    <h2 class="mt-6 font-display text-[30px] leading-tight font-normal md:text-[40px]">Ganti password</h2>
-                                    <p class="mt-2 max-w-md text-[15px] leading-relaxed text-white/75">Password baru menjaga data absensi, gaji, dan pengajuan Anda tetap aman. Butuh kurang dari satu menit.</p>
+                                    <span class="login-lock"><x-icon name="shield" class="size-6 md:size-7" /></span>
+                                    <h2 class="mt-3 font-display text-[24px] leading-tight font-normal sm:mt-5 sm:text-[30px] md:mt-6 md:text-[40px]">Ganti password</h2>
+                                    <p class="mt-1.5 max-w-md text-[13.5px] leading-relaxed text-white/75 sm:mt-2 sm:text-[15px]">Password baru menjaga data absensi, gaji, dan pengajuan Anda tetap aman. Butuh kurang dari satu menit.</p>
                                 </div>
                                 <ul class="mt-6 hidden gap-3 text-[14px] font-medium sm:grid md:mt-auto">
                                     @foreach ([['key', 'Minimal '.\App\Services\EmployeeAccounts::MIN_PASSWORD.' karakter, campuran huruf dan angka'], ['warn', 'Hindari tanggal lahir, nama, atau nomor HP'], ['phone', 'Aplikasi Android di perangkat lain ikut keluar'], ['lock', 'Jangan beri tahu password kepada siapa pun, termasuk HR']] as [$icon, $text])
@@ -73,11 +77,11 @@
                     @endforeach
                 </div>
             </div>
-            <section class="rise px-6 py-6 sm:px-10 md:py-9" style="--i: 6">
+            <section class="rise px-4 py-5 sm:px-8 md:px-10 md:py-9" style="--i: 6">
                 {{ $slot }}
             </section>
         </div>
-        <p class="relative z-10 mt-10 text-center text-xs text-muted">© {{ now()->year }} {{ rtrim($brand->company(), '.') }}.</p>
+        <p class="relative z-10 mt-6 text-center text-xs text-muted md:mt-10">© {{ now()->year }} {{ rtrim($brand->company(), '.') }}.</p>
     </main>
 </body>
 </html>

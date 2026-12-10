@@ -36,8 +36,8 @@ Route::middleware('auth')->group(function () {
         require base_path('routes/chat.php');
     });
     Route::get('/account/password', [AccountPasswordController::class, 'edit'])->name('account.password');
-    Route::put('/account/password', [AccountPasswordController::class, 'update'])->name('account.password.update');
-    Route::post('/account/photo', [EmployeePhotoController::class, 'update'])->name('account.photo.update');
+    Route::put('/account/password', [AccountPasswordController::class, 'update'])->middleware('throttle:6,1,account-password')->name('account.password.update');
+    Route::post('/account/photo', [EmployeePhotoController::class, 'update'])->middleware('throttle:20,1,account-photo')->name('account.photo.update');
     Route::get('/employees/{employee}/photo', [EmployeePhotoController::class, 'show'])->name('employees.photo');
     Route::get('/mobile-app/download', [SuperuserSystemController::class, 'downloadMobileApp'])->name('mobile-app.download');
     Route::get('/notifications/{id}', [NotificationController::class, 'open'])->name('notifications.open');
@@ -74,8 +74,8 @@ Route::middleware('auth')->group(function () {
         Route::put('/attendance-photos', [SuperuserSystemController::class, 'updatePhotos'])->name('attendance-photos.update');
         Route::post('/attendance-photos/prune', [SuperuserSystemController::class, 'prunePhotos'])->name('attendance-photos.prune');
         Route::get('/mobile-app', [SuperuserSystemController::class, 'mobileApp'])->name('mobile-app');
-        Route::post('/mobile-app/chunk', [SuperuserSystemController::class, 'uploadMobileAppChunk'])->name('mobile-app.chunk');
-        Route::post('/mobile-app', [SuperuserSystemController::class, 'publishMobileApp'])->name('mobile-app.publish');
+        Route::post('/mobile-app/chunk', [SuperuserSystemController::class, 'uploadMobileAppChunk'])->middleware('throttle:120,1,mobile-upload')->name('mobile-app.chunk');
+        Route::post('/mobile-app', [SuperuserSystemController::class, 'publishMobileApp'])->middleware('throttle:120,1,mobile-upload')->name('mobile-app.publish');
         Route::post('/mobile-app/announce', [SuperuserSystemController::class, 'announceMobileApp'])->name('mobile-app.announce');
         Route::delete('/mobile-app', [SuperuserSystemController::class, 'destroyMobileApp'])->name('mobile-app.destroy');
         Route::get('/activity', [SuperuserActivityController::class, 'index'])->name('activity');
@@ -83,7 +83,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/database', [SuperuserDatabaseController::class, 'index'])->name('database.index');
         Route::get('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'backups'])->name('database-backups');
         Route::put('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'saveBackupSettings'])->name('database-backups.settings');
-        Route::post('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'createBackup'])->name('database-backups.create');
+        Route::post('/database-backups', [SuperuserDatabaseMaintenanceController::class, 'createBackup'])->middleware('throttle:5,1,db-backup')->name('database-backups.create');
         Route::get('/database-backups/{file}', [SuperuserDatabaseMaintenanceController::class, 'downloadBackup'])->where('file', DatabaseBackups::NAME_PATTERN)->name('database-backups.download');
         Route::get('/demo-data', [SuperuserDatabaseMaintenanceController::class, 'demo'])->name('demo-data');
         Route::delete('/demo-data/{module}', [SuperuserDatabaseMaintenanceController::class, 'deleteDemo'])->whereIn('module', array_keys(ModuleDemoCleanup::MODULES))->name('demo-data.destroy');

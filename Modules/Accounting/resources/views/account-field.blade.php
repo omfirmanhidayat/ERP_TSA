@@ -3,7 +3,7 @@
     <select class="input" id="{{ $inputId ?? $field }}" name="{{ $field }}" required>
         <option value="">Pilih akun</option>
         @foreach ($choices as $choice)
-            <option value="{{ $choice->id }}" @selected((int) old($field) === (int) $choice->id)>{{ $choice->code }} · {{ $choice->name }}</option>
+            <option value="{{ $choice->id }}" @selected((int) old($field, $default ?? null) === (int) $choice->id)>{{ $choice->code }} · {{ $choice->name }}</option>
         @endforeach
     </select>
     @error($field)<p class="error">{{ $message }}</p>@enderror

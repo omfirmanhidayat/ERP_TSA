@@ -81,7 +81,10 @@
                 <x-field name="code" label="Kode akun"><x-input name="code" maxlength="20" required /></x-field>
                 <x-field name="name" label="Nama akun"><x-input name="name" maxlength="120" required /></x-field>
                 <x-field name="type" label="Jenis akun"><x-select name="type" :options="\App\Services\AccountingLedger::TYPES" required /></x-field>
-                <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_cash" value="1" class="check">Akun kas/bank</label>
+                <div class="flex flex-wrap items-center gap-4">
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_cash" value="1" class="check">Akun kas/bank</label>
+                    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="is_petty_cash" value="1" class="check">Kas kecil (Petty Cash)</label>
+                </div>
                 <label class="text-sm">Kelompok laporan<select class="input mt-1" name="report_group">
                     <option value="">Otomatis menurut jenis akun</option>
                     @foreach (App\Services\AccountingLedger::TYPES as $type => $typeLabel)
@@ -105,7 +108,7 @@
                     @endphp
                     <tr>
                         <td>{{ $account->code }}</td><td>{{ $account->name }}</td><td>{{ App\Services\AccountingLedger::TYPES[$account->type] }}</td>
-                        <td>{{ $account->is_control ? 'Akun kontrol dokumen' : ($account->is_cash ? 'Kas / Bank' : 'Umum') }}</td>
+                        <td>{{ $account->is_control ? 'Akun kontrol dokumen' : ($account->is_petty_cash ? 'Petty Cash' : ($account->is_cash ? 'Kas / Bank' : 'Umum')) }}</td>
                         <td>
                             {{ AccountingReportAccounts::GROUPS[$current][1] }}
                             @if ($canEdit)

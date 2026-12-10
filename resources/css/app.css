@@ -219,6 +219,7 @@ img.logo-dark {
     }
     body {
         @apply bg-mist font-sans text-base font-normal text-ink antialiased;
+        overflow-x: clip;
         /* Langit pucat di bagian atas, memudar ke kanvas, di atas kisi persegi yang samar. */
         background-image:
             radial-gradient(60rem 26rem at 12% -6rem, color-mix(in srgb, var(--sky-1) 70%, transparent), transparent 70%),
@@ -826,6 +827,21 @@ body > header details > div {
     .panel {
         background-color: var(--color-surface);
     }
+    .panel-head {
+        padding-inline: 1rem;
+    }
+    .tabs {
+        gap: 1rem;
+        padding-inline: 1rem;
+    }
+    .table th:first-child,
+    .table td:first-child {
+        padding-left: 0.75rem;
+    }
+    .table th:last-child,
+    .table td:last-child {
+        padding-right: 0.75rem;
+    }
 }
 
 /* Teks 13px di view dinaikkan ke caption 14px agar tetap di dalam skala huruf. */
@@ -1366,8 +1382,30 @@ dialog.nudge {
     color: var(--color-ink);
 }
 @media (width < 48rem) {
+    .login-rail .login-indicator,
+    .login-rail .login-tab.is-active::before {
+        display: none !important;
+    }
+    .login-tab {
+        @apply rounded-lg py-2 text-center;
+    }
+    .login-tab.is-active {
+        background-color: var(--color-surface);
+        box-shadow: var(--shadow-sm);
+    }
+    .login-pane:not(.is-active):not(.is-panning-in):not(.is-panning-out),
+    .login-visual:not([data-mode="password"]) [data-scene="password"]:not(.is-panning-in):not(.is-panning-out),
+    .login-visual[data-mode="password"] [data-scene="login"]:not(.is-panning-in):not(.is-panning-out) {
+        display: none;
+    }
+    .login-lock {
+        width: 3rem;
+        height: 3rem;
+    }
     .login-theme {
-        --theme-height: 2.25rem;
+        --theme-width: 2rem;
+        --theme-height: 2rem;
+        --theme-gap: 0.25rem;
         --theme-step-x: calc(var(--theme-width) + var(--theme-gap));
         --theme-step-y: 0px;
         flex-direction: row;

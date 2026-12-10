@@ -84,7 +84,7 @@
             ],
         ];
         $accountingGroups = [
-            'Transaksi' => ['ledger', 'payables', 'receivables', 'invoicing', 'cash-bank', 'tax'],
+            'Transaksi' => ['ledger', 'payables', 'receivables', 'invoicing', 'cash-bank', 'petty-cash', 'tax'],
             'Pencatatan laporan' => [...array_keys(App\Services\AccountingEntryTemplates::MENUS), 'asset-disposal'],
             'Analisis' => ['budgeting', 'reports'],
         ];
@@ -97,7 +97,7 @@
                     default => $is('accounting.section') && request()->route('section') === $key,
                 };
                 $destination = $key === 'asset-disposal' ? route('accounting.assets.disposals') : route('accounting.section', $key);
-                $menu[$group][] = [$label, $icon, $destination, $active, $key !== 'asset-disposal' || $user->can('asset.view')];
+                $menu[$group][] = [$label, $icon, $destination, $active, App\Services\AccountingAccess::canView($user, $key)];
             }
         }
     }
@@ -223,20 +223,20 @@
     <a href="#isi" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:p-3">Langsung ke isi</a>
 
     @unless ($embedded)
-    <header class="sticky top-0 z-30 flex h-12 items-center gap-2.5 border-b border-line-2 bg-surface px-4">
+    <header class="sticky top-0 z-30 flex h-12 items-center gap-1.5 border-b border-line-2 bg-surface px-2.5 sm:gap-2.5 sm:px-4">
         @unless ($isChat)
-        <button type="button" data-nav-toggle class="btn-icon lg:hidden" aria-label="Buka menu"><x-icon name="menu" /></button>
+        <button type="button" data-nav-toggle class="btn-icon shrink-0 lg:hidden" aria-label="Buka menu"><x-icon name="menu" /></button>
         @endunless
-        <button type="button" data-nav-collapse @class(['btn-icon hidden', 'lg:inline-flex' => ! $isChat]) aria-label="Ciutkan menu" title="Ciutkan menu" aria-expanded="true"><x-icon name="sidebar" /></button>
-        <a href="{{ $modules[$module][1] ?? route('hris.me') }}" class="shrink-0" aria-label="{{ $brand->company() }}"><x-brand-logo :height="30" class="max-w-36" /></a>
-        <span class="h-5 w-px bg-line"></span>
-        <details data-menu class="relative">
-            <summary class="flex h-9 items-center gap-2 rounded-full bg-fiber-soft py-1 pr-2 pl-3 text-fiber-ink ring-1 ring-fiber/15 hover:bg-fiber-soft/70" title="Ganti modul">
-                <x-icon :name="$moduleIcon" class="size-4" />
-                <span class="leading-none"><span class="block text-[10px] font-medium tracking-wide whitespace-nowrap uppercase opacity-75">{{ $isChat ? 'Fitur' : 'Modul aktif' }}</span><span class="block text-[13px] font-bold">{{ $moduleName }}</span></span>
-                <x-icon name="down" class="size-4 opacity-70" />
+        <button type="button" data-nav-collapse @class(['btn-icon hidden shrink-0', 'lg:inline-flex' => ! $isChat]) aria-label="Ciutkan menu" title="Ciutkan menu" aria-expanded="true"><x-icon name="sidebar" /></button>
+        <a href="{{ $modules[$module][1] ?? route('hris.me') }}" class="shrink-0" aria-label="{{ $brand->company() }}"><x-brand-logo :height="28" class="max-w-24 sm:max-w-36" /></a>
+        <span class="hidden h-5 w-px bg-line sm:block"></span>
+        <details data-menu class="relative min-w-0">
+            <summary class="flex h-9 items-center gap-1.5 rounded-full bg-fiber-soft py-1 pr-2 pl-2.5 text-fiber-ink ring-1 ring-fiber/15 hover:bg-fiber-soft/70 sm:gap-2 sm:pl-3" title="Ganti modul">
+                <x-icon :name="$moduleIcon" class="size-4 shrink-0" />
+                <span class="min-w-0 leading-none"><span class="hidden text-[10px] font-medium tracking-wide whitespace-nowrap uppercase opacity-75 sm:block">{{ $isChat ? 'Fitur' : 'Modul aktif' }}</span><span class="block max-w-28 truncate text-[13px] font-bold sm:max-w-none">{{ $moduleName }}</span></span>
+                <x-icon name="down" class="size-4 shrink-0 opacity-70" />
             </summary>
-            <div data-prefetch class="absolute left-0 z-40 mt-1 w-60 rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
+            <div data-prefetch class="absolute left-0 z-40 mt-1 w-[min(15rem,calc(100vw-1rem))] rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
                 @foreach ($modules as $key => [$name, $href])
                     <a href="{{ $href }}" @class(['flex items-center justify-between rounded-full px-3 py-1.5 text-[13px] font-medium', 'bg-fiber-soft' => $key === $module, 'hover:bg-mist' => $key !== $module])>{{ $name }}@if ($key === $module)<x-icon name="check" class="size-4 text-fiber" />@endif</a>
                 @endforeach
@@ -263,7 +263,7 @@
                 @if ($unreadCount > 0)<span class="num absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] leading-4 font-bold text-white">{{ $unreadCount > 9 ? '9+' : $unreadCount }}</span>@endif
                 <span class="sr-only">Notifikasi, {{ $unreadCount }} belum dibaca</span>
             </summary>
-            <div class="absolute right-0 z-40 mt-1 w-80 rounded-lg border border-line bg-surface shadow-lg shadow-navy/10">
+            <div class="absolute right-0 z-40 mt-1 w-[min(20rem,calc(100vw-1rem))] rounded-lg border border-line bg-surface shadow-lg shadow-navy/10">
                 <div class="flex items-center justify-between border-b border-line-2 px-3 py-2">
                     <p class="text-[13px] font-semibold">Notifikasi</p>
                     @if ($unreadCount > 0)<form method="POST" action="{{ route('notifications.read') }}">@csrf<button class="text-xs font-semibold text-fiber-ink hover:underline">Tandai sudah dibaca</button></form>@endif
@@ -286,7 +286,7 @@
                 <span class="flex size-7 items-center justify-center rounded-full bg-fiber-soft text-xs font-bold text-fiber-ink">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
                 <span class="sr-only">Menu akun</span>
             </summary>
-            <div class="absolute right-0 z-40 mt-1 w-56 rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
+            <div class="absolute right-0 z-40 mt-1 w-[min(14rem,calc(100vw-1rem))] rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
                 <p class="px-3 pt-1.5 pb-2 text-xs text-muted">Masuk sebagai <span class="font-semibold text-ink">{{ $user->username }}</span></p>
                 @if ($user->employee)<a href="{{ route('hris.employees.show', $user->employee) }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Data saya</a>@endif
                 @if ($user->employee)<a href="{{ route('hris.me.profile') }}" class="block rounded-full px-3 py-1.5 text-[13px] font-medium hover:bg-pill">Ubah kontak &amp; data pribadi</a>@endif

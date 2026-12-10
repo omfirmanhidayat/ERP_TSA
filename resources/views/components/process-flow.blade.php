@@ -5,14 +5,14 @@
 @endphp
 {{-- Layar lebar: jalur per peran --}}
 <div class="hidden overflow-x-auto lg:block">
-    <div class="relative grid min-w-fit" style="grid-template-columns: 6.75rem repeat({{ count($steps) }}, minmax(9rem, 1fr) 1.25rem); grid-template-rows: repeat({{ count($lanes) }}, 12rem)">
+    <div class="relative grid min-w-fit pr-4" style="grid-template-columns: 7.25rem {{ $last > 0 ? 'repeat('.$last.', minmax(14rem, 1fr) 1.5rem) ' : '' }}minmax(14rem, 1fr); grid-template-rows: repeat({{ count($lanes) }}, 14.5rem)">
         @foreach ($lanes as $key => $label)
             <div class="{{ $loop->last ? '' : 'border-b border-line-2' }} {{ $loop->even ? 'bg-mist/50' : '' }}" style="grid-column: 1 / -1; grid-row: {{ $rows[$key] + 1 }}"></div>
             <div class="flex items-center border-r border-line-2 pr-2 pl-5 text-[13px] font-bold" style="grid-column: 1; grid-row: {{ $rows[$key] + 1 }}">{{ $label }}</div>
         @endforeach
         @foreach ($steps as $index => $step)
             @php $row = $rows[$step['lane']]; @endphp
-            <div class="relative z-10 flex flex-col self-center rounded-md border border-line bg-surface p-2.5 text-[13px] leading-snug {{ $index === 0 ? "ml-3" : "" }}" style="grid-column: {{ $index * 2 + 2 }}; grid-row: {{ $row + 1 }}">
+            <div class="relative z-10 my-3 flex flex-col self-center rounded-md border border-line bg-surface p-3 text-[13px] leading-snug {{ $index === 0 ? "ml-3" : "" }}" style="grid-column: {{ $index * 2 + 2 }}; grid-row: {{ $row + 1 }}">
                 <p class="font-bold"><span class="num text-fiber">{{ $index + 1 }}.</span> {{ $step['title'] }}</p>
                 <p class="mt-1 text-xs text-muted">{{ $step['text'] }}</p>
                 @if ($step['link'] ?? null)<a class="link mt-1.5 text-xs" href="{{ $step['link'][1] }}">{{ $step['link'][0] }}@if ($step['count'] ?? 0) <span class="num ml-1 rounded bg-amber px-1.5 font-bold text-navy">{{ $step['count'] }}</span>@endif</a>@endif
@@ -22,7 +22,7 @@
                     $next = $rows[$steps[$index + 1]['lane']];
                     $down = $next > $row;
                 @endphp
-                <div class="relative my-[6rem]" style="grid-column: {{ $index * 2 + 3 }}; grid-row: {{ min($row, $next) + 1 }} / {{ max($row, $next) + 2 }}" aria-hidden="true">
+                <div class="relative my-[7.25rem]" style="grid-column: {{ $index * 2 + 3 }}; grid-row: {{ min($row, $next) + 1 }} / {{ max($row, $next) + 2 }}" aria-hidden="true">
                     @if ($row === $next)
                         <span class="absolute inset-x-0 top-0 h-px bg-navy-2"></span>
                     @else

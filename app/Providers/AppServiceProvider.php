@@ -43,7 +43,7 @@ class AppServiceProvider extends ServiceProvider
         }
         Paginator::defaultView('components.pagination');
 
-        foreach (array_keys(AccountingAccess::PERMISSIONS) as $permission) {
+        foreach (AccountingAccess::WRITE_PERMISSIONS as $permission) {
             Gate::define(str_replace('.manage', '.edit', $permission), fn (User $user) => $user->can('accounting.view') && $user->canAny(['accounting.manage', $permission]));
         }
         Gate::define('report.access', fn (User $user) => $user->hasAnyPermission(ReportPages::PERMISSIONS));
