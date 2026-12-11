@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Environment
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -19,7 +20,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import org.json.JSONObject
+
+private fun menuInitials(name: String): String =
+    name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "U" }
 
 /**
  * Every module page and setting this account may open, as the server lists them from the account's permissions.
@@ -27,6 +32,7 @@ import org.json.JSONObject
  */
 class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
     private var chosen = 0
+    private var lastRenderedKey: String? = null
 
     override val refreshable = false
 
@@ -34,47 +40,146 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
 
     override fun onProfile(profile: Profile) = draw(profile)
 
-    private fun draw(profile: Profile): Unit = redraw {
-        val modules = profile.modules
-        content.put(app.label("Menu", 28f, Weight.SEMIBOLD), top = 4)
-        content.put(app.label("Semua yang bisa Anda buka sebagai ${profile.role}.", 15f, color = R.color.muted), top = 4, bottom = 4)
-        if (profile.shortcuts.isNotEmpty()) {
-            content.put(app.panel {
-                head("Untuk Anda")
-                put(app.menuGrid(profile.shortcuts.map { tab ->
-                    val badge = when {
-                        tab == Tab.APPROVALS && profile.waiting > 0 -> " (${profile.waiting})"
-                        tab == Tab.MATERIAL_REQUESTS && profile.pendingInventoryApprovals > 0 -> " (${profile.pendingInventoryApprovals})"
-                        else -> ""
-                    }
-                    MenuTile(tab.label + badge, tab.icon) { app.show(app.screenFor(tab)) }
-                }))
-            }, top = 12)
-        }
-        if (modules.isEmpty()) {
-            if (profile.shortcuts.isEmpty()) {
-                content.put(empty("Tidak ada menu tambahan untuk akun ini."))
+    private fun draw(profile: Profile) {
+        val shouldAnimate = lastRenderedKey != "${profile.username}:${chosen}"
+        lastRenderedKey = "${profile.username}:${chosen}"
+        redraw {
+            val modules = profile.modules
+            var cardIndex = 0
+
+            // Top profile header card with avatar & role pill
+            val avatar = AvatarView(app, menuInitials(profile.name), 52)
+            AvatarLoader.loadSelf(app, profile, avatar)
+            val headerCard = app.panel {
+                put(app.row {
+                    pad(16, 14)
+                    put(avatar, 52, 52)
+                    fill(app.column {
+                        put(app.label(profile.name, 16f, Weight.SEMIBOLD))
+                        put(app.row {
+                            put(app.label(profile.role, 11.5f, Weight.MEDIUM, R.color.fiber_dark).apply {
+                                background = app.shape(R.color.fiber_soft, radius = PILL)
+                                pad(8, 2)
+                            }, WRAP)
+                            profile.employee?.text("number")?.takeIf { it.isNotBlank() }?.let { nip ->
+                                put(app.label("· $nip", 12.5f, color = R.color.muted), WRAP, start = 6)
+                            }
+                        }, top = 4)
+                    }, start = 12)
+                    put(app.icon(R.drawable.ic_right, R.color.status_idle), 16, 16, start = 6)
+                    background = app.pressable(null, app.shape(R.color.white, radius = CARD))
+                    pressScale()
+                    onTap { app.visit(Tab.ACCOUNT) { AccountScreen(app) } }
+                })
             }
-            return@redraw
+            if (shouldAnimate) headerCard.enterStagger(cardIndex++)
+            content.put(headerCard, bottom = 14)
+
+            // 1. Self-service tiles for employees
+            if (profile.hasEmployee) {
+                val personalTiles = buildList {
+                    add(MenuTile("Kehadiran", R.drawable.ic_calendar) { app.show(AttendanceScreen(app)) })
+                    add(MenuTile("Pengajuan", R.drawable.ic_edit) { app.show(RequestsScreen(app)) })
+                    add(MenuTile("Slip Gaji", R.drawable.ic_receipt) { app.show(PayslipsScreen(app)) })
+                    if (profile.seesOwnAssets && !profile.seesAssets) {
+                        add(MenuTile("Aset Saya", R.drawable.ic_box) { app.show(MyAssetsScreen(app)) })
+                    }
+                    if (profile.seesInventoryRequests || profile.createsInventoryRequests) {
+                        add(MenuTile("Permintaan Barang", R.drawable.ic_box, badge = profile.pendingInventoryApprovals) { app.show(MaterialRequestsScreen(app)) })
+                    }
+                    profile.employee?.let { emp ->
+                        add(MenuTile("Profil & NIK", R.drawable.ic_user) { app.show(PersonalProfileScreen(app, emp)) })
+                    }
+                    add(MenuTile("Notifikasi", R.drawable.ic_bell, badge = profile.unread) { app.show(NotificationsScreen(app)) })
+                }
+                val personalPanel = app.panel {
+                    head("Layanan Karyawan", profile.employee?.text("unit"))
+                    put(app.menuGrid(personalTiles, animate = shouldAnimate))
+                }
+                if (shouldAnimate) personalPanel.enterStagger(cardIndex++)
+                content.put(personalPanel, bottom = 14)
+            }
+
+            // 2. Role-specific operational shortcuts (Atasan / HR / Warehouse / Finance / Management)
+            val roleTiles = buildList {
+                if (profile.seesTeam) {
+                    add(MenuTile("Tim Saya", R.drawable.ic_users) { app.show(TeamScreen(app)) })
+                }
+                if (profile.approvesDirectly || profile.seesTeam || modules.isNotEmpty() || profile.waiting > 0) {
+                    add(MenuTile("Persetujuan", R.drawable.ic_inbox, badge = profile.waiting) { app.show(ApprovalsScreen(app)) })
+                }
+                if (profile.seesAssets) {
+                    add(MenuTile("Kelola Aset", R.drawable.ic_box, badge = profile.assetRequests) { app.show(AssetsScreen(app)) })
+                }
+                if (!profile.hasEmployee && (profile.seesInventoryRequests || profile.createsInventoryRequests)) {
+                    add(MenuTile("Permintaan Barang", R.drawable.ic_box, badge = profile.pendingInventoryApprovals) { app.show(MaterialRequestsScreen(app)) })
+                }
+            }
+            if (roleTiles.isNotEmpty()) {
+                val rolePanel = app.panel {
+                    head("Tim & Operasional", profile.role)
+                    put(app.menuGrid(roleTiles, animate = shouldAnimate))
+                }
+                if (shouldAnimate) rolePanel.enterStagger(cardIndex++)
+                content.put(rolePanel, bottom = 14)
+            }
+
+            if (modules.isEmpty()) {
+                if (!profile.hasEmployee && roleTiles.isEmpty()) {
+                    content.put(empty("Tidak ada menu tambahan untuk akun ini."))
+                }
+                content.put(app.label("Tarik ke bawah saat mentok untuk merasakan efek pantulan, atau tekan Beranda / Akun di bawah.", 12f, color = R.color.muted), top = 4, bottom = 24)
+                return@redraw
+            }
+
+            // 3. Web & role modules with animated pill switcher
+            chosen = chosen.coerceIn(0, modules.lastIndex)
+            content.put(app.label("Modul & Pengaturan", 17f, Weight.SEMIBOLD), top = 6, bottom = 8)
+            if (modules.size > 1) {
+                val chips = HorizontalScrollView(app).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(app.row {
+                        modules.forEachIndexed { idx, mod ->
+                            val active = idx == chosen
+                            val pill = app.label(mod.text("name") ?: "", 13.5f, if (active) Weight.SEMIBOLD else Weight.MEDIUM, if (active) R.color.primary_ink else R.color.ink).apply {
+                                background = app.pressable(
+                                    if (active) app.shape(R.color.primary_fill, radius = PILL) else app.shape(R.color.glass, R.color.glass_edge, PILL),
+                                    app.shape(R.color.white, radius = PILL),
+                                    onDark = active,
+                                )
+                                pad(14, 7)
+                                pressScale()
+                                onTap {
+                                    if (chosen != idx) {
+                                        chosen = idx
+                                        draw(profile)
+                                    }
+                                }
+                            }
+                            put(pill, WRAP, start = if (idx == 0) 0 else 8)
+                        }
+                    })
+                }
+                content.put(chips, bottom = 10)
+            }
+
+            val groupContainer = app.column()
+            modules[chosen].objects("groups").forEach { group ->
+                val groupPanel = app.panel {
+                    head(group.text("title") ?: "")
+                    put(app.menuGrid(group.objects("items").map { item ->
+                        val name = item.text("label") ?: ""
+                        MenuTile(name, menuIcon(item.text("icon")), if (item.text("native") == null) "$name, dibuka dari web" else name) { open(item) }
+                    }, animate = true))
+                }
+                groupPanel.enterStagger(cardIndex++)
+                groupContainer.put(groupPanel, bottom = 12)
+            }
+            groupContainer.alpha = 0f
+            groupContainer.animate().alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator()).start()
+            content.put(groupContainer)
+            content.put(app.label("Menu tanpa badge terbuka langsung di halaman web dalam aplikasi sesuai hak akses ${profile.role}.", 12.5f, color = R.color.muted), top = 6, bottom = 28)
         }
-        chosen = chosen.coerceIn(0, modules.lastIndex)
-        content.put(app.label("Modul dan pengaturan", 17f, Weight.SEMIBOLD), top = 18, bottom = 4)
-        if (modules.size > 1) {
-            content.put(app.tabs(modules.map { it.text("name") ?: "" }, chosen) {
-                chosen = it
-                draw(profile)
-            }, bottom = 4)
-        }
-        modules[chosen].objects("groups").forEach { group ->
-            content.put(app.panel {
-                head(group.text("title") ?: "")
-                put(app.menuGrid(group.objects("items").map { item ->
-                    val name = item.text("label") ?: ""
-                    MenuTile(name, menuIcon(item.text("icon")), if (item.text("native") == null) "$name, dibuka dari web" else name) { open(item) }
-                }))
-            }, top = 12)
-        }
-        content.put(app.label("Halaman yang belum ada di aplikasi dibuka dari web di dalam aplikasi, dengan akses yang sama seperti di komputer.", 12.5f, color = R.color.muted), top = 14)
     }
 
     private fun open(item: JSONObject) {

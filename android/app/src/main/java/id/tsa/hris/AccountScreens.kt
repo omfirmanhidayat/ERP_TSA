@@ -140,13 +140,43 @@ class LoginScreen(app: MainActivity, private val message: String? = null) : Scre
 }
 
 class AccountScreen(app: MainActivity) : Screen(app, "Akun") {
+    private var photoButton: ActionButton? = null
+
     override fun onShow() = app.session.profile?.let { draw(it) } ?: Unit
 
     override fun onProfile(profile: Profile) = draw(profile)
 
     private fun draw(profile: Profile) = redraw {
-        content.put(app.label(profile.name, 20f, Weight.BOLD))
-        content.put(app.label(profile.role, color = R.color.muted), top = 2)
+        val initials = profile.name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "U" }
+        val avatar = AvatarView(app, initials, 72)
+        AvatarLoader.loadSelf(app, profile, avatar)
+
+        content.put(app.panel {
+            put(app.row {
+                pad(16, 16)
+                put(avatar, 72, 72)
+                fill(app.column {
+                    put(app.label(profile.name, 19f, Weight.BOLD))
+                    put(app.label(profile.role, 13.5f, color = R.color.muted), top = 2)
+                    profile.employee?.text("number")?.takeIf { it.isNotBlank() }?.let { nip ->
+                        put(app.label("NIP $nip", 12.5f, Weight.MEDIUM, R.color.fiber_dark), top = 3)
+                    }
+                }, start = 14)
+            })
+            if (profile.hasEmployee) {
+                line()
+                val btn = app.button(if (profile.hasPhoto) "Ganti foto profil" else "Unggah foto profil", icon = R.drawable.ic_camera) {
+                    choosePhotoSource()
+                }
+                photoButton = btn
+                put(app.column {
+                    pad(16, 12)
+                    put(btn)
+                })
+                avatar.onTap { choosePhotoSource() }
+            }
+        })
+
         profile.employee?.let { employee ->
             section("Data kerja", listOf(
                 "NIP" to employee.text("number"), "Jabatan" to employee.text("job_title"), "Unit" to employee.text("unit"),
@@ -154,11 +184,11 @@ class AccountScreen(app: MainActivity) : Screen(app, "Akun") {
                 "Kontrak sampai" to employee.text("contract_ends"), "Jadwal" to employee.text("shift"),
             ))
             section("Kontak dan gaji", listOf(
-                "Nama panggilan" to employee.text("preferred_name"), "Telepon" to employee.text("phone"), "Email" to employee.text("email"),
+                "Nama panggilan" to employee.text("preferred_name"), "NIK" to employee.text("identity_number"), "Telepon" to employee.text("phone"), "Email" to employee.text("email"),
                 "Alamat" to employee.text("address"),
                 "Rekening gaji" to employee.text("bank"), "Status PTKP" to employee.text("tax_status"),
             ))
-            content.put(app.button("Ubah kontak & data pribadi", ButtonKind.PRIMARY) { app.show(PersonalProfileScreen(app, employee)) }, top = 12)
+            content.put(app.button("Ubah kontak, NIK & data pribadi", ButtonKind.PRIMARY) { app.show(PersonalProfileScreen(app, employee)) }, top = 12)
         }
         section("Akun", listOf("Username" to profile.username, "Versi aplikasi" to BuildConfig.VERSION_NAME, "Server" to app.session.server.takeIf { BuildConfig.DEBUG }))
         content.put(app.panel {
@@ -178,7 +208,41 @@ class AccountScreen(app: MainActivity) : Screen(app, "Akun") {
         }, top = 16)
         content.put(app.button("Keluar", ButtonKind.DANGER, R.drawable.ic_door) {
             confirm("Keluar dari aplikasi?", "Anda perlu memasukkan username dan password lagi untuk absen.", "Keluar") { signOut() }
-        }, top = 16)
+        }, top = 16, bottom = 28)
+    }
+
+    private fun choosePhotoSource() {
+        AlertDialog.Builder(app)
+            .setTitle("Foto profil")
+            .setItems(arrayOf("Ambil foto (Kamera)", "Pilih dari galeri")) { _, which ->
+                val handler: (Result<Upload>) -> Unit = { picked ->
+                    picked.onSuccess { uploadPhoto(it) }.onFailure { app.toast(it.message ?: "Foto gagal diambil.") }
+                }
+                if (which == 0) {
+                    app.files.photograph(selfie = true, done = handler)
+                } else {
+                    app.files.pickImage(handler)
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun uploadPhoto(upload: Upload) {
+        photoButton?.busy("Mengunggah…")
+        app.background({ app.api.post("/profile/photo", file = upload) }) { result ->
+            photoButton?.busy(null)
+            result.onSuccess { res ->
+                AvatarLoader.clearSelf(app)
+                res.optJSONObject("data")?.let { next ->
+                    app.session.update(next)
+                    draw(Profile(next))
+                } ?: app.refreshProfile()
+                app.toast(res.text("message") ?: "Foto profil diperbarui.")
+            }.onFailure {
+                app.toast(it.message ?: "Gagal memperbarui foto profil.")
+            }
+        }
     }
 
     private fun section(title: String, facts: List<Pair<String, String?>>) {
@@ -201,12 +265,13 @@ class PersonalProfileScreen(app: MainActivity, private val employee: JSONObject)
 
         fields += listOf(
             text("preferred_name", "Nama panggilan"),
+            text("identity_number", "NIK (16 digit KTP)", InputType.TYPE_CLASS_NUMBER),
             text("phone", "Nomor HP / WhatsApp", InputType.TYPE_CLASS_PHONE),
             text("email", "Email pribadi", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS),
             text("address", "Alamat", lines = 3),
             ChoiceField(app, "gender", "Jenis kelamin", listOf("" to "Belum diisi", "male" to "Laki-laki", "female" to "Perempuan"), employee.text("gender")),
         )
-        ready(app.notice("Perubahan tanggal lahir, NIK, dan rekening gaji ditangani oleh HR.", Tone.INFO))
+        ready(app.notice("Perubahan tanggal lahir dan rekening gaji ditangani oleh HR.", Tone.INFO))
     }
 
     override fun submit(): String = app.api.post("/profile", fields.associate { it.key to it.value }).text("message") ?: "Data pribadi disimpan."

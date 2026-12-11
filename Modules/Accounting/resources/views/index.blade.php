@@ -10,6 +10,9 @@
 @endphp
 <x-layouts.app :title="$title">
     <x-page-head :title="$title">
+        @if ($section === 'petty-cash')
+            <a class="btn" href="{{ route('accounting.guide', ['p' => 'petty-cash']) }}"><x-icon name="flow" class="size-4" />Alur proses</a>
+        @endif
         @if (isset(AccountingEntryTemplates::MENUS[$section]))
             @include('accounting::entry-actions')
         @elseif ($createForm && auth()->user()->can($createForm[1]))

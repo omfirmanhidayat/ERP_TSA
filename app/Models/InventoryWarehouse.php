@@ -8,11 +8,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class InventoryWarehouse extends Model
 {
-    protected $fillable = ['code', 'name', 'address', 'pic_employee_id', 'is_active'];
+    protected $fillable = ['work_site_id', 'code', 'name', 'address', 'pic_employee_id', 'is_active'];
 
     protected function casts(): array
     {
         return ['is_active' => 'boolean'];
+    }
+
+    public function workSite(): BelongsTo
+    {
+        return $this->belongsTo(WorkSite::class, 'work_site_id');
     }
 
     public function pic(): BelongsTo

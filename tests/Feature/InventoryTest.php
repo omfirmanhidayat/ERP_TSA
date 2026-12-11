@@ -16,6 +16,7 @@ use App\Models\InventoryWarehouse;
 use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\User;
+use App\Models\WorkSite;
 use App\Services\Branding;
 use App\Services\InventoryReportService;
 use Database\Seeders\DemoSeeder;
@@ -438,6 +439,30 @@ class InventoryTest extends TestCase
             ->assertOk()
             ->assertDontSee('Role &amp; Akses Portal', false)
             ->assertDontSee('Role & Akses Portal');
+
+        // Guide renders uniform HRIS/Asset layout with all 3 process tabs & auto-sort body attribute
+        $this->actingAs($super)->get(route('inventory.guide'))
+            ->assertOk()
+            ->assertSee('data-module="inventory"', false)
+            ->assertSee('Permintaan teknisi')
+            ->assertSee('Pengadaan &amp; GRN', false)
+            ->assertSee('Alur Permintaan Barang Teknisi');
+
+        // WorkSite sync creates and adjusts Inventory warehouses from HRIS WorkSites
+        $site = WorkSite::where('code', 'HI')->firstOrFail();
+        $this->actingAs($this->warehouse)->post(route('inventory.master.warehouses.sync-work-sites'), [
+            'work_site_ids' => [$site->id],
+        ])->assertSessionHasNoErrors();
+
+        $syncedWh = InventoryWarehouse::where('work_site_id', $site->id)->firstOrFail();
+        $this->assertSame('WH-HI', $syncedWh->code);
+
+        $this->put(route('inventory.master.warehouses.update', $syncedWh), [
+            'work_site_id' => $site->id,
+            'name' => 'Gudang Harapan Indah Disesuaikan',
+            'is_active' => true,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('Gudang Harapan Indah Disesuaikan', $syncedWh->fresh()->name);
     }
 
     public function test_inventory_demo_seeder_populates_realistic_data_and_is_idempotent(): void

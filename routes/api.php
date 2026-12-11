@@ -21,6 +21,8 @@ Route::prefix('mobile')->group(function () {
         Route::post('/logout', [MobileAuthController::class, 'logout']);
         Route::get('/me', [MobileHrisController::class, 'me']);
         Route::post('/profile', [PersonalProfileController::class, 'mobile'])->middleware('throttle:20,1');
+        Route::get('/profile/photo', [PersonalProfileController::class, 'mobilePhotoShow']);
+        Route::post('/profile/photo', [PersonalProfileController::class, 'mobilePhotoUpdate'])->middleware('throttle:15,1');
         Route::post('/web-link', [MobileWebController::class, 'link'])->middleware('throttle:20,1,mobile-weblink');
 
         Route::get('/home', [MobileHrisController::class, 'home']);

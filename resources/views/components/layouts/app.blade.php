@@ -264,7 +264,7 @@
     @if ($accent = $brand->accentCss())<style>{{ $accent }}</style>@endif
     @if ($chatWallpaper = $brand->chatBackgroundCss())<style>{{ $chatWallpaper }}</style>@endif
 </head>
-<body>
+<body data-module="{{ $module }}">
     <a href="#isi" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-surface focus:p-3">Langsung ke isi</a>
 
     @unless ($embedded)

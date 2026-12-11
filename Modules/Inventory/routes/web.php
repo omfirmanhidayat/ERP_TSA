@@ -32,6 +32,8 @@ Route::middleware(['auth', 'employee.active', 'can:inventory.view'])
                 Route::post('/uoms', 'storeUom')->name('uoms.store');
                 Route::post('/uom-conversions', 'storeConversion')->name('uom-conversions.store');
                 Route::post('/warehouses', 'storeWarehouse')->name('warehouses.store');
+                Route::put('/warehouses/{warehouse}', 'updateWarehouse')->whereNumber('warehouse')->name('warehouses.update');
+                Route::post('/warehouses/sync-work-sites', 'syncWarehousesFromWorkSites')->name('warehouses.sync-work-sites');
                 Route::post('/locations', 'storeLocation')->name('locations.store');
                 Route::post('/suppliers', 'storeSupplier')->name('suppliers.store');
                 Route::put('/suppliers/{supplier}', 'updateSupplier')->whereNumber('supplier')->name('suppliers.update');

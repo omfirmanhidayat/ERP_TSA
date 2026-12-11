@@ -10,6 +10,7 @@ use App\Models\InventorySupplier;
 use App\Models\InventoryUom;
 use App\Models\InventoryUomConversion;
 use App\Models\InventoryWarehouse;
+use App\Models\WorkSite;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -166,7 +167,8 @@ class InventoryMasterController extends Controller
     public function warehouses(): View
     {
         return view('inventory::master.warehouses', [
-            'warehouses' => InventoryWarehouse::with(['pic', 'locations'])->orderBy('code')->get(),
+            'warehouses' => InventoryWarehouse::with(['pic', 'locations', 'workSite'])->orderBy('code')->get(),
+            'workSites' => WorkSite::where('is_active', true)->orderBy('name')->get(),
             'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(),
         ]);
     }
@@ -174,15 +176,99 @@ class InventoryMasterController extends Controller
     public function storeWarehouse(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'code' => ['required', 'string', 'max:32', Rule::unique('inventory_warehouses', 'code')],
-            'name' => ['required', 'string', 'max:120'],
+            'work_site_id' => ['nullable', 'exists:work_sites,id'],
+            'code' => ['required_without:work_site_id', 'nullable', 'string', 'max:32'],
+            'name' => ['required_without:work_site_id', 'nullable', 'string', 'max:120'],
             'address' => ['nullable', 'string', 'max:255'],
             'pic_employee_id' => ['nullable', 'exists:employees,id'],
         ]);
 
-        InventoryWarehouse::create([...$data, 'code' => strtoupper(trim($data['code'])), 'is_active' => true]);
+        $site = ! empty($data['work_site_id']) ? WorkSite::find($data['work_site_id']) : null;
+        $code = strtoupper(trim((string) ($data['code'] ?: ($site ? 'WH-'.$site->code : ''))));
+        $name = trim((string) ($data['name'] ?: ($site ? 'Gudang '.$site->name : '')));
+        $address = trim((string) ($data['address'] ?? '')) ?: $site?->address;
+
+        if ($code === '' || InventoryWarehouse::where('code', $code)->exists()) {
+            return back()->withInput()->withErrors([
+                'code' => $code === '' ? 'Kode gudang wajib diisi.' : "Kode gudang {$code} sudah terdaftar.",
+            ]);
+        }
+
+        InventoryWarehouse::create([
+            'work_site_id' => $site?->id,
+            'code' => $code,
+            'name' => $name,
+            'address' => $address,
+            'pic_employee_id' => $data['pic_employee_id'] ?? null,
+            'is_active' => true,
+        ]);
 
         return back()->with('status', 'Gudang berhasil ditambahkan.');
+    }
+
+    public function updateWarehouse(Request $request, InventoryWarehouse $warehouse): RedirectResponse
+    {
+        $data = $request->validate([
+            'work_site_id' => ['nullable', 'exists:work_sites,id'],
+            'name' => ['required', 'string', 'max:120'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'pic_employee_id' => ['nullable', 'exists:employees,id'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $site = ! empty($data['work_site_id']) ? WorkSite::find($data['work_site_id']) : null;
+        $address = trim((string) ($data['address'] ?? '')) ?: $site?->address;
+
+        $warehouse->update([
+            'work_site_id' => $site?->id,
+            'name' => trim($data['name']),
+            'address' => $address,
+            'pic_employee_id' => $data['pic_employee_id'] ?? null,
+            'is_active' => $request->boolean('is_active', true),
+        ]);
+
+        return back()->with('status', 'Data gudang diperbarui.');
+    }
+
+    public function syncWarehousesFromWorkSites(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'work_site_ids' => ['required', 'array', 'min:1'],
+            'work_site_ids.*' => ['integer', 'exists:work_sites,id'],
+        ], [
+            'work_site_ids.required' => 'Pilih minimal satu lokasi kerja untuk dijadikan gudang.',
+        ]);
+
+        $sites = WorkSite::whereIn('id', $data['work_site_ids'])->orderBy('code')->get();
+        $created = 0;
+        $linked = 0;
+
+        foreach ($sites as $site) {
+            $canonical = 'WH-'.strtoupper($site->code);
+            $existing = InventoryWarehouse::query()
+                ->where('work_site_id', $site->id)
+                ->orWhereIn('code', [$canonical, strtoupper($site->code)])
+                ->first();
+
+            if ($existing) {
+                $existing->update([
+                    'work_site_id' => $site->id,
+                    'address' => $existing->address ?: $site->address,
+                ]);
+                $linked++;
+            } else {
+                InventoryWarehouse::create([
+                    'work_site_id' => $site->id,
+                    'code' => $canonical,
+                    'name' => 'Gudang '.$site->name,
+                    'address' => $site->address,
+                    'is_active' => true,
+                ]);
+                $created++;
+            }
+        }
+
+        return back()->with('status', "Sinkronisasi Lokasi Kerja selesai: {$created} gudang baru dibuat, {$linked} gudang disesuaikan.");
     }
 
     public function storeLocation(Request $request): RedirectResponse

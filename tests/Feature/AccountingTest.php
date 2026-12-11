@@ -189,7 +189,14 @@ class AccountingTest extends TestCase
                 && $data['summary']['topup'] === 1_000_000
                 && $data['summary']['expense'] === 250_000
                 && $data['summary']['return'] === 150_000)
-            ->assertSee('Rp 600.000');
+            ->assertSee('Rp 600.000')
+            ->assertSee('Alur proses');
+
+        $this->get(route('accounting.guide', ['p' => 'petty-cash']))
+            ->assertOk()
+            ->assertSee('Petty Cash')
+            ->assertSee('Isi dana kas kecil (Top-up)')
+            ->assertSee('Periksa &amp; kembalikan sisa', false);
     }
 
     private function account(string $code): int

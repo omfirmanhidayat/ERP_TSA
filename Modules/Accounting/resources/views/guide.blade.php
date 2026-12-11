@@ -35,15 +35,29 @@
             'notes' => ['Untuk pembelian aset tempo, tautkan baris debit tagihan yang sudah terposting dari menu Aset Tetap & Penyusutan.'],
         ],
         'cash' => [
-            'title' => 'Kas, bank, petty cash & pajak', 'summary' => 'Periksa mutasi kas, kas kecil (Petty Cash), rekening koran, dan rekap pajak dokumen.',
+            'title' => 'Kas, bank & pajak', 'summary' => 'Periksa mutasi kas, rekening koran, dan rekap pajak dokumen.',
             'lanes' => ['finance' => 'Finance', 'review' => 'Pemeriksa'],
             'steps' => [
                 ['lane' => 'finance', 'title' => 'Catat transaksi kas', 'text' => 'Pilih penerimaan, pembayaran langsung, atau mutasi antar akun kas dan bank.', 'link' => $page('cash-bank', 'Cash & Bank')],
-                ['lane' => 'finance', 'title' => 'Kelola Petty Cash', 'text' => 'Catat pengisian kas kecil dari kas/bank, pengeluaran operasional kecil, serta pengembalian sisa.', 'link' => $page('petty-cash', 'Petty Cash')],
                 ['lane' => 'finance', 'title' => 'Rekonsiliasi mutasi', 'text' => 'Cocokkan tanggal, nominal, dan referensi setiap mutasi dengan rekening koran.'],
                 ['lane' => 'review', 'title' => 'Periksa pajak', 'text' => 'Cocokkan pajak masukan dan keluaran dengan tagihan dan invoice terposting.', 'link' => $page('tax', 'Tax')],
             ],
             'notes' => [],
+        ],
+        'petty-cash' => [
+            'title' => 'Petty Cash', 'summary' => 'Pengisian dana kas kecil (imprest/top-up), pencatatan pengeluaran operasional kecil, serta pemeriksaan dan pengembalian sisa ke kas/bank.',
+            'lanes' => ['finance' => 'Finance', 'system' => 'Sistem', 'review' => 'Pemeriksa'],
+            'steps' => [
+                ['lane' => 'finance', 'title' => 'Siapkan akun Petty Cash', 'text' => 'Pastikan akun kas kecil (mis. 1105 · Petty Cash) aktif dan ditandai sebagai akun Petty Cash.', 'link' => $page('ledger', 'Daftar akun')],
+                ['lane' => 'finance', 'title' => 'Isi dana kas kecil (Top-up)', 'text' => 'Catat pengisian kas kecil dari rekening Kas atau Bank utama sebagai saldo awal operasional.', 'link' => $page('petty-cash', 'Menu Petty Cash')],
+                ['lane' => 'finance', 'title' => 'Catat pengeluaran rutin', 'text' => 'Rekam pengeluaran operasional kecil (ATK, transport, konsumsi, materai) beserta akun beban dan project terkait.', 'link' => auth()->user()->can('accounting.petty_cash.edit') ? ['Catat Petty Cash', route('accounting.create', 'petty-cash')] : $page('petty-cash', 'Mutasi Petty Cash')],
+                ['lane' => 'system', 'title' => 'Posting buku besar & saldo', 'text' => 'Sistem otomatis membentuk jurnal debit beban dan kredit Petty Cash serta memperbarui saldo kas kecil.'],
+                ['lane' => 'review', 'title' => 'Periksa & kembalikan sisa', 'text' => 'Cocokkan uang fisik dengan saldo akun Petty Cash; catat pengembalian ke Kas/Bank bila ada sisa dana.', 'link' => $page('reports', 'Financial Reports')],
+            ],
+            'notes' => [
+                'Menu Petty Cash muncul di sidebar Accounting › Transaksi untuk akun dengan izin Lihat Petty Cash atau Kelola Petty Cash.',
+                'Untuk pengisian ulang atau pengembalian, pilih akun Kas atau Bank utama sebagai akun lawan.',
+            ],
         ],
         'closing' => [
             'title' => 'Penyesuaian & laporan', 'summary' => 'Lengkapi jurnal periode dan periksa anggaran serta laporan keuangan.',

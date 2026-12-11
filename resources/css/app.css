@@ -395,6 +395,25 @@ img.logo-dark {
     .table td:last-child {
         @apply pr-5;
     }
+    .table th.is-sortable {
+        @apply cursor-pointer select-none transition-colors hover:text-ink;
+    }
+    .table th.is-sortable::after {
+        content: '↕';
+        @apply ml-1 inline-block text-[10px] opacity-40;
+    }
+    .table th.is-sortable[aria-sort='ascending'],
+    .table th.is-sortable[aria-sort='descending'] {
+        @apply text-ink;
+    }
+    .table th.is-sortable[aria-sort='ascending']::after {
+        content: '↑';
+        @apply text-fiber opacity-100;
+    }
+    .table th.is-sortable[aria-sort='descending']::after {
+        content: '↓';
+        @apply text-fiber opacity-100;
+    }
     .num {
         @apply tabular-nums;
     }

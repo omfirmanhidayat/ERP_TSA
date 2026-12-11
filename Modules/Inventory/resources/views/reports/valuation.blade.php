@@ -1,5 +1,5 @@
 <x-layouts.app title="Nilai Persediaan (FIFO / Average)">
-    <x-page-head title="Laporan Nilai Persediaan (FIFO / Weighted Average)" meta="Perbandingan nilai persediaan berdasarkan metode FIFO per batch masuk dan rata-rata tertimbang (Average)." />
+    <x-page-head title="Laporan Nilai Persediaan" meta="Perbandingan nilai persediaan berdasarkan metode FIFO per batch masuk dan rata-rata tertimbang (Weighted Average)." />
 
     <div class="grid gap-3 sm:grid-cols-3">
         <x-stat label="Metode Aktif" icon="sliders" :value="$report['method'] === 'fifo' ? 1 : 2" :order="0">Sedang dipakai: <strong>{{ strtoupper($report['method']) }}</strong></x-stat>
@@ -8,33 +8,30 @@
     </div>
 
     <section class="panel mt-3">
-        <div class="panel-head">
-            <h2 class="panel-title">Rincian Valuasi per Item</h2>
-            <form method="GET" class="flex gap-2">
-                <select name="warehouse_id" class="input w-44" onchange="this.form.submit()">
-                    <option value="">Semua gudang</option>
-                    @foreach ($warehouses as $wh)
-                        <option value="{{ $wh->id }}" @selected($warehouseId === $wh->id)>{{ $wh->name }}</option>
-                    @endforeach
-                </select>
-            </form>
-        </div>
+        <form method="GET" data-filter class="flex flex-wrap items-center gap-2 border-b border-line-2 px-4 py-3">
+            <select name="warehouse_id" aria-label="Gudang" class="input input-sm w-44">
+                <option value="">Semua gudang</option>
+                @foreach ($warehouses as $wh)
+                    <option value="{{ $wh->id }}" @selected($warehouseId === $wh->id)>{{ $wh->name }}</option>
+                @endforeach
+            </select>
+            <span class="num text-[13px] text-muted sm:ml-auto">{{ $report['rows']->count() }} item</span>
+        </form>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th>Kode</th><th>Barang</th><th class="text-right">Stok</th><th class="text-right">Batch FIFO</th><th class="text-right">Nilai FIFO</th><th class="text-right">Nilai Average</th><th class="text-right">Selisih</th></tr></thead>
+                <thead><tr><th>Barang</th><th class="text-right">Stok</th><th class="text-right">Batch FIFO</th><th class="text-right">Nilai FIFO</th><th class="text-right">Nilai Average</th><th class="text-right">Selisih</th></tr></thead>
                 <tbody>
                     @forelse ($report['rows'] as $row)
                         <tr>
-                            <td class="font-mono text-xs">{{ $row['item']->code }}</td>
-                            <td>{{ $row['item']->name }}</td>
-                            <td class="num text-right">{{ number_format($row['qty'], 2, ',', '.') }} {{ $row['item']->baseUom?->code }}</td>
+                            <td class="min-w-48"><b>{{ $row['item']->name }}</b><span class="num block font-mono text-xs text-muted">{{ $row['item']->code }}</span></td>
+                            <td class="num text-right whitespace-nowrap">{{ number_format($row['qty'], 2, ',', '.') }} {{ $row['item']->baseUom?->code }}</td>
                             <td class="num text-right">{{ $row['batches'] }}</td>
-                            <td class="num text-right font-semibold">Rp {{ number_format($row['fifo_value'], 0, ',', '.') }}</td>
-                            <td class="num text-right font-semibold">Rp {{ number_format($row['average_value'], 0, ',', '.') }}</td>
-                            <td class="num text-right text-muted">Rp {{ number_format($row['variance'], 0, ',', '.') }}</td>
+                            <td class="num text-right font-semibold whitespace-nowrap">Rp {{ number_format($row['fifo_value'], 0, ',', '.') }}</td>
+                            <td class="num text-right font-semibold whitespace-nowrap">Rp {{ number_format($row['average_value'], 0, ',', '.') }}</td>
+                            <td class="num text-right text-muted whitespace-nowrap">Rp {{ number_format($row['variance'], 0, ',', '.') }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="7" class="text-center text-muted">Belum ada saldo persediaan untuk dinilai.</td></tr>
+                        <tr><td colspan="6" class="py-12! text-center text-muted">Belum ada saldo persediaan untuk dinilai.</td></tr>
                     @endforelse
                 </tbody>
             </table>

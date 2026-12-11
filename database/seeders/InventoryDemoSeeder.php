@@ -13,6 +13,7 @@ use App\Models\InventoryWarehouse;
 use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\User;
+use App\Models\WorkSite;
 use App\Services\InventorySettingsService;
 use App\Services\InventoryStockService;
 use App\Services\InventoryWorkflowService;
@@ -96,10 +97,11 @@ class InventoryDemoSeeder extends Seeder
             $catTools = InventoryCategory::firstOrCreate(['code' => 'TLS'], ['name' => 'Consumable & Tools', 'is_active' => true]);
             $subSplicing = InventoryCategory::firstOrCreate(['code' => 'TLS-SPL'], ['parent_id' => $catTools->id, 'name' => 'Consumable Splicing', 'is_active' => true]);
 
-            // 3. Warehouses & Locations
-            $whPusat = InventoryWarehouse::firstOrCreate(['code' => 'WH-PUSAT'], ['name' => 'Gudang Utama Harapan Indah', 'address' => 'Bekasi Barat', 'pic_employee_id' => $warehouseUser->employee?->id, 'is_active' => true]);
-            $whPky = InventoryWarehouse::firstOrCreate(['code' => 'WH-PKY'], ['name' => 'Gudang Cabang Pekayon', 'address' => 'Bekasi Selatan', 'is_active' => true]);
-            $whTgr = InventoryWarehouse::firstOrCreate(['code' => 'WH-TGR'], ['name' => 'Gudang Cabang Tangerang', 'address' => 'Kota Tangerang', 'is_active' => true]);
+            // 3. Warehouses (linked to HRIS WorkSites when present) & Locations
+            $sitesByCode = WorkSite::whereIn('code', ['HI', 'PKY', 'TGR'])->pluck('id', 'code');
+            $whPusat = InventoryWarehouse::firstOrCreate(['code' => 'WH-PUSAT'], ['work_site_id' => $sitesByCode['HI'] ?? null, 'name' => 'Gudang Utama Harapan Indah', 'address' => 'Bekasi Barat', 'pic_employee_id' => $warehouseUser->employee?->id, 'is_active' => true]);
+            $whPky = InventoryWarehouse::firstOrCreate(['code' => 'WH-PKY'], ['work_site_id' => $sitesByCode['PKY'] ?? null, 'name' => 'Gudang Cabang Pekayon', 'address' => 'Bekasi Selatan', 'is_active' => true]);
+            $whTgr = InventoryWarehouse::firstOrCreate(['code' => 'WH-TGR'], ['work_site_id' => $sitesByCode['TGR'] ?? null, 'name' => 'Gudang Cabang Tangerang', 'address' => 'Kota Tangerang', 'is_active' => true]);
 
             $locKabel = InventoryLocation::firstOrCreate(['warehouse_id' => $whPusat->id, 'code' => 'R1-B1'], ['rack' => 'R1', 'bin' => 'B1', 'name' => 'Rak Kabel Fiber', 'is_active' => true]);
             $locDevice = InventoryLocation::firstOrCreate(['warehouse_id' => $whPusat->id, 'code' => 'R1-B2'], ['rack' => 'R1', 'bin' => 'B2', 'name' => 'Rak Perangkat Aktif', 'is_active' => true]);

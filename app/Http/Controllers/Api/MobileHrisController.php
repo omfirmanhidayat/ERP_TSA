@@ -33,6 +33,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /** What an employee does for themselves in the Android app. */
@@ -79,7 +80,9 @@ class MobileHrisController extends Controller
                 'number' => $employee->employee_number, 'job_title' => $employee->job_title, 'unit' => $employee->unit?->name, 'manager' => $employee->manager?->full_name,
                 'type' => Employee::TYPES[$employee->employment_type] ?? null, 'joined' => $employee->join_date->translatedFormat('j F Y'),
                 'contract_ends' => $employee->end_date?->translatedFormat('j F Y'), 'phone' => $employee->phone, 'email' => $employee->email,
-                'preferred_name' => $employee->preferred_name, 'address' => $employee->address, 'gender' => $employee->gender,
+                'preferred_name' => $employee->preferred_name, 'identity_number' => $employee->identity_number, 'address' => $employee->address, 'gender' => $employee->gender,
+                'has_photo' => (bool) ($employee->photo_path && Storage::disk('local')->exists($employee->photo_path)),
+                'photo_updated_at' => $employee->photo_path ? ($employee->updated_at?->timestamp ?? time()) : null,
                 'shift' => $employee->shift ? $employee->shift->name.', '.$employee->shift->hours().', '.$employee->shift->dayRange() : null,
                 'tax_status' => $employee->marital_tax_status, 'bank' => trim($employee->bank_name.' '.$employee->bank_account_number),
             ] : null,

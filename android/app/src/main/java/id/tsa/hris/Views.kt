@@ -3,8 +3,11 @@ package id.tsa.hris
 import android.content.Context
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Typeface
@@ -14,12 +17,15 @@ import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.File
 
 /**
  * The web's panels, buttons and rows, built from platform views, in the language of DESIGN.md (the DeepSeek
@@ -335,13 +341,29 @@ fun Context.stepper(title: String, hasNext: Boolean, previous: () -> Unit, next:
 
 /** Shortcuts for new requests, as tiles in the menu grid. */
 fun Context.shortcuts(values: List<Triple<String, Int, () -> Unit>>): LinearLayout =
-    menuGrid(values.map { (name, drawable, action) -> MenuTile(name, drawable, "Ajukan $name", action) })
+    menuGrid(values.map { (name, drawable, action) -> MenuTile(name, drawable, "Ajukan $name", action = action) })
 
-class MenuTile(val name: String, val icon: Int, val description: String = name, val action: () -> Unit)
+class MenuTile(val name: String, val icon: Int, val description: String = name, val badge: Int = 0, val action: () -> Unit)
 
-/** Icon tiles four to a row, packed close: a glass square with the icon in cobalt, its name under it. */
-fun Context.menuGrid(tiles: List<MenuTile>, columns: Int = 4): LinearLayout = column {
-    pad(6, 6)
+private val entranceEase = DecelerateInterpolator(1.6f)
+
+/** Subtle staggered rise + fade-in animation for glass cards and tiles. */
+fun View.enterStagger(index: Int, baseDelay: Long = 0L) {
+    alpha = 0f
+    translationY = context.dp(12).toFloat()
+    animate()
+        .alpha(1f)
+        .translationY(0f)
+        .setStartDelay(baseDelay + index.coerceAtMost(12) * 32L)
+        .setDuration(260)
+        .setInterpolator(entranceEase)
+        .start()
+}
+
+/** Icon tiles four to a row, packed close: a glass square with the icon in cobalt, optional badge, its name under it. */
+fun Context.menuGrid(tiles: List<MenuTile>, columns: Int = 4, animate: Boolean = false): LinearLayout = column {
+    pad(8, 8)
+    var tileIndex = 0
     tiles.chunked(columns).forEach { group ->
         put(row {
             gravity = Gravity.TOP
@@ -352,25 +374,109 @@ fun Context.menuGrid(tiles: List<MenuTile>, columns: Int = 4): LinearLayout = co
                     fill(View(context))
                     return@forEach
                 }
+                val currentIdx = tileIndex++
                 fill(column {
                     gravity = Gravity.CENTER_HORIZONTAL
-                    pad(2, 4)
+                    pad(3, 6)
                     put(FrameLayout(context).apply {
-                        background = shape(R.color.pill, R.color.glass_edge, 14)
-                        addView(icon(tile.icon, R.color.fiber_dark), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-                    }, 46, 46)
-                    put(label(tile.name, 12.5f, color = R.color.ink).apply {
+                        clipChildren = false
+                        clipToPadding = false
+                        addView(FrameLayout(context).apply {
+                            background = shape(R.color.pill, R.color.glass_edge, 16)
+                            addView(icon(tile.icon, R.color.fiber_dark), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+                        }, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER))
+                        if (tile.badge > 0) {
+                            val badgeText = if (tile.badge > 99) "99+" else tile.badge.toString()
+                            addView(label(badgeText, 10f, Weight.HEAVY, R.color.white).apply {
+                                background = shape(R.color.danger, radius = PILL)
+                                gravity = Gravity.CENTER
+                                minimumWidth = dp(18)
+                                pad(5, 1)
+                            }, FrameLayout.LayoutParams(WRAP, dp(18), Gravity.TOP or Gravity.END))
+                        }
+                    }, 58, 54)
+                    put(label(tile.name, 12f, Weight.MEDIUM, R.color.ink).apply {
                         gravity = Gravity.CENTER
                         maxLines = 2
                     }, top = 4)
-                    background = pressable(null, shape(R.color.white, radius = 14))
+                    background = pressable(null, shape(R.color.white, radius = 16))
                     contentDescription = tile.description
                     accessibilityDelegate = ButtonRole
                     pressScale()
+                    if (animate) {
+                        enterStagger(currentIdx, 30L)
+                    }
                     onTap(tile.action)
                 })
             }
         })
+    }
+}
+
+/** Circular avatar view showing initials fallback until the employee profile bitmap loads. */
+class AvatarView(context: Context, initialsText: String, sizeDp: Int = 56) : FrameLayout(context) {
+    private val sizePx = context.dp(sizeDp)
+    private val image: ImageView
+
+    init {
+        layoutParams = ViewGroup.LayoutParams(sizePx, sizePx)
+        background = context.shape(R.color.fiber_soft, R.color.glass_edge, PILL)
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setOval(0, 0, view.width, view.height)
+            }
+        }
+        addView(context.label(initialsText, sizeDp * 0.34f, Weight.SEMIBOLD, R.color.fiber_dark).apply {
+            gravity = Gravity.CENTER
+        }, LayoutParams(FULL, FULL))
+        image = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+        }
+        addView(image, LayoutParams(FULL, FULL))
+    }
+
+    fun setBitmap(bitmap: Bitmap?) {
+        if (bitmap != null) {
+            image.setImageBitmap(bitmap)
+            image.visibility = View.VISIBLE
+        } else {
+            image.visibility = View.GONE
+        }
+    }
+}
+
+object AvatarLoader {
+    fun loadSelf(app: MainActivity, profile: Profile, target: AvatarView) {
+        if (!profile.hasPhoto) {
+            target.setBitmap(null)
+            return
+        }
+        val stamp = profile.photoStamp.ifBlank { "1" }
+        val dir = File(app.cacheDir, "avatars").apply { mkdirs() }
+        val cached = dir.listFiles()?.firstOrNull { it.name.startsWith("me_${stamp}.") }
+        if (cached != null) {
+            BitmapFactory.decodeFile(cached.path)?.let {
+                target.setBitmap(it)
+                return
+            }
+        }
+        app.background({
+            dir.listFiles()?.forEach { it.delete() }
+            val (file, _) = app.api.download("/profile/photo", dir, "me_${stamp}")
+            BitmapFactory.decodeFile(file.path)
+        }) { result ->
+            result.onSuccess { bmp ->
+                if (bmp != null) {
+                    target.setBitmap(bmp)
+                }
+            }
+        }
+    }
+
+    fun clearSelf(context: Context) {
+        File(context.cacheDir, "avatars").listFiles()?.forEach { it.delete() }
     }
 }
 

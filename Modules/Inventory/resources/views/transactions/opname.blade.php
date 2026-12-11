@@ -1,49 +1,66 @@
 @php $canManage = \App\Services\InventoryAccess::can(auth()->user(), 'inventory.transactions.manage'); @endphp
 <x-layouts.app title="Stock Opname">
-    <x-page-head title="Stock Opname" meta="Buat lembar hitung fisik stok gudang untuk dibandingkan dengan saldo sistem dan diposting otomatis." />
-
-    <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+    <x-page-head title="Stock Opname" meta="Buat lembar hitung fisik stok gudang untuk dibandingkan dengan saldo sistem dan diposting otomatis.">
         @if ($canManage)
-            <form method="POST" action="{{ route('inventory.transactions.opname.store') }}" class="panel h-fit">
+            <button type="button" class="btn btn-primary" data-open="inv-opname"><x-icon name="plus" class="size-4" />Buat lembar opname</button>
+        @endif
+    </x-page-head>
+
+    <section class="panel">
+        <div class="panel-head">
+            <h2 class="panel-title">Daftar Stock Opname</h2>
+            <span class="num text-[13px] text-muted">{{ $opnames->total() }} dokumen</span>
+        </div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Dokumen</th>
+                        <th>Gudang</th>
+                        <th class="text-right">Jumlah Baris</th>
+                        <th>Status</th>
+                        <th><span class="sr-only">Tindakan</span></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse ($opnames as $opn)
+                        <tr data-row>
+                            <td class="whitespace-nowrap">
+                                <a data-main href="{{ route('inventory.transactions.opname.show', $opn) }}" class="link num font-mono text-xs font-semibold">{{ $opn->document_number }}</a>
+                                <span class="num block text-xs text-muted">{{ $opn->opname_date->format('d/m/Y') }}</span>
+                            </td>
+                            <td><b>{{ $opn->warehouse?->name }}</b>@if ($opn->notes)<span class="block text-xs text-muted">{{ $opn->notes }}</span>@endif</td>
+                            <td class="num text-right">{{ $opn->items_count }}</td>
+                            <td><span @class(['pill', 'bg-ok-soft text-ok' => $opn->status === 'posted', 'bg-amber-soft text-amber-ink' => $opn->status === 'draft'])>{{ \App\Models\InventoryOpname::STATUSES[$opn->status] ?? $opn->status }}</span></td>
+                            <td class="text-right whitespace-nowrap"><a href="{{ route('inventory.transactions.opname.show', $opn) }}" class="btn">{{ $opn->status === 'draft' ? 'Isi hitungan' : 'Lihat hasil' }}</a></td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="5" class="py-12! text-center text-muted">Belum ada stock opname.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($opnames->hasPages())<div class="border-t border-line-2 px-4 py-3">{{ $opnames->links() }}</div>@endif
+    </section>
+
+    @if ($canManage)
+        <dialog id="inv-opname" class="box max-w-md" aria-label="Buat Lembar Stock Opname" @if ($errors->any()) data-autoopen @endif>
+            <form method="POST" action="{{ route('inventory.transactions.opname.store') }}" class="p-5">
                 @csrf
-                <div class="panel-head"><h2 class="panel-title">Buat Lembar Stock Opname</h2></div>
-                <div class="grid gap-3 p-5">
-                    <x-field name="opname_date" label="Tanggal Opname"><input id="opname_date" name="opname_date" type="date" class="input" value="{{ today()->toDateString() }}" required></x-field>
-                    <x-field name="warehouse_id" label="Gudang yang Dihitung">
+                <h2 class="text-base font-bold">Buat lembar stock opname</h2>
+                <div class="mt-4 grid gap-3">
+                    <x-field name="opname_date" label="Tanggal opname"><input id="opname_date" name="opname_date" type="date" class="input" value="{{ old('opname_date', today()->toDateString()) }}" required></x-field>
+                    <x-field name="warehouse_id" label="Gudang yang dihitung">
                         <select id="warehouse_id" name="warehouse_id" class="input" required>
                             @foreach ($warehouses as $wh)
-                                <option value="{{ $wh->id }}">{{ $wh->code }} — {{ $wh->name }}</option>
+                                <option value="{{ $wh->id }}" @selected(old('warehouse_id') == $wh->id)>{{ $wh->code }} — {{ $wh->name }}</option>
                             @endforeach
                         </select>
                     </x-field>
-                    <x-field name="notes" label="Catatan Opname" optional><input id="notes" name="notes" class="input" placeholder="Opname akhir bulan"></x-field>
+                    <x-field name="notes" label="Catatan opname" optional><input id="notes" name="notes" class="input" value="{{ old('notes') }}" placeholder="Opname akhir bulan"></x-field>
                 </div>
-                <div class="flex justify-end border-t border-line-2 px-5 py-3"><button class="btn btn-primary"><x-icon name="plus" class="size-4" />Buat Draf Hitungan</button></div>
+                <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Buat draf hitungan</button></div>
             </form>
-        @endif
-
-        <section class="panel">
-            <div class="panel-head"><h2 class="panel-title">Daftar Stock Opname</h2></div>
-            <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th>Dokumen</th><th>Tanggal</th><th>Gudang</th><th class="text-right">Item</th><th>Status</th><th></th></tr></thead>
-                    <tbody>
-                        @forelse ($opnames as $opn)
-                            <tr>
-                                <td class="font-mono text-xs font-semibold">{{ $opn->document_number }}</td>
-                                <td>{{ $opn->opname_date->format('d/m/Y') }}</td>
-                                <td>{{ $opn->warehouse?->name }}</td>
-                                <td class="num text-right">{{ $opn->items_count }}</td>
-                                <td><span @class(['pill', 'bg-ok-soft text-ok' => $opn->status === 'posted', 'bg-amber-soft text-amber-ink' => $opn->status === 'draft'])>{{ \App\Models\InventoryOpname::STATUSES[$opn->status] ?? $opn->status }}</span></td>
-                                <td class="text-right"><a href="{{ route('inventory.transactions.opname.show', $opn) }}" class="btn text-xs">{{ $opn->status === 'draft' ? 'Isi Hitungan' : 'Lihat Hasil' }}</a></td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="6" class="text-center text-muted">Belum ada stock opname.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            @if ($opnames->hasPages())<div class="border-t border-line-2 px-4 py-3">{{ $opnames->links() }}</div>@endif
-        </section>
-    </div>
+        </dialog>
+    @endif
 </x-layouts.app>

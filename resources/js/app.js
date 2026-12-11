@@ -1075,3 +1075,119 @@ if (loginRail && loginPanes) {
         });
     });
 }
+
+/* Auto-sort tabel untuk modul Inventory, HRIS, Aset, dan Laporan saat header kolom diklik */
+const ID_MONTHS = {
+    jan: 0, januari: 0, feb: 1, februari: 1, mar: 2, maret: 2, apr: 3, april: 3,
+    mei: 4, jun: 5, juni: 5, jul: 6, juli: 6, agu: 7, agt: 7, agustus: 7,
+    sep: 8, september: 8, okt: 9, oktober: 9, nov: 10, november: 10, des: 11, desember: 11,
+};
+const sortCollator = new Intl.Collator('id-ID', { numeric: true, sensitivity: 'base' });
+const SORTABLE_MODULES = new Set(['inventory', 'hris', 'asset', 'report']);
+
+const parseSortCell = (td) => {
+    const raw = (td?.dataset?.sort ?? td?.textContent ?? '').replace(/\s+/g, ' ').trim();
+    if (!raw || raw === '-' || raw === '–' || raw === '—') {
+        return { type: 'empty', value: null };
+    }
+    let m = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:[,\s]+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+    if (m) {
+        return { type: 'number', value: Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)) };
+    }
+    m = raw.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+    if (m) {
+        return { type: 'number', value: Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) };
+    }
+    m = raw.match(/^(\d{1,2})\s+([a-zA-Z]+)\s+(\d{4})(?:[,\s]+(\d{2}):(\d{2}))?/);
+    if (m) {
+        const month = ID_MONTHS[m[2].toLowerCase()];
+        if (month !== undefined) {
+            return { type: 'number', value: Date.UTC(+m[3], month, +m[1], +(m[4] || 0), +(m[5] || 0)) };
+        }
+    }
+    const stripped = raw
+        .replace(/−/g, '-')
+        .replace(/^Rp\s*/i, '')
+        .replace(/\s*(%|pcs|unit|mtr|box|roll|pack|set|drum|hari|hr|jam|item|orang|dokumen|kg|gr|ltr)$/i, '')
+        .trim();
+    if (/^[+-]?\d{1,3}(?:\.\d{3})*(?:,\d+)?$/.test(stripped) || /^[+-]?\d+(?:,\d+)?$/.test(stripped)) {
+        const normalized = stripped.replace(/\./g, '').replace(',', '.');
+        const num = Number(normalized);
+        if (!Number.isNaN(num)) {
+            return { type: 'number', value: num };
+        }
+    }
+    return { type: 'text', value: raw.toLowerCase() };
+};
+
+const setupTableSort = (root = document) => {
+    if (!SORTABLE_MODULES.has(document.body?.dataset?.module)) return;
+    root.querySelectorAll('table.table:not([data-no-sort])').forEach((table) => {
+        const tbody = table.tBodies[0];
+        const headerRow = table.tHead?.rows?.[table.tHead.rows.length - 1];
+        if (!tbody || !headerRow || table.dataset.sortBound === '1') return;
+        table.dataset.sortBound = '1';
+
+        const headers = [...headerRow.cells];
+        headers.forEach((th, colIndex) => {
+            if (th.colSpan > 1 || th.querySelector('a, input, button, select')) return;
+            const visible = [...th.childNodes]
+                .filter((node) => !(node.nodeType === 1 && node.classList?.contains('sr-only')))
+                .map((node) => node.textContent)
+                .join(' ')
+                .trim();
+            if (!visible || /^(aksi|tindakan)$/i.test(visible)) return;
+
+            th.classList.add('is-sortable');
+            th.tabIndex = 0;
+            th.setAttribute('role', 'button');
+            th.setAttribute('aria-sort', 'none');
+
+            const sortColumn = () => {
+                const nextDir = th.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
+                headers.forEach((other) => {
+                    if (other.classList.contains('is-sortable')) {
+                        other.setAttribute('aria-sort', other === th ? nextDir : 'none');
+                    }
+                });
+                const rows = [...tbody.rows];
+                const dataRows = rows.filter((row) => !(row.cells.length === 1 && row.cells[0].colSpan > 1));
+                const placeholderRows = rows.filter((row) => row.cells.length === 1 && row.cells[0].colSpan > 1);
+                if (dataRows.length < 2) return;
+
+                const mapped = dataRows.map((row, idx) => ({
+                    row,
+                    idx,
+                    parsed: parseSortCell(row.cells[colIndex]),
+                }));
+                mapped.sort((a, b) => {
+                    if (a.parsed.type === 'empty' && b.parsed.type === 'empty') return a.idx - b.idx;
+                    if (a.parsed.type === 'empty') return 1;
+                    if (b.parsed.type === 'empty') return -1;
+                    let cmp = 0;
+                    if (a.parsed.type === 'number' && b.parsed.type === 'number') {
+                        cmp = a.parsed.value - b.parsed.value;
+                    } else {
+                        cmp = sortCollator.compare(String(a.parsed.value), String(b.parsed.value));
+                    }
+                    if (cmp === 0) return a.idx - b.idx;
+                    return nextDir === 'ascending' ? cmp : -cmp;
+                });
+                mapped.forEach(({ row }) => tbody.appendChild(row));
+                placeholderRows.forEach((row) => tbody.appendChild(row));
+            };
+
+            th.addEventListener('click', sortColumn);
+            th.addEventListener('keydown', (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    sortColumn();
+                }
+            });
+        });
+    });
+};
+
+setupTableSort(document);
+document.addEventListener('erp:search-rendered', (event) => setupTableSort(event.detail || document));
+document.addEventListener('livewire:navigated', () => setupTableSort(document));

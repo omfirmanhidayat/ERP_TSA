@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\InventoryPurchaseOrder;
 use App\Models\InventoryRequest;
+use App\Services\InventoryAccess;
 use App\Services\InventoryReportService;
 use App\Services\InventorySettingsService;
 use App\Services\InventoryWorkflowService;
@@ -24,8 +26,18 @@ class InventoryController extends Controller
         ]);
     }
 
-    public function guide(): View
+    public function guide(Request $request, InventoryWorkflowService $workflow, InventoryReportService $reports): View
     {
-        return view('inventory::guide');
+        $user = $request->user();
+        $counts = [
+            'pending' => InventoryAccess::can($user, 'inventory.requests.approve')
+                ? $workflow->pendingFor($user)->count()
+                : 0,
+            'approved_mr' => InventoryRequest::where('type', 'mr')->where('status', 'approved')->count(),
+            'low_stock' => $reports->reorderAlerts()->count(),
+            'open_po' => InventoryPurchaseOrder::whereIn('status', ['draft', 'approved', 'partial'])->count(),
+        ];
+
+        return view('inventory::guide', compact('counts'));
     }
 }

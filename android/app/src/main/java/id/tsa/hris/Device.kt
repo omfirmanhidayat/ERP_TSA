@@ -104,8 +104,13 @@ class Files(private val app: MainActivity) {
         launch(picker, PICKER, "Pemilih berkas tidak ditemukan di ponsel ini.", done)
     }
 
+    fun pickImage(done: (Result<Upload>) -> Unit) {
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*")
+        launch(picker, IMAGE_PICKER, "Pemilih foto tidak ditemukan di ponsel ini.", done)
+    }
+
     fun onResult(request: Int, result: Int, data: Intent?) {
-        if (request != CAMERA && request != PICKER) {
+        if (request != CAMERA && request != PICKER && request != IMAGE_PICKER) {
             return
         }
         val done = waiting ?: orphan.takeIf { request == CAMERA }
@@ -115,7 +120,13 @@ class Files(private val app: MainActivity) {
         }
         val path = photo
         val uri = data?.data
-        app.background({ if (request == CAMERA) fromCamera(path) else fromPicker(uri) }) { done(it) }
+        app.background({
+            when (request) {
+                CAMERA -> fromCamera(path)
+                IMAGE_PICKER -> fromImagePicker(uri)
+                else -> fromPicker(uri)
+            }
+        }) { done(it) }
     }
 
     fun save(state: Bundle) = state.putString("photo", photo)
@@ -173,6 +184,13 @@ class Files(private val app: MainActivity) {
         return Upload("attachment", name.substringBeforeLast('.') + ".jpg", "image/jpeg", image)
     }
 
+    private fun fromImagePicker(uri: Uri?): Upload {
+        val source = uri ?: throw ApiException("Foto tidak bisa dibuka.")
+        val bytes = app.contentResolver.openInputStream(source)?.use { it.readBytes() } ?: throw ApiException("Foto tidak bisa dibuka.")
+        val image = shrink(bytes) ?: throw ApiException("Pilih berkas gambar JPG, PNG, atau WEBP.")
+        return Upload("photo", "foto-profil.jpg", "image/jpeg", image)
+    }
+
     /** Upright JPEG of at most [LONGEST_SIDE] pixels. */
     private fun shrink(bytes: ByteArray): ByteArray? {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -205,6 +223,7 @@ class Files(private val app: MainActivity) {
         const val AUTHORITY = "id.tsa.hris.files"
         const val CAMERA = 71
         const val PICKER = 72
+        const val IMAGE_PICKER = 73
         const val LONGEST_SIDE = 1600
         const val MAX_BYTES = 10 * 1024 * 1024
     }

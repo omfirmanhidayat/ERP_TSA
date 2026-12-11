@@ -8,7 +8,7 @@ use Illuminate\Validation\Rule;
 
 class PersonalProfileRequest extends FormRequest
 {
-    public const EDITABLE = ['preferred_name', 'phone', 'email', 'address', 'gender'];
+    public const EDITABLE = ['preferred_name', 'identity_number', 'phone', 'email', 'address', 'gender'];
 
     public function authorize(): bool
     {
@@ -30,6 +30,11 @@ class PersonalProfileRequest extends FormRequest
         if (is_string($this->input('email'))) {
             $this->merge(['email' => mb_strtolower($this->input('email'))]);
         }
+        if ($this->has('identity_number')) {
+            $nik = $this->input('identity_number');
+            $cleanedNik = is_string($nik) ? (preg_replace('/\D+/', '', $nik) ?: null) : null;
+            $this->merge(['identity_number' => $cleanedNik]);
+        }
     }
 
     public function rules(): array
@@ -41,7 +46,7 @@ class PersonalProfileRequest extends FormRequest
             'address' => ['nullable', 'string', 'max:500'],
             'gender' => ['nullable', Rule::in(array_keys(Employee::GENDERS))],
             'birth_date' => ['prohibited'],
-            'identity_number' => ['prohibited'],
+            'identity_number' => ['nullable', 'digits:16', 'regex:/^(1[1-9]|[2-9]\d)\d{14}$/', Rule::unique('employees')->ignore($this->user()?->employee)],
             'bank_account_number' => ['prohibited'],
         ];
     }
@@ -51,12 +56,15 @@ class PersonalProfileRequest extends FormRequest
         return [
             'preferred_name.regex' => 'Isi nama panggilan dengan huruf, spasi, atau tanda baca nama.',
             'phone.regex' => 'Isi nomor HP yang diawali 08 atau +62 dengan 10–13 angka.',
+            'identity_number.digits' => 'Isi NIK dengan 16 angka sesuai KTP.',
+            'identity_number.regex' => 'Format NIK 16 digit tidak valid.',
+            'identity_number.unique' => 'NIK ini sudah terdaftar pada karyawan lain.',
         ];
     }
 
     public function attributes(): array
     {
-        return ['phone' => 'nomor HP', 'email' => 'email pribadi', 'address' => 'alamat', 'preferred_name' => 'nama panggilan', 'gender' => 'jenis kelamin'];
+        return ['phone' => 'nomor HP', 'email' => 'email pribadi', 'address' => 'alamat', 'preferred_name' => 'nama panggilan', 'gender' => 'jenis kelamin', 'identity_number' => 'NIK'];
     }
 
     public function saveProfile(): void

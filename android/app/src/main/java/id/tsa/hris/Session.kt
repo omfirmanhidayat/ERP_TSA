@@ -89,6 +89,8 @@ class Profile(private val data: JSONObject) {
     val approvesDirectly: Boolean = data.optBoolean("approves_directly")
     val waiting: Int = data.optInt("pending_approvals") + data.optInt("pending_corrections")
     val employee: JSONObject? = data.optJSONObject("employee")
+    val hasPhoto: Boolean = employee?.optBoolean("has_photo") == true
+    val photoStamp: String = employee?.text("photo_updated_at") ?: ""
 
     /** Modules, settings and reports beyond self-service, from the account's permissions. Empty for most employees. */
     val modules: List<JSONObject> = data.objects("modules")

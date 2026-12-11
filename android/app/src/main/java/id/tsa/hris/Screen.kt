@@ -1,18 +1,112 @@
 package id.tsa.hris
 
 import android.app.AlertDialog
+import android.content.Context
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.OvershootInterpolator
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import org.json.JSONObject
+import kotlin.math.abs
+
+/**
+ * ScrollView with smooth iOS-style rubber-band overscroll when pulling past the top or bottom edge,
+ * cancelling child taps while pulling and springing back with [OvershootInterpolator] on release.
+ */
+class RubberBandScrollView(context: Context) : ScrollView(context) {
+    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+    private val spring = OvershootInterpolator(1.35f)
+    private var lastY = 0f
+    private var startY = 0f
+    private var pullDistance = 0f
+    private var pulling = false
+    private var cancelledChild = false
+
+    init {
+        overScrollMode = View.OVER_SCROLL_NEVER
+        isVerticalScrollBarEnabled = true
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        val child = getChildAt(0) ?: return super.dispatchTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                child.animate().cancel()
+                if (child.translationY != 0f) {
+                    child.translationY = 0f
+                }
+                startY = ev.y
+                lastY = ev.y
+                pullDistance = 0f
+                pulling = false
+                cancelledChild = false
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dy = ev.y - lastY
+                lastY = ev.y
+                val movedEnough = abs(ev.y - startY) > touchSlop
+                val atTopPullingDown = !canScrollVertically(-1) && dy > 0.5f
+                val atBottomPullingUp = !canScrollVertically(1) && dy < -0.5f
+
+                if (pulling || (movedEnough && (atTopPullingDown || atBottomPullingUp))) {
+                    pullDistance += dy
+                    if (pulling && ((atTopPullingDown.not() && pullDistance > 0f && canScrollVertically(-1)) ||
+                            (pullDistance > 0f && dy < 0f && !canScrollVertically(-1) && pullDistance + dy <= 0f) ||
+                            (pullDistance < 0f && dy > 0f && !canScrollVertically(1) && pullDistance + dy >= 0f))
+                    ) {
+                        pulling = false
+                        pullDistance = 0f
+                        child.translationY = 0f
+                        return super.dispatchTouchEvent(ev)
+                    }
+
+                    val maxPull = context.dp(104).toFloat()
+                    val sign = if (pullDistance >= 0f) 1f else -1f
+                    val absPull = abs(pullDistance)
+                    child.translationY = sign * maxPull * (1f - 1f / (1f + absPull / (maxPull * 2.1f)))
+                    pulling = true
+
+                    if (!cancelledChild) {
+                        cancelledChild = true
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                    }
+                    return true
+                }
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pulling || child.translationY != 0f) {
+                    child.animate()
+                        .translationY(0f)
+                        .setDuration(420)
+                        .setInterpolator(spring)
+                        .start()
+                    val wasPulling = pulling
+                    pulling = false
+                    pullDistance = 0f
+                    cancelledChild = false
+                    if (wasPulling) {
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+}
 
 /** One page of the app. It loads again every time it comes into view. */
 abstract class Screen(protected val app: MainActivity, open val title: String) {
     protected val content: LinearLayout = Page(app, 12)
 
-    private val scroll = ScrollView(app).apply { addView(content) }
+    private val scroll = RubberBandScrollView(app).apply { addView(content) }
 
     /** The scrolling page, for a screen that puts something beside it. */
     protected val scrollView: View
