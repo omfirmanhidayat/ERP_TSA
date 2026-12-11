@@ -409,7 +409,7 @@ $$('[data-copy]').forEach((button) => {
             await navigator.clipboard.writeText(button.dataset.copy);
             button.textContent = 'Tersalin';
         } catch {
-            window.prompt('Salin tautan ini:', button.dataset.copy);
+            window.erpNotice?.(`Salin tautan ini: ${button.dataset.copy}`, 'info', 'Salin Tautan');
         }
         setTimeout(() => (button.innerHTML = label), 1600);
     });

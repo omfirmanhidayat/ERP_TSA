@@ -423,18 +423,24 @@
     </main>
 
     <dialog id="panel" class="sheet" aria-label="Rincian absensi"><div data-panel-body></div></dialog>
-    <dialog id="confirm" class="box max-w-sm!" aria-labelledby="confirm-title">
-        <form method="dialog" class="p-5">
+    <dialog id="confirm" class="box confirm-dialog max-w-md!" aria-labelledby="confirm-title" data-tone="warn">
+        <div class="confirm-bar" aria-hidden="true"></div>
+        <form method="dialog" class="p-5 sm:p-6">
             <div class="flex items-start gap-3.5">
-                <span class="confirm-icon" data-confirm-icon><x-icon name="warn" class="size-5" /></span>
-                <div class="min-w-0 pt-0.5">
-                    <h2 id="confirm-title" class="text-base font-bold">Yakin?</h2>
-                    <p class="mt-1 text-[13px] leading-relaxed text-muted" data-confirm-text></p>
+                <span class="confirm-icon" data-confirm-icon aria-hidden="true">
+                    <span data-confirm-svg="warn"><x-icon name="warn" class="size-5" /></span>
+                    <span data-confirm-svg="ok" hidden><x-icon name="check" class="size-5" /></span>
+                    <span data-confirm-svg="danger" hidden><x-icon name="trash" class="size-5" /></span>
+                    <span data-confirm-svg="info" hidden><x-icon name="bell" class="size-5" /></span>
+                </span>
+                <div class="min-w-0 flex-1 pt-0.5">
+                    <h2 id="confirm-title" class="text-[15px] font-bold leading-snug text-ink" data-confirm-title>Konfirmasi</h2>
+                    <p class="mt-1.5 text-[13px] leading-relaxed text-muted" data-confirm-text></p>
                 </div>
             </div>
-            <div class="mt-5 flex justify-end gap-2">
-                <button value="no" class="btn">Batal</button>
-                <button value="yes" class="btn btn-primary" data-confirm-accept>Lanjutkan</button>
+            <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button value="no" class="btn justify-center" data-confirm-cancel>Batal</button>
+                <button value="yes" class="btn btn-primary justify-center" data-confirm-accept>Lanjutkan</button>
             </div>
         </form>
     </dialog>

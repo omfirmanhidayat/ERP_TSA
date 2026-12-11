@@ -30,18 +30,23 @@ class InventoryTransactionController extends Controller
         private InventorySettingsService $settings,
     ) {}
 
-    public function grn(): View
+    public function grn(Request $request): View
     {
+        $sourceFilter = trim((string) $request->query('source'));
+
         return view('inventory::transactions.grn', [
-            'movements' => InventoryMovement::with(['item.baseUom', 'warehouse', 'location', 'uom', 'supplier', 'creator'])
+            'movements' => InventoryMovement::with(['item.baseUom', 'warehouse', 'location', 'uom', 'supplier', 'project', 'creator'])
                 ->where('transaction_type', 'grn')
+                ->when($sourceFilter !== '' && array_key_exists($sourceFilter, InventoryMovement::RECEIPT_SOURCES), fn ($q) => $q->where('receipt_source', $sourceFilter))
                 ->latest('movement_date')
                 ->latest('id')
-                ->paginate(20),
+                ->paginate(20)
+                ->withQueryString(),
             'openPos' => InventoryPurchaseOrder::with(['supplier', 'warehouse', 'items.item', 'items.uom'])
                 ->whereIn('status', ['approved', 'partial'])
                 ->latest('id')
                 ->get(),
+            'sourceFilter' => $sourceFilter,
             ...$this->formReferences(),
         ]);
     }
@@ -51,9 +56,12 @@ class InventoryTransactionController extends Controller
         if ($request->has('items')) {
             $data = $request->validate([
                 'movement_date' => ['required', 'date'],
+                'receipt_source' => ['nullable', Rule::in(array_keys(InventoryMovement::RECEIPT_SOURCES))],
                 'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
                 'location_id' => ['nullable', 'exists:inventory_locations,id'],
                 'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
+                'project_id' => ['nullable', 'exists:projects,id'],
+                'borrow_from' => ['nullable', 'string', 'max:160'],
                 'notes' => ['nullable', 'string', 'max:500'],
                 'items' => ['required', 'array', 'min:1', 'max:50'],
                 'items.*.item_id' => ['required', 'exists:inventory_items,id'],
@@ -67,6 +75,7 @@ class InventoryTransactionController extends Controller
         } else {
             $data = $request->validate([
                 'movement_date' => ['required', 'date'],
+                'receipt_source' => ['nullable', Rule::in(array_keys(InventoryMovement::RECEIPT_SOURCES))],
                 'item_id' => ['required', 'exists:inventory_items,id'],
                 'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
                 'location_id' => ['nullable', 'exists:inventory_locations,id'],
@@ -75,6 +84,8 @@ class InventoryTransactionController extends Controller
                 'unit_cost' => ['nullable', 'numeric', 'min:0'],
                 'serial_number' => ['nullable', 'string', 'max:120'],
                 'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
+                'project_id' => ['nullable', 'exists:projects,id'],
+                'borrow_from' => ['nullable', 'string', 'max:160'],
                 'notes' => ['nullable', 'string', 'max:500'],
             ]);
             $rows = [[
@@ -86,6 +97,29 @@ class InventoryTransactionController extends Controller
                 'serial_number' => $data['serial_number'] ?? null,
             ]];
         }
+
+        if (($data['receipt_source'] ?? null) === 'purchase_po') {
+            throw ValidationException::withMessages([
+                'receipt_source' => 'Barang masuk dari pembelian wajib diproses melalui Purchase Order (PO) yang sudah disetujui.',
+            ]);
+        }
+
+        if ($request->filled('receipt_source')
+            && $data['receipt_source'] === 'project_supplier'
+            && empty($data['project_id'])
+            && empty($data['supplier_id'])) {
+            throw ValidationException::withMessages([
+                'project_id' => 'Pilih Project atau Supplier untuk barang masuk dari Supplier Project.',
+            ]);
+        }
+
+        $receiptSource = $data['receipt_source'] ?? 'project_supplier';
+        $notes = trim((string) ($data['notes'] ?? ''));
+        if ($receiptSource === 'borrow' && filled($data['borrow_from'] ?? null)) {
+            $prefix = 'Borrow dari '.trim((string) $data['borrow_from']);
+            $notes = $notes !== '' ? "{$prefix} · {$notes}" : $prefix;
+        }
+        $notes = $notes !== '' ? $notes : null;
 
         $seenSerials = [];
         $normalizedSerials = [];
@@ -115,7 +149,7 @@ class InventoryTransactionController extends Controller
             }
         }
 
-        $docNumber = DB::transaction(function () use ($data, $rows, $normalizedSerials, $request): string {
+        $docNumber = DB::transaction(function () use ($data, $rows, $normalizedSerials, $receiptSource, $notes, $request): string {
             $documentNumber = $this->settings->nextNumber('grn', $data['movement_date']);
 
             foreach ($rows as $idx => $row) {
@@ -129,8 +163,10 @@ class InventoryTransactionController extends Controller
                     'unit_cost' => isset($row['unit_cost']) && $row['unit_cost'] !== '' ? (float) $row['unit_cost'] : null,
                     'date' => $data['movement_date'],
                     'transaction_type' => 'grn',
+                    'receipt_source' => $receiptSource,
                     'supplier_id' => $data['supplier_id'] ?? null,
-                    'notes' => $data['notes'] ?? null,
+                    'project_id' => $data['project_id'] ?? null,
+                    'notes' => $notes,
                 ], $request->user());
 
                 if (isset($normalizedSerials[$idx])) {

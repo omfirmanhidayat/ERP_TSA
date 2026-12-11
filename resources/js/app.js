@@ -265,10 +265,70 @@ document.querySelectorAll('[data-journal-lines]').forEach((panel) => {
     updateRows();
 });
 
-/* Konfirmasi: form dengan data-confirm="pertanyaan" dikirim setelah tombol di dialog #confirm ditekan.
-   Pertanyaan yang diawali Hapus, Batalkan, atau Keluarkan memakai tombol merah. */
+/* Konfirmasi: form atau tombol submit dengan data-confirm="pertanyaan" menampilkan dialog #confirm yang dinamis menyesuaikan tema & layout. */
 const confirmDialog = $('#confirm');
 let confirmTarget = null;
+const setupConfirmDialog = ({
+    question,
+    title = '',
+    buttonText = '',
+    tone = '',
+    showCancel = true,
+}) => {
+    const resolvedTone = tone || (/^(Hapus|Batalkan|Keluarkan|Tolak|Kosongkan|Lepas|Reset|Nonaktifkan|Putuskan)/i.test(question)
+        ? 'danger'
+        : (/^(Setujui|Posting|Terima|Kirim|Aktifkan|Selesaikan|Terbitkan|Proses|Cairkan|Bayar)/i.test(question)
+            ? 'ok'
+            : (/^(Sinkron|Ekspor|Unduh|Salin)/i.test(question) ? 'info' : 'warn')));
+    const isDanger = resolvedTone === 'danger';
+    const resolvedTitle = title || (isDanger
+        ? 'Konfirmasi Tindakan'
+        : (resolvedTone === 'ok' ? 'Konfirmasi Persetujuan' : (resolvedTone === 'info' ? 'Konfirmasi Proses' : 'Konfirmasi')));
+    const resolvedButton = buttonText || (isDanger ? question.split(' ')[0].replace(/\W+$/, '') : 'Lanjutkan');
+
+    if (!confirmDialog) return false;
+    confirmDialog.dataset.tone = resolvedTone;
+    const titleEl = $('[data-confirm-title]', confirmDialog);
+    if (titleEl) titleEl.textContent = resolvedTitle;
+    $('[data-confirm-text]', confirmDialog).textContent = question;
+    const cancelBtn = $('[data-confirm-cancel]', confirmDialog);
+    if (cancelBtn) cancelBtn.hidden = !showCancel;
+    const accept = $('[data-confirm-accept]', confirmDialog);
+    accept.textContent = resolvedButton;
+    accept.classList.toggle('btn-danger', isDanger);
+    accept.classList.toggle('btn-primary', !isDanger);
+
+    const icon = $('[data-confirm-icon]', confirmDialog);
+    icon?.classList.toggle('is-danger', isDanger);
+    confirmDialog.querySelectorAll('[data-confirm-svg]').forEach((el) => {
+        const key = el.dataset.confirmSvg;
+        const activeKey = isDanger ? 'danger' : (['ok', 'info'].includes(resolvedTone) ? resolvedTone : 'warn');
+        el.hidden = key !== activeKey;
+    });
+    return true;
+};
+window.erpConfirm = ({ question, title = '', buttonText = 'Lanjutkan', tone = '' }) => {
+    if (!confirmDialog || !setupConfirmDialog({ question, title, buttonText, tone, showCancel: true })) {
+        return Promise.resolve(false);
+    }
+    confirmTarget = null;
+    confirmDialog.returnValue = '';
+    confirmDialog.showModal();
+    $('[data-confirm-accept]', confirmDialog)?.focus();
+    return new Promise((resolve) => confirmDialog.addEventListener('close', () => resolve(confirmDialog.returnValue === 'yes'), { once: true }));
+};
+window.erpNotice = (message, tone = 'danger', title = 'Perhatian') => {
+    if (!confirmDialog || !setupConfirmDialog({ question: message, title, buttonText: 'Mengerti', tone, showCancel: false })) {
+        return;
+    }
+    confirmTarget = null;
+    confirmDialog.returnValue = '';
+    confirmDialog.showModal();
+    $('[data-confirm-accept]', confirmDialog)?.focus();
+};
+confirmDialog?.addEventListener('click', (event) => {
+    if (event.target === confirmDialog) confirmDialog.close('no');
+});
 confirmDialog?.addEventListener('close', () => {
     if (confirmDialog.returnValue === 'yes' && confirmTarget) {
         const [form, submitter] = confirmTarget;
@@ -278,27 +338,28 @@ confirmDialog?.addEventListener('close', () => {
     confirmTarget = null;
 });
 document.addEventListener('submit', (event) => {
-    const question = event.target.dataset?.confirm;
+    const source = event.submitter?.dataset?.confirm ? event.submitter : event.target;
+    const question = source?.dataset?.confirm;
     if (question && event.target.dataset.confirmed !== '1') {
         event.preventDefault();
-        if (!confirmDialog) {
+        const ready = setupConfirmDialog({
+            question,
+            title: source.dataset.confirmTitle || event.target.dataset.confirmTitle || '',
+            buttonText: source.dataset.confirmButton || event.target.dataset.confirmButton || '',
+            tone: source.dataset.confirmTone || event.target.dataset.confirmTone || '',
+            showCancel: true,
+        });
+        if (!ready) {
             if (confirm(question)) {
                 event.target.dataset.confirmed = '1';
                 event.target.requestSubmit(event.submitter);
             }
             return;
         }
-        const danger = /^(Hapus|Batalkan|Keluarkan|Tolak)/i.test(question);
-        const accept = $('[data-confirm-accept]', confirmDialog);
-        $('[data-confirm-text]', confirmDialog).textContent = question;
-        accept.textContent = event.target.dataset.confirmButton || (danger ? question.split(' ')[0].replace(/\W+$/, '') : 'Lanjutkan');
-        accept.classList.toggle('btn-danger', danger);
-        accept.classList.toggle('btn-primary', !danger);
-        $('[data-confirm-icon]', confirmDialog).classList.toggle('is-danger', danger);
         confirmTarget = [event.target, event.submitter];
         confirmDialog.returnValue = '';
         confirmDialog.showModal();
-        accept.focus();
+        $('[data-confirm-accept]', confirmDialog)?.focus();
         return;
     }
     if (event.target.dataset) {
@@ -1429,4 +1490,36 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
     });
 
     reindex();
+
+    const sourceSelect = form.querySelector('[data-grn-source]');
+    if (sourceSelect) {
+        const manualBody = form.querySelector('[data-grn-manual-body]');
+        const poPanel = form.querySelector('[data-grn-po-panel]');
+        const borrowWrap = form.querySelector('[data-grn-borrow-wrap]');
+        const projectWrap = form.querySelector('[data-grn-project-wrap]');
+        const submitBtn = form.querySelector('[data-grn-submit]');
+
+        const syncSource = () => {
+            const val = sourceSelect.value;
+            const isPo = val === 'purchase_po';
+            const isBorrow = val === 'borrow';
+            if (manualBody) manualBody.hidden = isPo;
+            if (poPanel) poPanel.hidden = !isPo;
+            if (borrowWrap) borrowWrap.hidden = !isBorrow;
+            if (projectWrap) projectWrap.hidden = isPo;
+            if (submitBtn) submitBtn.hidden = isPo;
+        };
+        sourceSelect.addEventListener('change', syncSource);
+        syncSource();
+    }
+
+    form.querySelectorAll('[data-switch-dialog]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const targetId = btn.dataset.switchDialog;
+            const currentDialog = btn.closest('dialog');
+            const targetDialog = targetId ? document.getElementById(targetId) : null;
+            currentDialog?.close();
+            if (targetDialog?.showModal) targetDialog.showModal();
+        });
+    });
 });

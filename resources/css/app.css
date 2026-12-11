@@ -558,11 +558,36 @@ img.logo-dark {
     dialog.box {
         @apply m-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-line-2 bg-surface p-0 text-ink shadow-xl;
     }
-    .confirm-icon {
-        @apply flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-soft text-amber-ink;
+    dialog.confirm-dialog {
+        @apply w-[calc(100%-1.5rem)] overflow-hidden rounded-2xl border border-line bg-surface p-0 shadow-2xl;
     }
+    .confirm-bar {
+        height: 4px;
+        width: 100%;
+        background: var(--color-amber-ink);
+        transition: background-color 0.2s ease;
+    }
+    dialog.confirm-dialog[data-tone='ok'] .confirm-bar {
+        background: var(--color-ok);
+    }
+    dialog.confirm-dialog[data-tone='danger'] .confirm-bar {
+        background: var(--color-danger);
+    }
+    dialog.confirm-dialog[data-tone='info'] .confirm-bar {
+        background: var(--color-fiber);
+    }
+    .confirm-icon {
+        @apply flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-soft text-amber-ink ring-4 ring-amber-soft/50 transition-colors;
+    }
+    dialog.confirm-dialog[data-tone='danger'] .confirm-icon,
     .confirm-icon.is-danger {
-        @apply bg-danger-soft text-danger;
+        @apply bg-danger-soft text-danger ring-4 ring-danger-soft/50;
+    }
+    dialog.confirm-dialog[data-tone='ok'] .confirm-icon {
+        @apply bg-ok-soft text-ok ring-4 ring-ok-soft/50;
+    }
+    dialog.confirm-dialog[data-tone='info'] .confirm-icon {
+        @apply bg-fiber-soft text-fiber ring-4 ring-fiber-soft/50;
     }
     dialog.sheet::backdrop,
     dialog.box::backdrop {

@@ -52,10 +52,15 @@ async function api(path, { method = 'GET', body } = {}) {
 
 /* Dialog konfirmasi yang sama dengan halaman lain */
 function ask(question, button) {
+    if (window.erpConfirm) {
+        return window.erpConfirm({ question, title: 'Konfirmasi Chat', buttonText: button, tone: 'danger' });
+    }
     const dialog = document.getElementById('confirm');
     if (!dialog) {
-        return Promise.resolve(window.confirm(question));
+        return Promise.resolve(false);
     }
+    dialog.dataset.tone = 'danger';
+    dialog.querySelector('[data-confirm-title]') && (dialog.querySelector('[data-confirm-title]').textContent = 'Konfirmasi Tindakan');
     dialog.querySelector('[data-confirm-text]').textContent = question;
     dialog.querySelector('[data-confirm-accept]').textContent = button;
     dialog.querySelector('[data-confirm-icon]').classList.add('is-danger');

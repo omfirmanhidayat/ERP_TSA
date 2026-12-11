@@ -18,8 +18,14 @@ class InventoryMovement extends Model
         'opname' => 'Stock Opname',
     ];
 
+    public const RECEIPT_SOURCES = [
+        'purchase_po' => 'Pembelian (PO)',
+        'project_supplier' => 'Supplier Project',
+        'borrow' => 'Sistem Borrow / Pinjam',
+    ];
+
     protected $fillable = [
-        'document_number', 'transaction_type', 'movement_date', 'item_id', 'warehouse_id', 'location_id',
+        'document_number', 'transaction_type', 'receipt_source', 'movement_date', 'item_id', 'warehouse_id', 'location_id',
         'uom_id', 'input_qty', 'conversion_factor', 'direction', 'base_qty', 'signed_qty', 'balance_after',
         'unit_cost', 'total_cost', 'project_id', 'employee_id', 'project_client_id', 'supplier_id',
         'reference_type', 'reference_id', 'notes', 'created_by',

@@ -334,7 +334,7 @@ async function send() {
     } catch (error) {
         chat.messages.splice(chat.messages.indexOf(temp), 1);
         input.value = text;
-        window.alert(error.message);
+        window.erpNotice?.(error.message);
     }
     drawMessages(true);
 }

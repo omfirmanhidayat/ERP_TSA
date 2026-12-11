@@ -117,6 +117,7 @@ class InventoryStockService
             $movement = InventoryMovement::create([
                 'document_number' => $docNumber,
                 'transaction_type' => $data['transaction_type'] ?? 'grn',
+                'receipt_source' => $data['receipt_source'] ?? null,
                 'movement_date' => $date,
                 'item_id' => $item->id,
                 'warehouse_id' => (int) $data['warehouse_id'],
@@ -303,6 +304,7 @@ class InventoryStockService
                     'date' => $date,
                     'document_number' => $docNumber,
                     'transaction_type' => 'grn',
+                    'receipt_source' => 'purchase_po',
                     'supplier_id' => $po->supplier_id,
                     'project_id' => $po->project_id,
                     'reference_type' => InventoryPurchaseOrder::class,

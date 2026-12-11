@@ -657,4 +657,71 @@ class InventoryTest extends TestCase
             ->assertOk()
             ->assertJsonPath('available', true);
     }
+
+    public function test_grn_receipt_sources_enforce_po_for_purchase_and_support_project_supplier_and_borrow(): void
+    {
+        $this->seed(InventoryDemoSeeder::class);
+        $this->actingAs($this->warehouse);
+
+        $item = InventoryItem::where('code', 'FBR-DC-1C')->firstOrFail();
+        $wh = InventoryWarehouse::orderBy('id')->firstOrFail();
+        $project = Project::orderBy('id')->firstOrFail();
+        $po = InventoryPurchaseOrder::with('items')->whereIn('status', ['approved', 'partial'])->firstOrFail();
+
+        // Purchase receipt manually without PO is rejected
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-11',
+            'receipt_source' => 'purchase_po',
+            'warehouse_id' => $wh->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 5]],
+        ])->assertSessionHasErrors('receipt_source');
+
+        // Receiving through PO tags GRN movements as purchase_po
+        $poLine = $po->items->firstOrFail();
+        $remaining = max(1, (float) $poLine->quantity - 1);
+        $this->post(route('inventory.transactions.grn.po', $po), [
+            'movement_date' => '2026-12-11',
+            'lines' => [['po_item_id' => $poLine->id, 'receive_qty' => min(1, $remaining)]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertTrue(
+            InventoryMovement::where('reference_type', InventoryPurchaseOrder::class)
+                ->where('reference_id', $po->id)
+                ->where('receipt_source', 'purchase_po')
+                ->exists()
+        );
+
+        // Supplier Project GRN succeeds with project_id
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-11',
+            'receipt_source' => 'project_supplier',
+            'warehouse_id' => $wh->id,
+            'project_id' => $project->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 3]],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertTrue(
+            InventoryMovement::where('receipt_source', 'project_supplier')
+                ->where('project_id', $project->id)
+                ->where('item_id', $item->id)
+                ->exists()
+        );
+
+        // Borrow GRN succeeds and records borrow_from in notes
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-11',
+            'receipt_source' => 'borrow',
+            'borrow_from' => 'PT Mitra Serat Nusantara',
+            'warehouse_id' => $wh->id,
+            'items' => [['item_id' => $item->id, 'quantity' => 2]],
+        ])->assertSessionHasNoErrors();
+
+        $borrowMov = InventoryMovement::where('receipt_source', 'borrow')->latest('id')->firstOrFail();
+        $this->assertStringContainsString('PT Mitra Serat Nusantara', (string) $borrowMov->notes);
+
+        $this->get(route('inventory.transactions.grn', ['source' => 'borrow']))
+            ->assertOk()
+            ->assertSee('Borrow / Pinjam')
+            ->assertSee('PT Mitra Serat Nusantara');
+    }
 }

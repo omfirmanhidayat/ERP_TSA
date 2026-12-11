@@ -81,7 +81,11 @@
                             <td class="text-right whitespace-nowrap">
                                 @if ($canApprove && $rep->status === 'pending')
                                     <div class="flex justify-end gap-1.5">
-                                        <form method="POST" action="{{ route('inventory.scanner.approve', $rep) }}" onsubmit="return confirm('Setujui laporan {{ $rep->document_number }} dan posting +{{ (int) $rep->total_quantity }} SN ke stok {{ $rep->warehouse?->name }}?')">
+                                        <form method="POST" action="{{ route('inventory.scanner.approve', $rep) }}"
+                                              data-confirm="Setujui laporan {{ $rep->document_number }} dan posting +{{ (int) $rep->total_quantity }} SN ke stok {{ $rep->warehouse?->name }}?"
+                                              data-confirm-title="Setujui Laporan Scan"
+                                              data-confirm-button="Setujui & Posting"
+                                              data-confirm-tone="ok">
                                             @csrf
                                             <button class="btn btn-primary btn-sm">Setujui</button>
                                         </form>
