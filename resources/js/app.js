@@ -1256,6 +1256,38 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
     const checkUrl = form.dataset.serialCheckUrl || '';
     if (!tbody || !tpl) return;
 
+    let scanAudioCtx;
+    const playWebScanBeep = (success = true) => {
+        try {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            if (!scanAudioCtx) scanAudioCtx = new Ctx();
+            if (scanAudioCtx.state === 'suspended') scanAudioCtx.resume();
+            const beep = (freq, startAt, dur, type = 'sine', peak = 0.22) => {
+                const osc = scanAudioCtx.createOscillator();
+                const gain = scanAudioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, startAt);
+                gain.gain.setValueAtTime(0.001, startAt);
+                gain.gain.exponentialRampToValueAtTime(peak, startAt + 0.01);
+                gain.gain.exponentialRampToValueAtTime(0.001, startAt + dur);
+                osc.connect(gain);
+                gain.connect(scanAudioCtx.destination);
+                osc.start(startAt);
+                osc.stop(startAt + dur + 0.01);
+            };
+            const now = scanAudioCtx.currentTime;
+            if (success) {
+                beep(2400, now, 0.11, 'sine', 0.24);
+            } else {
+                beep(420, now, 0.10, 'triangle', 0.26);
+                beep(320, now + 0.14, 0.13, 'triangle', 0.26);
+            }
+        } catch {
+            // Audio feedback bersifat opsional tergantung izin autoplay browser
+        }
+    };
+
     const showAlert = (msg) => {
         if (!alertBox) return;
         alertBox.textContent = msg || '';
@@ -1348,6 +1380,7 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
             (other) => other !== scanInput && other.value.trim().toUpperCase() === upper
         );
         if (dup) {
+            playWebScanBeep(false);
             showAlert(`Barcode / SN ${upper} sudah ada di baris lain. Nilai scan harus unik.`);
             scanInput.select();
             return;
@@ -1361,6 +1394,7 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
                 if (res.ok) {
                     const body = await res.json();
                     if (body.available === false) {
+                        playWebScanBeep(false);
                         showAlert(body.message || `Barcode / SN ${upper} sudah pernah terdaftar dan tidak bisa digunakan lagi.`);
                         scanInput.select();
                         return;
@@ -1372,6 +1406,7 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
         }
 
         showAlert('');
+        playWebScanBeep(true);
         const select = row?.querySelector('[data-batch-item]');
         const matchedOpt = select
             ? [...select.options].find((o) => (o.dataset.barcode || '').toUpperCase() === upper)

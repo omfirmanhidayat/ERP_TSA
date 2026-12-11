@@ -5,15 +5,20 @@ import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.Outline
 import android.graphics.SurfaceTexture
+import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
 import android.hardware.camera2.CaptureRequest
-import android.media.AudioManager
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.media.ImageReader
-import android.media.ToneGenerator
 import android.os.Handler
 import android.os.HandlerThread
 import android.text.InputType
@@ -23,19 +28,18 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.BinaryBitmap
-import com.google.zxing.DecodeHintType
-import com.google.zxing.MultiFormatReader
-import com.google.zxing.PlanarYUVLuminanceSource
-import com.google.zxing.common.HybridBinarizer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.util.Locale
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.PI
+import kotlin.math.sin
 
 private data class ScannedLine(
     val itemId: Int,
@@ -79,11 +83,14 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     private val scanSummaryLabel = app.label("0 / 50 SN · Total Rp 0", 13f, Weight.SEMIBOLD, R.color.fiber_dark)
     private val scannedLines = mutableListOf<ScannedLine>()
 
-    // Live Camera2 state
+    // Live Camera2 & audio feedback state
     private var previewView: TextureView? = null
     private var cameraActive = false
+    private var torchEnabled = false
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
+    private var previewRequestBuilder: CaptureRequest.Builder? = null
+    private var activePreviewSize: Size = Size(1280, 720)
     private var imageReader: ImageReader? = null
     private var cameraThread: HandlerThread? = null
     private var cameraHandler: Handler? = null
@@ -91,22 +98,13 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     private val checking = AtomicBoolean(false)
     private var lastRejectedCode = ""
     private var lastRejectedAt = 0L
-
-    private val zxingReader = MultiFormatReader().apply {
-        setHints(
-            mapOf(
-                DecodeHintType.POSSIBLE_FORMATS to listOf(
-                    BarcodeFormat.CODE_128,
-                    BarcodeFormat.CODE_39,
-                    BarcodeFormat.EAN_13,
-                    BarcodeFormat.EAN_8,
-                    BarcodeFormat.UPC_A,
-                    BarcodeFormat.QR_CODE,
-                    BarcodeFormat.DATA_MATRIX,
-                ),
-                DecodeHintType.TRY_HARDER to true,
-            ),
-        )
+    private val audioExecutor = Executors.newSingleThreadExecutor()
+    private val scanHintBadge = app.label("Arahkan barcode ke garis tengah", 11.5f, Weight.SEMIBOLD, R.color.white).apply {
+        background = GradientDrawable().apply {
+            setColor(0x990F172A.toInt())
+            cornerRadius = app.dp(999).toFloat()
+        }
+        pad(10, 4)
     }
 
     override fun onHide() {
@@ -232,10 +230,16 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         }, bottom = 12)
 
         content.put(app.panel {
-            head("Kamera Barcode / QR Scanner", if (cameraActive) "Aktif" else "Siap")
+            head("Kamera Scanner QR & Barcode Batang", if (cameraActive) "Aktif" else "Siap")
             pad(12, 10)
             put(app.row {
-                fill(app.label("Arahkan kamera ke barcode/SN barang. Kode yang sudah pernah discan otomatis ditolak.", 12f, color = R.color.muted))
+                fill(app.label("Arahkan barcode batang / QR ke garis merah, ketuk layar untuk fokus ulang.", 12f, color = R.color.muted))
+                if (cameraActive) {
+                    put(app.button(if (torchEnabled) "Flash On" else "Flash", if (torchEnabled) ButtonKind.PRIMARY else ButtonKind.PLAIN, R.drawable.ic_sun) {
+                        toggleTorch()
+                        render()
+                    }, WRAP, start = 6)
+                }
                 put(app.button(if (cameraActive) "Matikan" else "Mulai Scan", if (cameraActive) ButtonKind.DANGER else ButtonKind.PRIMARY, R.drawable.ic_camera) {
                     if (cameraActive) {
                         stopCamera()
@@ -243,17 +247,22 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                         cameraActive = true
                     }
                     render()
-                }, WRAP, start = 8)
+                }, WRAP, start = 6)
             }, bottom = 10)
 
             if (cameraActive) {
+                detach(scanHintBadge)
                 val tex = TextureView(app).apply {
                     surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                         override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+                            configurePreviewTransform(this@apply, width, height)
                             openCameraWithPermission(this@apply)
                         }
 
-                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) = Unit
+                        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+                            configurePreviewTransform(this@apply, width, height)
+                        }
+
                         override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
                             stopCamera()
                             return true
@@ -261,10 +270,41 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
 
                         override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
                     }
+                    setOnClickListener {
+                        triggerAutoFocus()
+                        scanHintBadge.text = "Memfokuskan kamera…"
+                    }
                 }
                 previewView = tex
-                put(tex, FULL, height = 220, bottom = 10)
+
+                val reticle = View(app).apply {
+                    background = GradientDrawable().apply {
+                        setColor(0x00000000)
+                        setStroke(app.dp(2), 0xCC38BDF8.toInt())
+                        cornerRadius = app.dp(12).toFloat()
+                    }
+                }
+                val laser = View(app).apply {
+                    setBackgroundColor(0xCCEF4444.toInt())
+                }
+                val previewBox = FrameLayout(app).apply {
+                    setBackgroundColor(0xFF0F172A.toInt())
+                    clipToOutline = true
+                    outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, app.dp(12).toFloat())
+                        }
+                    }
+                    addView(tex, FrameLayout.LayoutParams(FULL, FULL))
+                    addView(reticle, FrameLayout.LayoutParams(app.dp(280), app.dp(118), Gravity.CENTER))
+                    addView(laser, FrameLayout.LayoutParams(app.dp(260), app.dp(2), Gravity.CENTER))
+                    addView(scanHintBadge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                        bottomMargin = app.dp(10)
+                    })
+                }
+                put(previewBox, FULL, height = 270, bottom = 10)
                 if (tex.isAvailable) {
+                    configurePreviewTransform(tex, tex.width, tex.height)
                     openCameraWithPermission(tex)
                 }
             } else {
@@ -338,6 +378,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
 
         if (scannedLines.size >= 50) {
             showScanAlert("Maksimal 50 SN per laporan scan sudah tercapai.")
+            playScanBeep(success = false)
             return
         }
         if (scannedLines.any { it.serialNumber == code }) {
@@ -346,10 +387,12 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 lastRejectedCode = code
                 lastRejectedAt = now
                 showScanAlert("SN $code sudah ada dalam daftar scan Anda (harus unik).")
+                playScanBeep(success = false)
             }
             return
         }
         if (!checking.compareAndSet(false, true)) return
+        scanHintBadge.text = "Memeriksa $code…"
 
         app.background({
             app.api.get("/inventory/scanner/check?serial=" + java.net.URLEncoder.encode(code, "UTF-8"))
@@ -359,7 +402,9 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 if (!res.optBoolean("available", false)) {
                     lastRejectedCode = code
                     lastRejectedAt = System.currentTimeMillis()
+                    scanHintBadge.text = "SN sudah terdaftar (ditolak)"
                     showScanAlert(res.text("message") ?: "Barcode / SN $code sudah pernah discan dan tidak dapat muncul lagi.")
+                    playScanBeep(success = false)
                     return@onSuccess
                 }
 
@@ -390,10 +435,13 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 )
                 if (clearManual) manualSnField.input.setText("")
                 showScanAlert(null)
-                runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 75).startTone(ToneGenerator.TONE_PROP_BEEP, 120) }
+                scanHintBadge.text = "Terscan: $code (${scannedLines.size}/50)"
+                playScanBeep(success = true)
                 refreshScannedListUi()
             }.onFailure { err ->
+                scanHintBadge.text = "Arahkan barcode ke garis tengah"
                 showScanAlert(err.message ?: "Gagal memeriksa keunikan SN ke server.")
+                playScanBeep(success = false)
             }
         }
     }
@@ -557,10 +605,23 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
             manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
         } ?: manager.cameraIdList.firstOrNull() ?: return
 
-        val streamMap = manager.getCameraCharacteristics(cameraId).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val previewSize = chooseSize(streamMap?.getOutputSizes(SurfaceTexture::class.java), 1280, 720)
-        val analyzeSize = chooseSize(streamMap?.getOutputSizes(ImageFormat.YUV_420_888), 640, 480)
+        val chars = manager.getCameraCharacteristics(cameraId)
+        val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        val previewSize = chooseSize(streamMap?.getOutputSizes(SurfaceTexture::class.java), 1280, 960)
+        val analyzeSize = chooseScanSize(streamMap?.getOutputSizes(ImageFormat.YUV_420_888))
+        activePreviewSize = previewSize
         tex.surfaceTexture?.setDefaultBufferSize(previewSize.width, previewSize.height)
+        if (tex.width > 0 && tex.height > 0) {
+            app.runOnUiThread { configurePreviewTransform(tex, tex.width, tex.height) }
+        }
+
+        val afModes = chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)?.toSet() ?: emptySet()
+        val chosenAf = when {
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE in afModes -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE
+            CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO in afModes -> CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO
+            CaptureRequest.CONTROL_AF_MODE_AUTO in afModes -> CaptureRequest.CONTROL_AF_MODE_AUTO
+            else -> null
+        }
 
         val reader = ImageReader.newInstance(analyzeSize.width, analyzeSize.height, ImageFormat.YUV_420_888, 2).apply {
             setOnImageAvailableListener({ imgReader ->
@@ -570,29 +631,17 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                     val plane = image.planes[0]
                     val width = image.width
                     val height = image.height
-                    val rowStride = plane.rowStride
                     val buf = plane.buffer
                     val raw = ByteArray(buf.remaining())
                     buf.get(raw)
-                    val packed = if (rowStride == width) {
-                        raw
-                    } else {
-                        ByteArray(width * height).also { dst ->
-                            for (r in 0 until height) {
-                                System.arraycopy(raw, r * rowStride, dst, r * width, width)
-                            }
-                        }
-                    }
-                    val source = PlanarYUVLuminanceSource(packed, width, height, 0, 0, width, height, false)
-                    val result = runCatching { zxingReader.decodeWithState(BinaryBitmap(HybridBinarizer(source))) }.getOrNull()
-                    if (result != null && result.text.isNotBlank()) {
-                        val decoded = result.text
+                    val packed = BarcodeFrameDecoder.packLuma(raw, width, height, plane.rowStride)
+                    val decoded = BarcodeFrameDecoder.decodeYuv(packed, width, height, sensorPortraitRotated = true)
+                    if (!decoded.isNullOrBlank()) {
                         app.runOnUiThread {
                             if (cameraActive) processScannedSerial(decoded)
                         }
                     }
                 } finally {
-                    zxingReader.reset()
                     decoding.set(false)
                     image.close()
                 }
@@ -610,12 +659,18 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                     device.createCaptureSession(targets, object : CameraCaptureSession.StateCallback() {
                         override fun onConfigured(session: CameraCaptureSession) {
                             captureSession = session
-                            val req = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                            val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                                 addTarget(surface)
                                 addTarget(reader.surface)
-                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+                                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                                chosenAf?.let { set(CaptureRequest.CONTROL_AF_MODE, it) }
+                                set(
+                                    CaptureRequest.FLASH_MODE,
+                                    if (torchEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
+                                )
                             }
-                            runCatching { session.setRepeatingRequest(req.build(), null, handler) }
+                            previewRequestBuilder = builder
+                            runCatching { session.setRepeatingRequest(builder.build(), null, handler) }
                         }
 
                         override fun onConfigureFailed(session: CameraCaptureSession) = Unit
@@ -628,6 +683,108 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         }
     }
 
+    private fun configurePreviewTransform(tex: TextureView, viewW: Int, viewH: Int) {
+        if (viewW <= 0 || viewH <= 0) return
+        // Rear sensor buffers are landscape; in portrait view their displayed dimensions swap
+        val bufW = activePreviewSize.height.toFloat()
+        val bufH = activePreviewSize.width.toFloat()
+        val scaleX = viewW / bufW
+        val scaleY = viewH / bufH
+        val scale = maxOf(scaleX, scaleY)
+        val matrix = Matrix().apply {
+            setScale(scale / scaleX, scale / scaleY, viewW / 2f, viewH / 2f)
+        }
+        tex.setTransform(matrix)
+    }
+
+    private fun toggleTorch() {
+        torchEnabled = !torchEnabled
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        val handler = cameraHandler ?: return
+        builder.set(
+            CaptureRequest.FLASH_MODE,
+            if (torchEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
+        )
+        runCatching { session.setRepeatingRequest(builder.build(), null, handler) }
+    }
+
+    private fun triggerAutoFocus() {
+        val session = captureSession ?: return
+        val builder = previewRequestBuilder ?: return
+        val handler = cameraHandler ?: return
+        runCatching {
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_START)
+            session.capture(builder.build(), null, handler)
+            builder.set(CaptureRequest.CONTROL_AF_TRIGGER, CameraMetadata.CONTROL_AF_TRIGGER_IDLE)
+            session.setRepeatingRequest(builder.build(), null, handler)
+        }
+    }
+
+    private fun playScanBeep(success: Boolean) {
+        audioExecutor.execute {
+            runCatching {
+                val sampleRate = 44100
+                val pcm = if (success) {
+                    synthesizeTone(sampleRate, freqHz = 2400.0, durationMs = 120, gain = 0.72)
+                } else {
+                    val t1 = synthesizeTone(sampleRate, freqHz = 420.0, durationMs = 100, gain = 0.70)
+                    val gap = ShortArray((sampleRate * 0.06).toInt())
+                    val t2 = synthesizeTone(sampleRate, freqHz = 320.0, durationMs = 130, gain = 0.70)
+                    t1 + gap + t2
+                }
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build(),
+                    )
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sampleRate)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build(),
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .build()
+                try {
+                    track.write(pcm, 0, pcm.size)
+                    track.play()
+                    Thread.sleep((pcm.size * 1000L / sampleRate) + 40L)
+                } finally {
+                    runCatching { track.stop() }
+                    track.release()
+                }
+            }
+        }
+    }
+
+    private fun synthesizeTone(sampleRate: Int, freqHz: Double, durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * (durationMs / 1000.0)).toInt().coerceAtLeast(1)
+        val fadeSamples = (sampleRate * 0.008).toInt().coerceAtLeast(1)
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val env = when {
+                i < fadeSamples -> i.toDouble() / fadeSamples
+                i > count - fadeSamples -> (count - i).toDouble() / fadeSamples
+                else -> 1.0
+            }.coerceIn(0.0, 1.0)
+            val wave = sin(2.0 * PI * freqHz * i / sampleRate)
+            out[i] = (wave * gain * env * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        return out
+    }
+
+    private fun chooseScanSize(choices: Array<Size>?): Size {
+        val list = choices?.toList().orEmpty()
+        return list.filter { it.width in 960..1440 && it.height in 540..1080 }
+            .minByOrNull { kotlin.math.abs(it.width - 1280) + kotlin.math.abs(it.height - 720) }
+            ?: chooseSize(choices, 1280, 960)
+    }
+
     private fun chooseSize(choices: Array<Size>?, targetW: Int, targetH: Int): Size {
         val list = choices?.toList().orEmpty()
         return list.filter { it.width <= targetW && it.height <= targetH }.maxByOrNull { it.width * it.height }
@@ -637,6 +794,8 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
 
     private fun stopCamera() {
         cameraActive = false
+        torchEnabled = false
+        previewRequestBuilder = null
         runCatching { captureSession?.close() }
         captureSession = null
         runCatching { cameraDevice?.close() }
