@@ -6,6 +6,7 @@ use App\Models\ActivityLog;
 use App\Models\InventoryCategory;
 use App\Models\InventoryItem;
 use App\Models\InventoryLocation;
+use App\Models\InventoryMovement;
 use App\Models\InventoryOpname;
 use App\Models\InventoryPurchaseOrder;
 use App\Models\InventoryRequest;
@@ -16,7 +17,9 @@ use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\User;
 use App\Services\Branding;
+use App\Services\InventoryReportService;
 use Database\Seeders\DemoSeeder;
+use Database\Seeders\InventoryDemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -415,5 +418,60 @@ class InventoryTest extends TestCase
         $this->actingAs($this->technician)->get(route('inventory.master.items'))->assertForbidden();
         $this->actingAs($this->technician)->get(route('inventory.transactions.grn'))->assertForbidden();
         $this->actingAs($this->technician)->get(route('inventory.settings.index'))->assertForbidden();
+
+        // Inventory module removes "Role & Akses Portal" links and removes the Overview "Alur proses" button
+        $overviewResponse = $this->actingAs($super)->get(route('inventory.index'))
+            ->assertOk()
+            ->assertDontSee('Role &amp; Akses Portal', false)
+            ->assertDontSee('Role & Akses Portal')
+            ->assertSee('Arus nilai masuk &amp; keluar (6 bulan)', false)
+            ->assertSee('Valuasi per kategori')
+            ->assertSee('Stok &amp; nilai per gudang', false);
+
+        $guideUrl = route('inventory.guide');
+        $this->assertStringNotContainsString(
+            '<a href="'.$guideUrl.'" class="btn">',
+            $overviewResponse->getContent(),
+        );
+
+        $this->actingAs($super)->get(route('inventory.settings.index'))
+            ->assertOk()
+            ->assertDontSee('Role &amp; Akses Portal', false)
+            ->assertDontSee('Role & Akses Portal');
+    }
+
+    public function test_inventory_demo_seeder_populates_realistic_data_and_is_idempotent(): void
+    {
+        $this->seed(InventoryDemoSeeder::class);
+
+        $firstItems = InventoryItem::count();
+        $firstMovements = InventoryMovement::count();
+
+        // Re-running must be idempotent without duplicating items or movements
+        $this->seed(InventoryDemoSeeder::class);
+
+        $this->assertSame($firstItems, InventoryItem::count());
+        $this->assertSame($firstMovements, InventoryMovement::count());
+        $this->assertGreaterThanOrEqual(10, $firstItems);
+        $this->assertGreaterThanOrEqual(3, InventoryWarehouse::count());
+        $this->assertGreaterThanOrEqual(15, $firstMovements);
+        $this->assertTrue(InventoryRequest::where('source', 'mobile')->exists());
+
+        $overview = app(InventoryReportService::class)->overview();
+        $this->assertGreaterThanOrEqual(3, $overview['low_stock_count']);
+        $this->assertGreaterThanOrEqual(2, $overview['slow_moving_count']);
+        $this->assertGreaterThan(0, $overview['valuation_total']);
+
+        $super = User::where('username', 'admin.demo')->firstOrFail();
+        $this->actingAs($super);
+
+        $this->get(route('inventory.index'))->assertOk()->assertSee('Gudang Utama Harapan Indah');
+        $this->get(route('inventory.reports.current-stock'))->assertOk()->assertSee('FBR-DC-1C');
+        $this->get(route('inventory.reports.stock-card'))->assertOk()->assertSee('FBR-DC-1C');
+        $this->get(route('inventory.reports.reorder-alerts'))->assertOk()->assertSee('DEV-ONT-ZTE');
+        $this->get(route('inventory.reports.mutations'))->assertOk()->assertSee('FBR-DC-1C');
+        $this->get(route('inventory.reports.valuation'))->assertOk()->assertSee('FBR-DC-1C');
+        $this->get(route('inventory.reports.usage'))->assertOk();
+        $this->get(route('inventory.reports.aging'))->assertOk()->assertSee('FBR-ROS-2P');
     }
 }

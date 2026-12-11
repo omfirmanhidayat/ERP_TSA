@@ -5,10 +5,12 @@ namespace App\Services;
 use App\Models\Employee;
 use App\Models\InventoryItem;
 use App\Models\InventoryMovement;
+use App\Models\InventoryOpname;
 use App\Models\InventoryPurchaseOrder;
 use App\Models\InventoryRequest;
 use App\Models\InventoryStock;
 use App\Models\InventoryStockLayer;
+use App\Models\InventoryWarehouse;
 use App\Models\Project;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -25,12 +27,130 @@ class InventoryReportService
     /** @return array<string, mixed> */
     public function overview(): array
     {
+        $today = CarbonImmutable::today();
         $valuation = $this->valuationReport();
         $alerts = $this->reorderAlerts();
+        $aging = $this->agingReport();
         $method = $this->settings->valuationMethod();
 
+        $start6m = $today->startOfMonth()->subMonths(5);
+        $trendBuckets = [];
+        for ($i = 0; $i < 6; $i++) {
+            $m = $start6m->addMonths($i);
+            $key = $m->format('Y-m');
+            $trendBuckets[$key] = [
+                'key' => $key,
+                'label' => $m->translatedFormat('M y'),
+                'from' => $m->toDateString(),
+                'to' => $m->endOfMonth()->toDateString(),
+                'in_qty' => 0.0,
+                'out_qty' => 0.0,
+                'in_value' => 0.0,
+                'out_value' => 0.0,
+                'tx_count' => 0,
+            ];
+        }
+
+        $periodMovements = InventoryMovement::whereDate('movement_date', '>=', $start6m->toDateString())
+            ->get(['movement_date', 'direction', 'base_qty', 'total_cost']);
+
+        foreach ($periodMovements as $mov) {
+            $key = $mov->movement_date->format('Y-m');
+            if (! isset($trendBuckets[$key])) {
+                continue;
+            }
+            $trendBuckets[$key]['tx_count']++;
+            if ($mov->direction === 'in') {
+                $trendBuckets[$key]['in_qty'] = round($trendBuckets[$key]['in_qty'] + (float) $mov->base_qty, 3);
+                $trendBuckets[$key]['in_value'] = round($trendBuckets[$key]['in_value'] + (float) $mov->total_cost, 2);
+            } else {
+                $trendBuckets[$key]['out_qty'] = round($trendBuckets[$key]['out_qty'] + (float) $mov->base_qty, 3);
+                $trendBuckets[$key]['out_value'] = round($trendBuckets[$key]['out_value'] + (float) $mov->total_cost, 2);
+            }
+        }
+
+        $trend6m = array_values($trendBuckets);
+        $currentMonthTrend = $trend6m[array_key_last($trend6m)];
+        $trendMaxValue = max(1.0, collect($trend6m)->max(fn (array $row) => max($row['in_value'], $row['out_value'])));
+
+        $whStocks = InventoryStock::select(
+            'warehouse_id',
+            DB::raw('COUNT(DISTINCT CASE WHEN quantity > 0 THEN item_id END) as sku_count'),
+            DB::raw('SUM(quantity) as total_qty'),
+            DB::raw('SUM(quantity * avg_cost) as avg_value')
+        )->groupBy('warehouse_id')->get()->keyBy('warehouse_id');
+
+        $whLayers = InventoryStockLayer::select(
+            'warehouse_id',
+            DB::raw('SUM(remaining_qty * unit_cost) as fifo_value')
+        )->where('remaining_qty', '>', 0)->groupBy('warehouse_id')->pluck('fifo_value', 'warehouse_id');
+
+        $byWarehouse = InventoryWarehouse::withCount('locations')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->map(function (InventoryWarehouse $wh) use ($whStocks, $whLayers, $method): array {
+                $stock = $whStocks->get($wh->id);
+                $avgValue = round((float) ($stock->avg_value ?? 0), 2);
+                $fifoValue = round((float) ($whLayers[$wh->id] ?? 0), 2);
+
+                return [
+                    'warehouse' => $wh,
+                    'locations_count' => (int) $wh->locations_count,
+                    'sku_count' => (int) ($stock->sku_count ?? 0),
+                    'total_qty' => round((float) ($stock->total_qty ?? 0), 3),
+                    'valuation' => $method === 'fifo' ? $fifoValue : $avgValue,
+                    'fifo_value' => $fifoValue,
+                    'average_value' => $avgValue,
+                ];
+            })
+            ->sortByDesc('valuation')
+            ->values();
+
+        $byCategory = $valuation['rows']
+            ->groupBy(fn (array $row) => $row['item']->category?->name ?? 'Tanpa Kategori')
+            ->map(function (Collection $group, string $name) use ($method): array {
+                $totalValuation = $group->sum(fn (array $row) => $method === 'fifo' ? $row['fifo_value'] : $row['average_value']);
+
+                return [
+                    'name' => $name,
+                    'sku_count' => $group->count(),
+                    'total_qty' => round((float) $group->sum('qty'), 3),
+                    'valuation' => round((float) $totalValuation, 2),
+                ];
+            })
+            ->sortByDesc('valuation')
+            ->values();
+
+        $agingBuckets = ['0_30' => 0.0, '31_60' => 0.0, '61_90' => 0.0, 'over_90' => 0.0];
+        foreach ($aging as $agingRow) {
+            foreach ($agingBuckets as $bucketKey => $val) {
+                $agingBuckets[$bucketKey] = round($agingBuckets[$bucketKey] + (float) ($agingRow['buckets'][$bucketKey] ?? 0), 3);
+            }
+        }
+        $slowMovingItems = $aging->where('is_slow_moving', true)->values();
+
+        $allRequests = InventoryRequest::get(['status', 'type', 'source']);
+        $requestSummary = [
+            'total' => $allRequests->count(),
+            'pending' => $allRequests->where('status', 'pending')->count(),
+            'approved' => $allRequests->where('status', 'approved')->count(),
+            'fulfilled' => $allRequests->where('status', 'fulfilled')->count(),
+            'rejected' => $allRequests->where('status', 'rejected')->count(),
+            'converted' => $allRequests->where('status', 'converted')->count(),
+            'mr_count' => $allRequests->where('type', 'mr')->count(),
+            'pr_count' => $allRequests->where('type', 'pr')->count(),
+            'mobile_count' => $allRequests->where('source', 'mobile')->count(),
+            'web_count' => $allRequests->where('source', '!=', 'mobile')->count(),
+        ];
+
+        $usage90d = $this->usageReport($today->subDays(90)->toDateString(), $today->toDateString());
+        $openPoQuery = InventoryPurchaseOrder::whereIn('status', ['draft', 'approved', 'partial']);
+
         return [
+            'today' => $today,
             'sku_count' => InventoryItem::where('is_active', true)->count(),
+            'warehouse_count' => $byWarehouse->count(),
             'total_qty' => round((float) InventoryStock::sum('quantity'), 3),
             'valuation_method' => $method,
             'valuation_total' => $method === 'fifo' ? $valuation['total_fifo'] : $valuation['total_average'],
@@ -38,9 +158,25 @@ class InventoryReportService
             'total_average' => $valuation['total_average'],
             'low_stock_count' => $alerts->count(),
             'low_stock_items' => $alerts->take(6),
-            'pending_requests' => InventoryRequest::where('status', 'pending')->count(),
-            'approved_mr_waiting' => InventoryRequest::where('type', 'mr')->where('status', 'approved')->count(),
-            'open_po' => InventoryPurchaseOrder::whereIn('status', ['draft', 'approved', 'partial'])->count(),
+            'pending_requests' => $requestSummary['pending'],
+            'approved_mr_waiting' => $allRequests->where('type', 'mr')->where('status', 'approved')->count(),
+            'open_po' => (clone $openPoQuery)->count(),
+            'open_po_amount' => round((float) (clone $openPoQuery)->sum('total_amount'), 2),
+            'trend_6m' => $trend6m,
+            'trend_max_value' => $trendMaxValue,
+            'month_in_value' => $currentMonthTrend['in_value'],
+            'month_out_value' => $currentMonthTrend['out_value'],
+            'month_tx_count' => $currentMonthTrend['tx_count'],
+            'by_warehouse' => $byWarehouse,
+            'by_category' => $byCategory,
+            'aging_buckets' => $agingBuckets,
+            'slow_moving_count' => $slowMovingItems->count(),
+            'slow_moving_value' => round((float) $slowMovingItems->sum('total_value'), 2),
+            'slow_moving_items' => $slowMovingItems->take(5),
+            'request_summary' => $requestSummary,
+            'top_usage_projects' => $usage90d['by_project']->sortByDesc('net_cost')->take(5)->values(),
+            'top_usage_employees' => $usage90d['by_employee']->sortByDesc('net_cost')->take(5)->values(),
+            'recent_opnames' => InventoryOpname::with('warehouse')->latest('opname_date')->latest('id')->limit(3)->get(),
             'recent_movements' => InventoryMovement::with(['item.baseUom', 'warehouse', 'project', 'employee'])
                 ->latest('movement_date')
                 ->latest('id')

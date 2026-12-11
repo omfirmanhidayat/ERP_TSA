@@ -1,9 +1,6 @@
 <x-layouts.app title="Pengaturan Inventory">
     <x-page-head title="Pengaturan Inventory" meta="Metode valuasi FIFO/Average, penguncian periode tutup buku, prefiks penomoran otomatis, dan role approval bertingkat.">
         <a href="{{ route('inventory.activity') }}" class="btn"><x-icon name="activity" class="size-4" />Log aktivitas Inventory</a>
-        @if (auth()->user()->can('access.manage'))
-            <a href="{{ route('access.index', ['module' => 'inventory']) }}" class="btn"><x-icon name="key" class="size-4" />Role & Akses Portal</a>
-        @endif
     </x-page-head>
 
     <form method="POST" action="{{ route('inventory.settings.update') }}" class="grid gap-3">

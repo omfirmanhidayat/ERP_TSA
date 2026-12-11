@@ -118,7 +118,6 @@
             'Pengaturan' => [
                 ['Pengaturan Inventory', 'sliders', route('inventory.settings.index'), $is('inventory.settings.*'), $canInvSettings],
                 ['Log Aktivitas Inventory', 'activity', route('inventory.activity'), $is('inventory.activity'), $canInvSettings],
-                ['Role & Akses Portal', 'key', route('access.index', ['module' => 'inventory']), false, $user->can('access.manage')],
             ],
         ];
     }
