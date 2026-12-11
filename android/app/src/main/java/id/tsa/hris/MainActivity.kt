@@ -251,6 +251,7 @@ class MainActivity : Activity() {
         Tab.TEAM -> TeamScreen(this)
         Tab.APPROVALS -> ApprovalsScreen(this)
         Tab.ASSETS -> AssetsScreen(this)
+        Tab.MATERIAL_REQUESTS -> MaterialRequestsScreen(this)
         Tab.MENU -> MenuScreen(this)
         Tab.ACCOUNT -> AccountScreen(this)
     }

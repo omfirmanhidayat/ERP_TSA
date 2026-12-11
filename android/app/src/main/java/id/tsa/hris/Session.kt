@@ -81,6 +81,10 @@ class Profile(private val data: JSONObject) {
     val requestsOwnAssets: Boolean = data.optBoolean("requests_own_assets", hasEmployee)
     val managesAssets: Boolean = data.optBoolean("manages_assets")
     val assetRequests: Int = data.optInt("asset_requests_waiting")
+    val seesInventoryRequests: Boolean = data.optBoolean("sees_inventory_requests")
+    val createsInventoryRequests: Boolean = data.optBoolean("creates_inventory_requests")
+    val approvesInventoryRequests: Boolean = data.optBoolean("approves_inventory_requests")
+    val pendingInventoryApprovals: Int = data.optInt("pending_inventory_approvals")
     val unread: Int = data.optInt("unread_notifications")
     val approvesDirectly: Boolean = data.optBoolean("approves_directly")
     val waiting: Int = data.optInt("pending_approvals") + data.optInt("pending_corrections")
@@ -100,6 +104,7 @@ class Profile(private val data: JSONObject) {
         Tab.TEAM.takeIf { seesTeam },
         Tab.APPROVALS.takeIf { approvesDirectly || seesTeam || modules.isNotEmpty() || waiting > 0 },
         Tab.ASSETS.takeIf { seesAssets },
+        Tab.MATERIAL_REQUESTS.takeIf { seesInventoryRequests || createsInventoryRequests },
     )
 }
 
@@ -111,6 +116,7 @@ enum class Tab(val label: String, val icon: Int) {
     TEAM("Tim", R.drawable.ic_users),
     APPROVALS("Persetujuan", R.drawable.ic_inbox),
     ASSETS("Aset", R.drawable.ic_box),
+    MATERIAL_REQUESTS("Permintaan Barang", R.drawable.ic_box),
     MENU("Menu", R.drawable.ic_grid),
     ACCOUNT("Akun", R.drawable.ic_user),
 }

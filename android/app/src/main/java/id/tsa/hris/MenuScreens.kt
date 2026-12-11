@@ -42,7 +42,11 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
             content.put(app.panel {
                 head("Untuk Anda")
                 put(app.menuGrid(profile.shortcuts.map { tab ->
-                    val badge = if (tab == Tab.APPROVALS && profile.waiting > 0) " (${profile.waiting})" else ""
+                    val badge = when {
+                        tab == Tab.APPROVALS && profile.waiting > 0 -> " (${profile.waiting})"
+                        tab == Tab.MATERIAL_REQUESTS && profile.pendingInventoryApprovals > 0 -> " (${profile.pendingInventoryApprovals})"
+                        else -> ""
+                    }
                     MenuTile(tab.label + badge, tab.icon) { app.show(app.screenFor(tab)) }
                 }))
             }, top = 12)
@@ -78,6 +82,7 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
             "team" -> Tab.TEAM
             "approvals" -> Tab.APPROVALS
             "assets" -> Tab.ASSETS
+            "material_requests" -> Tab.MATERIAL_REQUESTS
             else -> null
         }
         if (tab != null) {
@@ -112,6 +117,7 @@ fun menuIcon(name: String?): Int = when (name) {
     "warn" -> R.drawable.ic_warn
     "activity", "trend-down" -> R.drawable.ic_chart
     "arrow-in", "arrow-out", "handover" -> R.drawable.ic_clip
+    "receipt" -> R.drawable.ic_receipt
     else -> R.drawable.ic_right
 }
 

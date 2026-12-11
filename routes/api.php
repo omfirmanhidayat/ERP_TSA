@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\MobileAccountController;
 use App\Http\Controllers\Api\MobileAssetController;
 use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileHrisController;
+use App\Http\Controllers\Api\MobileInventoryController;
 use App\Http\Controllers\Api\MobileTeamController;
 use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\MobileWebController;
@@ -63,6 +64,13 @@ Route::prefix('mobile')->group(function () {
         Route::get('/chat-background', [ChatBackgroundController::class, 'show']);
         Route::get('/app-update', [SuperuserSystemController::class, 'mobileAppUpdate']);
         Route::get('/app-update/download', [SuperuserSystemController::class, 'downloadMobileApp']);
+
+        Route::prefix('inventory')->middleware('module:inventory')->group(function () {
+            Route::get('/reference', [MobileInventoryController::class, 'reference']);
+            Route::get('/requests', [MobileInventoryController::class, 'requests']);
+            Route::post('/requests', [MobileInventoryController::class, 'storeRequest'])->name('mobile.inventory.requests.store');
+            Route::post('/requests/{inventoryRequest}/approve', [MobileInventoryController::class, 'decideRequest'])->whereNumber('inventoryRequest')->name('mobile.inventory.requests.approve');
+        });
 
         Route::prefix('chat')->name('mobile.chat.')->group(function () {
             require base_path('routes/chat.php');

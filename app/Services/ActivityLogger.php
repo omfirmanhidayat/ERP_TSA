@@ -162,6 +162,31 @@ class ActivityLogger
         'mobile:POST cash-advance-requests' => ['Mengajukan kasbon', 'create', 'hris'],
         'mobile:POST asset-requests' => ['Meminta aset ke gudang', 'create', 'asset'],
         'mobile:DELETE requests/{type}/{id}' => ['Membatalkan pengajuan', 'delete', 'hris'],
+
+        'inventory.master.items.store' => ['Menambah barang Inventory', 'create', 'inventory'],
+        'inventory.master.items.update' => ['Mengubah barang Inventory', 'update', 'inventory'],
+        'inventory.master.categories.store' => ['Menambah kategori Inventory', 'create', 'inventory'],
+        'inventory.master.categories.update' => ['Mengubah kategori Inventory', 'update', 'inventory'],
+        'inventory.master.uoms.store' => ['Menambah satuan UoM', 'create', 'inventory'],
+        'inventory.master.uom-conversions.store' => ['Menambah konversi satuan UoM', 'create', 'inventory'],
+        'inventory.master.warehouses.store' => ['Menambah gudang Inventory', 'create', 'inventory'],
+        'inventory.master.locations.store' => ['Menambah lokasi rak/bin gudang', 'create', 'inventory'],
+        'inventory.master.suppliers.store' => ['Menambah supplier Inventory', 'create', 'inventory'],
+        'inventory.transactions.grn.store' => ['Mencatat barang masuk (GRN)', 'create', 'inventory'],
+        'inventory.transactions.issue.store' => ['Mencatat barang keluar', 'create', 'inventory'],
+        'inventory.transactions.transfer.store' => ['Mencatat transfer antar gudang', 'create', 'inventory'],
+        'inventory.transactions.return.store' => ['Mencatat retur barang', 'create', 'inventory'],
+        'inventory.transactions.adjustment.store' => ['Mencatat stock adjustment', 'create', 'inventory'],
+        'inventory.transactions.opname.store' => ['Membuat draf stock opname', 'create', 'inventory'],
+        'inventory.transactions.opname.post' => ['Memposting hasil stock opname', 'action', 'inventory'],
+        'inventory.requests.store' => ['Mengajukan Material/Purchase Request', 'create', 'inventory'],
+        'inventory.requests.decide' => ['Memutuskan persetujuan permintaan barang', 'decide', 'inventory'],
+        'inventory.requests.fulfill' => ['Menyerahkan barang permintaan ke teknisi/project', 'action', 'inventory'],
+        'inventory.purchase-orders.store' => ['Membuat Purchase Order', 'create', 'inventory'],
+        'inventory.purchase-orders.approve' => ['Menyetujui Purchase Order', 'decide', 'inventory'],
+        'inventory.settings.update' => ['Mengubah pengaturan Inventory', 'update', 'inventory'],
+        'mobile.inventory.requests.store' => ['Mengajukan permintaan barang dari aplikasi mobile', 'create', 'inventory'],
+        'mobile.inventory.requests.approve' => ['Memutuskan persetujuan permintaan barang dari mobile', 'decide', 'inventory'],
     ];
 
     private const ASSET_TRANSACTIONS = ['in' => 'aset masuk', 'out' => 'aset keluar', 'assignment' => 'serah terima aset', 'adjustment' => 'penyesuaian aset', 'lost' => 'aset hilang'];
@@ -244,7 +269,7 @@ class ActivityLogger
             }.' di /'.ltrim($request->path(), '/'), match ($request->method()) {
                 'DELETE' => 'delete', 'PUT', 'PATCH' => 'update', default => 'action',
             }, match (true) {
-                $request->is('asset/*') => 'asset', $request->is('hris/*', 'api/*') => 'hris', $request->is('settings/*') => 'access', default => 'system',
+                $request->is('asset/*') => 'asset', $request->is('inventory/*', 'api/mobile/inventory*') => 'inventory', $request->is('hris/*', 'api/*') => 'hris', $request->is('settings/*') => 'access', default => 'system',
             }],
         };
     }

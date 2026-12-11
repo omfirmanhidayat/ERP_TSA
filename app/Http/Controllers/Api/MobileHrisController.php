@@ -22,6 +22,8 @@ use App\Services\AttendanceDay;
 use App\Services\AttendanceRecorder;
 use App\Services\CashAdvancePolicy;
 use App\Services\EmployeeRequests;
+use App\Services\InventoryAccess;
+use App\Services\InventoryWorkflowService;
 use App\Services\MobileMenu;
 use App\Services\PaidPermits;
 use App\Services\PayslipAccess;
@@ -66,6 +68,10 @@ class MobileHrisController extends Controller
             'sees_asset_register' => $user->can('asset.view'), 'sees_asset_requests' => AssetAccess::seesRequests($user),
             'sees_own_assets' => AssetAccess::own($user), 'requests_own_assets' => $user->can('asset.mine.request'),
             'asset_requests_waiting' => AssetAccess::requestRows($user)->whereIn('status', ['pending', 'approved'])->count(),
+            'sees_inventory_requests' => InventoryAccess::can($user, 'inventory.requests.view') || InventoryAccess::can($user, 'inventory.requests.create'),
+            'creates_inventory_requests' => InventoryAccess::can($user, 'inventory.requests.create'),
+            'approves_inventory_requests' => InventoryAccess::can($user, 'inventory.requests.approve'),
+            'pending_inventory_approvals' => InventoryAccess::can($user, 'inventory.requests.approve') ? app(InventoryWorkflowService::class)->pendingFor($user)->where('type', 'mr')->count() : 0,
             'unread_notifications' => $user->unreadNotifications()->count(),
             'modules' => app(MobileMenu::class)->for($user),
             'pending_corrections' => $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0,

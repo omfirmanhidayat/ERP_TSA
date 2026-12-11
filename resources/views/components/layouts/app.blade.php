@@ -45,7 +45,7 @@
     ];
     $unreadCount = $user->unreadNotifications()->count();
     $notices = $user->notifications()->limit(8)->get();
-    $module = match (true) { request()->routeIs('asset.*') => 'asset', request()->routeIs('accounting.*') => 'accounting', request()->routeIs('project.*') => 'project', request()->routeIs('report.*') => 'report', request()->routeIs('chat.*') => 'chat', request()->routeIs('superuser.*', 'access.*') => 'superuser', default => 'hris' };
+    $module = match (true) { request()->routeIs('asset.*') => 'asset', request()->routeIs('inventory.*') => 'inventory', request()->routeIs('accounting.*') => 'accounting', request()->routeIs('project.*') => 'project', request()->routeIs('report.*') => 'report', request()->routeIs('chat.*') => 'chat', request()->routeIs('superuser.*', 'access.*') => 'superuser', default => 'hris' };
     /** Chat is a feature beside the modules: full width, without the module menu. */
     $isChat = $module === 'chat';
     $assetLanding = \App\Services\AssetAccess::landing($user);
@@ -73,6 +73,52 @@
                 ['Kategori item', 'grid', route('asset.categories'), $is('asset.categories'), \App\Services\AssetAccess::master($user, 'categories')],
                 ['Item aset', 'box', route('asset.items'), $is('asset.items'), \App\Services\AssetAccess::master($user, 'items')],
                 ['Aset cabang', 'building', route('asset.branches'), $is('asset.branches'), \App\Services\AssetAccess::master($user, 'branches')],
+            ],
+        ];
+    }
+    if ($module === 'inventory') {
+        $canInvMaster = \App\Services\InventoryAccess::can($user, 'inventory.master.view');
+        $canInvTx = \App\Services\InventoryAccess::can($user, 'inventory.transactions.view');
+        $canInvReq = \App\Services\InventoryAccess::can($user, 'inventory.requests.view');
+        $canInvReports = \App\Services\InventoryAccess::can($user, 'inventory.reports.view');
+        $canInvSettings = \App\Services\InventoryAccess::can($user, 'inventory.settings.manage');
+        $menu = [
+            '' => [
+                ['Overview', 'home', route('inventory.index'), $is('inventory.index'), true],
+                ['Alur proses', 'flow', route('inventory.guide'), $is('inventory.guide'), true],
+            ],
+            'Master Data' => [
+                ['Barang / Item', 'box', route('inventory.master.items'), $is('inventory.master.items'), $canInvMaster],
+                ['Kategori & Sub-kategori', 'tag', route('inventory.master.categories'), $is('inventory.master.categories'), $canInvMaster],
+                ['Satuan (UoM) & Konversi', 'scale', route('inventory.master.uoms'), $is('inventory.master.uoms'), $canInvMaster],
+                ['Gudang, Rak & Bin', 'building', route('inventory.master.warehouses'), $is('inventory.master.warehouses'), $canInvMaster],
+                ['Supplier', 'users', route('inventory.master.suppliers'), $is('inventory.master.suppliers'), $canInvMaster],
+            ],
+            'Transaksi Stok' => [
+                ['Barang Masuk (GRN)', 'arrow-in', route('inventory.transactions.grn'), $is('inventory.transactions.grn'), $canInvTx],
+                ['Barang Keluar', 'arrow-out', route('inventory.transactions.issue'), $is('inventory.transactions.issue'), $canInvTx],
+                ['Transfer Antar Gudang', 'route', route('inventory.transactions.transfer'), $is('inventory.transactions.transfer'), $canInvTx],
+                ['Retur Barang', 'handover', route('inventory.transactions.return'), $is('inventory.transactions.return'), $canInvTx],
+                ['Stock Adjustment', 'sliders', route('inventory.transactions.adjustment'), $is('inventory.transactions.adjustment'), $canInvTx],
+                ['Stock Opname', 'list', route('inventory.transactions.opname'), $is('inventory.transactions.opname*'), $canInvTx],
+            ],
+            'Permintaan & Pembelian' => [
+                ['Material & Purchase Request', 'inbox', route('inventory.requests.index'), $is('inventory.requests.*'), $canInvReq, $pendingInventoryApprovals ?? 0],
+                ['Purchase Order (PO)', 'receipt', route('inventory.purchase-orders.index'), $is('inventory.purchase-orders.*'), $canInvReq],
+            ],
+            'Monitoring & Laporan' => [
+                ['Stok Saat Ini', 'grid', route('inventory.reports.current-stock'), $is('inventory.reports.current-stock'), $canInvReports],
+                ['Kartu Stok', 'list', route('inventory.reports.stock-card'), $is('inventory.reports.stock-card'), $canInvReports],
+                ['Reorder Alert', 'warn', route('inventory.reports.reorder-alerts'), $is('inventory.reports.reorder-alerts'), $canInvReports],
+                ['Laporan Mutasi', 'activity', route('inventory.reports.mutations'), $is('inventory.reports.mutations'), $canInvReports],
+                ['Nilai Persediaan (FIFO/Avg)', 'bank', route('inventory.reports.valuation'), $is('inventory.reports.valuation'), $canInvReports],
+                ['Pemakaian Project/Teknisi', 'users', route('inventory.reports.usage'), $is('inventory.reports.usage'), $canInvReports],
+                ['Aging / Slow Moving', 'clock', route('inventory.reports.aging'), $is('inventory.reports.aging'), $canInvReports],
+            ],
+            'Pengaturan' => [
+                ['Pengaturan Inventory', 'sliders', route('inventory.settings.index'), $is('inventory.settings.*'), $canInvSettings],
+                ['Log Aktivitas Inventory', 'activity', route('inventory.activity'), $is('inventory.activity'), $canInvSettings],
+                ['Role & Akses Portal', 'key', route('access.index', ['module' => 'inventory']), false, $user->can('access.manage')],
             ],
         ];
     }
@@ -187,7 +233,7 @@
     }
     $modules['superuser'] = ['Portal superuser', $user->can('superuser') ? route('superuser.index') : route('access.index'), $user->canAny(['superuser', 'access.manage'])];
     $modules = array_filter($modules, fn ($entry, $key) => $entry[2] && $installed->isActive($key), ARRAY_FILTER_USE_BOTH);
-    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'accounting' => 'bank', 'project' => 'flow', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module] ?? 'grid';
+    $moduleIcon = ['hris' => 'users', 'asset' => 'box', 'inventory' => 'box', 'accounting' => 'bank', 'project' => 'flow', 'report' => 'report', 'chat' => 'chat', 'superuser' => 'shield'][$module] ?? 'grid';
     $moduleName = $isChat ? 'Chat' : ($modules[$module][0] ?? 'HRIS');
     /** Where this page sits, shown beside the module: group › page, then the page title when it is a detail page. */
     $crumbs = [];
@@ -209,7 +255,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>{{ $isChat ? $title : $title.' · '.(['asset' => 'Aset', 'report' => 'Laporan', 'accounting' => 'Accounting', 'project' => 'Project', 'superuser' => 'Portal superuser'][$module] ?? 'HRIS') }} · {{ $brand->appName() }}</title>
+    <title>{{ $isChat ? $title : $title.' · '.(['asset' => 'Aset', 'inventory' => 'Inventory', 'report' => 'Laporan', 'accounting' => 'Accounting', 'project' => 'Project', 'superuser' => 'Portal superuser'][$module] ?? 'HRIS') }} · {{ $brand->appName() }}</title>
     <link rel="icon" href="{{ $brand->logoUrl() }}">
     @if ($embedded)<script>localStorage.setItem('theme', @js(session('embedded_theme', 'light')));</script>@endif
     @include('partials.theme')

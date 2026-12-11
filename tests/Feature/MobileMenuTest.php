@@ -26,7 +26,7 @@ class MobileMenuTest extends TestCase
     public function test_the_menu_follows_the_permissions_of_each_role(): void
     {
         $admin = $this->labels('admin.demo');
-        $this->assertSame(['hris', 'asset', 'report', 'system'], array_keys($admin));
+        $this->assertSame(['hris', 'asset', 'inventory', 'report', 'system'], array_keys($admin));
         foreach (['Data karyawan', 'Periode gaji', 'Jabatan & unit', 'Jam kerja & libur', 'Alur persetujuan'] as $label) {
             $this->assertContains($label, $admin['hris']);
         }
@@ -35,7 +35,7 @@ class MobileMenuTest extends TestCase
         $this->assertSame(['Role & akses', 'Log aktivitas'], $admin['system']);
 
         $finance = $this->labels('finance.demo');
-        $this->assertSame(['hris', 'asset', 'report'], array_keys($finance));
+        $this->assertSame(['hris', 'asset', 'inventory', 'report'], array_keys($finance));
         $this->assertContains('Kasbon', $finance['hris']);
         $this->assertNotContains('Jabatan & unit', $finance['hris']);
         $this->assertSame(['Overview', 'Kasbon & payroll'], $finance['report']);

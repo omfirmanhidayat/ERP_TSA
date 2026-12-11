@@ -35,17 +35,17 @@ class SuperuserSystemTest extends TestCase
     public function test_every_installed_module_is_listed_and_switching_one_off_closes_it(): void
     {
         $this->actingAs($this->super)->get('/superuser/modules')->assertOk()
-            ->assertSee('HRIS')->assertSee('Aset')->assertSee('Laporan')->assertSee('Project')->assertSee('modul inti');
+            ->assertSee('HRIS')->assertSee('Aset')->assertSee('Inventory')->assertSee('Laporan')->assertSee('Project')->assertSee('modul inti');
         $this->get(route('asset.index'))->assertOk();
 
-        $this->put('/superuser/modules', ['modules' => ['report', 'accounting', 'project']])->assertSessionHas('status', 'Dinonaktifkan: Aset.');
+        $this->put('/superuser/modules', ['modules' => ['report', 'inventory', 'accounting', 'project']])->assertSessionHas('status', 'Dinonaktifkan: Aset.');
         $this->get(route('asset.index'))->assertForbidden()->assertSee('Modul Aset sedang dinonaktifkan oleh superuser.');
         $this->get(route('report.index'))->assertOk();
         $this->get('/superuser')->assertOk()->assertDontSee('href="'.route('asset.index').'"', false);
         $this->assertNotContains('asset', array_column(app(MobileMenu::class)->for($this->super), 'key'));
         $this->assertTrue(ActivityLog::where('description', 'Mengubah modul yang aktif')->exists());
 
-        $this->put('/superuser/modules', ['modules' => ['asset', 'report', 'accounting', 'project']])->assertSessionHas('status', 'Diaktifkan: Aset.');
+        $this->put('/superuser/modules', ['modules' => ['asset', 'report', 'inventory', 'accounting', 'project']])->assertSessionHas('status', 'Diaktifkan: Aset.');
         $this->get(route('asset.index'))->assertOk();
     }
 

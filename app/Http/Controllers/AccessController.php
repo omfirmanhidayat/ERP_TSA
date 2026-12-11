@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Services\AccountingAccess;
 use App\Services\AssetAccess;
+use App\Services\InventoryAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -31,7 +32,7 @@ class AccessController extends Controller
     public const BUILT_IN = ['Super Admin', 'HR Admin', 'Finance', 'Warehouse', 'Atasan', 'Karyawan'];
 
     private const MODULES = [
-        'hris' => 'HRIS', 'asset' => 'Aset', 'accounting' => 'Accounting', 'project' => 'Project',
+        'hris' => 'HRIS', 'asset' => 'Aset', 'inventory' => 'Inventory', 'accounting' => 'Accounting', 'project' => 'Project',
         'report' => 'Laporan', 'chat' => 'Chat', 'approval' => 'Persetujuan', 'access' => 'Sistem',
     ];
 
@@ -87,6 +88,11 @@ class AccessController extends Controller
         'Aset: catat transaksi' => AssetAccess::TRANSACTION_WRITE,
         'Aset: depresiasi' => AssetAccess::DEPRECIATION,
         'Aset: master data' => AssetAccess::MASTER,
+        'Inventory: master data' => InventoryAccess::MASTER,
+        'Inventory: transaksi stok' => InventoryAccess::TRANSACTIONS,
+        'Inventory: permintaan & pembelian' => InventoryAccess::REQUESTS,
+        'Inventory: laporan & pengaturan' => InventoryAccess::REPORTS_SETTINGS,
+        'Inventory: akses penuh' => InventoryAccess::FULL,
         'Laporan' => [
             'report.organization.view' => ['Laporan organisasi', 'Rank jabatan, struktur per jabatan, struktur per karyawan'],
             'report.attendance.view' => ['Laporan kehadiran', 'Rekap kehadiran, foto karyawan dan foto absensi'],

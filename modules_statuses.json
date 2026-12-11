@@ -3,5 +3,6 @@
     "Asset": true,
     "Report": true,
     "Accounting": true,
-    "Project": true
+    "Project": true,
+    "Inventory": true
 }

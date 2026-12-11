@@ -23,6 +23,7 @@ class MobileMenu
         $boardArea = $user->can('hris.attendance.view') || $user->can('hris.team.view');
         $settings = $user->can('hris.settings.manage');
         $assets = $user->can('asset.view');
+        $invView = $user->can('inventory.view');
 
         $modules = [
             'hris' => ['HRIS', [
@@ -74,6 +75,29 @@ class MobileMenu
                     ['Kategori item', 'grid', route('asset.categories', absolute: false), AssetAccess::master($user, 'categories')],
                     ['Item aset', 'box', route('asset.items', absolute: false), AssetAccess::master($user, 'items')],
                     ['Aset cabang', 'building', route('asset.branches', absolute: false), AssetAccess::master($user, 'branches')],
+                ],
+            ]],
+            'inventory' => ['Inventory', [
+                'Permintaan & Overview' => [
+                    ['Overview', 'home', route('inventory.index', absolute: false), $invView && InventoryAccess::can($user, 'inventory.reports.view')],
+                    ['Permintaan Barang', 'box', route('inventory.requests.index', absolute: false), InventoryAccess::can($user, 'inventory.requests.view') || InventoryAccess::can($user, 'inventory.requests.create'), 'material_requests'],
+                    ['Purchase Order', 'receipt', route('inventory.purchase-orders.index', absolute: false), InventoryAccess::can($user, 'inventory.requests.approve') || InventoryAccess::can($user, 'inventory.transactions.view')],
+                    ['Alur proses', 'flow', route('inventory.guide', absolute: false), InventoryAccess::can($user, 'inventory.master.view') || InventoryAccess::can($user, 'inventory.transactions.view') || InventoryAccess::can($user, 'inventory.requests.approve')],
+                ],
+                'Master & Transaksi' => [
+                    ['Barang / Item', 'box', route('inventory.master.items', absolute: false), InventoryAccess::can($user, 'inventory.master.view')],
+                    ['Gudang, Rak & Bin', 'building', route('inventory.master.warehouses', absolute: false), InventoryAccess::can($user, 'inventory.master.view')],
+                    ['Barang Masuk (GRN)', 'arrow-in', route('inventory.transactions.grn', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
+                    ['Barang Keluar', 'arrow-out', route('inventory.transactions.issue', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
+                    ['Transfer Gudang', 'route', route('inventory.transactions.transfer', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
+                    ['Stock Opname', 'list', route('inventory.transactions.opname', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
+                ],
+                'Laporan & Pengaturan' => [
+                    ['Stok Saat Ini', 'grid', route('inventory.reports.current-stock', absolute: false), InventoryAccess::can($user, 'inventory.reports.view')],
+                    ['Kartu Stok', 'list', route('inventory.reports.stock-card', absolute: false), InventoryAccess::can($user, 'inventory.reports.view')],
+                    ['Reorder Alert', 'warn', route('inventory.reports.reorder-alerts', absolute: false), InventoryAccess::can($user, 'inventory.reports.view')],
+                    ['Nilai Persediaan', 'bank', route('inventory.reports.valuation', absolute: false), InventoryAccess::can($user, 'inventory.reports.view')],
+                    ['Pengaturan Inventory', 'sliders', route('inventory.settings.index', absolute: false), InventoryAccess::can($user, 'inventory.settings.manage')],
                 ],
             ]],
             'report' => ['Laporan', [
@@ -133,7 +157,7 @@ class MobileMenu
     {
         foreach ($groups as $group) {
             foreach ($group['items'] as $item) {
-                if ($item['native'] !== 'approvals') {
+                if (! in_array($item['native'], ['approvals', 'material_requests'], true)) {
                     return true;
                 }
             }

@@ -1,0 +1,11 @@
+{
+    "name": "Inventory",
+    "alias": "inventory",
+    "label": "Inventory",
+    "summary": "Master barang, gudang & rak/bin, transaksi stok, permintaan barang teknisi (web & mobile), PO, valuasi FIFO/Average, dan laporan persediaan.",
+    "icon": "box",
+    "permission": "inventory.view",
+    "priority": 3,
+    "providers": [],
+    "files": []
+}

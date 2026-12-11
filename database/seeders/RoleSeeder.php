@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Services\AccountingAccess;
 use App\Services\AssetAccess;
 use App\Services\EmployeeRequestAccess;
+use App\Services\InventoryAccess;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -29,11 +30,12 @@ class RoleSeeder extends Seeder
         $lead = ['hris.team.view'];
         $cashAdvance = ['hris.cash_advance.view'];
         $asset = array_keys(AssetAccess::PERMISSIONS);
+        $inventory = array_keys(InventoryAccess::PERMISSIONS);
         $report = ['report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view'];
         $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
         $accountingViewOnly = ['accounting.view', ...AccountingAccess::VIEW_PERMISSIONS];
         $projects = ['project.view', 'project.manage', 'project.documents.view'];
-        $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
+        $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$inventory, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
         $added = [];
         foreach ($all as $name) {
@@ -73,6 +75,15 @@ class RoleSeeder extends Seeder
             if (in_array($name, ['CEO', 'CTO', 'CFO', 'Finance'], true)) {
                 $permissions[] = 'project.documents.view';
             }
+            $inventoryPerms = match ($name) {
+                'Warehouse' => ['inventory.view', 'inventory.master.view', 'inventory.master.manage', 'inventory.transactions.view', 'inventory.transactions.manage', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view', 'inventory.settings.manage'],
+                'Finance', 'CEO', 'CFO', 'CTO' => ['inventory.view', 'inventory.master.view', 'inventory.transactions.view', 'inventory.requests.view', 'inventory.requests.approve', 'inventory.reports.view'],
+                'Atasan' => ['inventory.view', 'inventory.master.view', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view'],
+                'HR Admin' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
+                'Karyawan' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
+                default => [],
+            };
+            $permissions = array_values(array_unique([...$permissions, ...$inventoryPerms]));
             $role = Role::findOrCreate($name, 'web');
             if ($role->wasRecentlyCreated) {
                 $role->syncPermissions($permissions);

@@ -149,6 +149,7 @@ object Notices {
         "approvals" -> Tab.APPROVALS
         "requests" -> Tab.REQUESTS
         "assets" -> Tab.ASSETS
+        "inventory_requests" -> Tab.MATERIAL_REQUESTS
         "payslips" -> Tab.PAYSLIPS
         "attendance" -> Tab.ATTENDANCE
         "team" -> Tab.TEAM

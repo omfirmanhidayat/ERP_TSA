@@ -10,6 +10,8 @@ use App\Services\ActivityLogger;
 use App\Services\AssetAccess;
 use App\Services\Branding;
 use App\Services\EmployeeRequests;
+use App\Services\InventoryAccess;
+use App\Services\InventoryWorkflowService;
 use App\Services\ReportPages;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
@@ -46,6 +48,9 @@ class AppServiceProvider extends ServiceProvider
         foreach (AccountingAccess::WRITE_PERMISSIONS as $permission) {
             Gate::define(str_replace('.manage', '.edit', $permission), fn (User $user) => $user->can('accounting.view') && $user->canAny(['accounting.manage', $permission]));
         }
+        foreach (InventoryAccess::SUB_PERMISSIONS as $permission) {
+            Gate::define($permission, fn (User $user) => InventoryAccess::can($user, $permission));
+        }
         Gate::define('report.access', fn (User $user) => $user->hasAnyPermission(ReportPages::PERMISSIONS));
         Gate::define('hris.settings.delete', fn (User $user) => $user->hasRole('Super Admin'));
         Gate::define('superuser', fn (User $user) => $user->hasRole('Super Admin'));
@@ -60,6 +65,7 @@ class AppServiceProvider extends ServiceProvider
             $view->with('pendingCorrections', $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0)
                 ->with('pendingApprovals', $user ? app(EmployeeRequests::class)->pendingFor($user)->count() : 0)
                 ->with('assetRequestsWaiting', $user && AssetAccess::seesRequests($user) ? AssetAccess::requestRows($user)->whereIn('status', ['pending', 'approved'])->count() : 0)
+                ->with('pendingInventoryApprovals', $user && InventoryAccess::can($user, 'inventory.requests.approve') ? app(InventoryWorkflowService::class)->pendingFor($user)->count() : 0)
                 ->with('employeesWithoutSite', $user?->can('hris.work_sites.manage') ? Employee::withoutSite()->count() : 0)
                 ->with('employeesWithoutShift', $user?->can('hris.settings.manage') ? Employee::withoutShift()->count() : 0);
         });
