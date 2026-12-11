@@ -21,7 +21,9 @@ import android.media.AudioTrack
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.text.InputType
+import android.util.Range
 import android.util.Size
 import android.view.Gravity
 import android.view.Surface
@@ -83,10 +85,12 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     private val scanSummaryLabel = app.label("0 / 50 SN · Total Rp 0", 13f, Weight.SEMIBOLD, R.color.fiber_dark)
     private val scannedLines = mutableListOf<ScannedLine>()
 
-    // Live Camera2 & audio feedback state
+    // Live Camera2, trigger-mode, & audio feedback state
     private var previewView: TextureView? = null
     private var cameraActive = false
     private var torchEnabled = false
+    private var showManualInput = false
+    private val scanArmed = AtomicBoolean(false)
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var previewRequestBuilder: CaptureRequest.Builder? = null
@@ -98,13 +102,33 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     private val checking = AtomicBoolean(false)
     private var lastRejectedCode = ""
     private var lastRejectedAt = 0L
+    private val decodeExecutor = Executors.newSingleThreadExecutor()
     private val audioExecutor = Executors.newSingleThreadExecutor()
-    private val scanHintBadge = app.label("Arahkan barcode ke garis tengah", 11.5f, Weight.SEMIBOLD, R.color.white).apply {
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var triggerBtn: ActionButton? = null
+    private var laserView: View? = null
+    private val reticleStroke = GradientDrawable().apply {
+        setColor(0x00000000)
+        setStroke(app.dp(2), 0xAAFFFFFF.toInt())
+        cornerRadius = app.dp(14).toFloat()
+    }
+    private val scanHintBadge = app.label("Siap — arahkan barcode lalu tekan tombol SCAN", 11.5f, Weight.SEMIBOLD, R.color.white).apply {
         background = GradientDrawable().apply {
-            setColor(0x990F172A.toInt())
+            setColor(0xB30F172A.toInt())
             cornerRadius = app.dp(999).toFloat()
         }
-        pad(10, 4)
+        pad(12, 5)
+    }
+    private val scanTimeoutRunnable = Runnable {
+        if (scanArmed.compareAndSet(true, false)) {
+            updateScanVisualState("Tidak ada barcode terbaca — dekatkan & tekan SCAN lagi")
+            playScanBeep(success = false)
+        }
+    }
+    private val resetReticleRunnable = Runnable {
+        if (!scanArmed.get()) {
+            updateScanVisualState()
+        }
     }
 
     override fun onHide() {
@@ -221,7 +245,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         detach(sourceWhField, targetWhField, activeItemField, unitValueField, scanAlert, manualSnField, scanSummaryLabel, scanListBox, notesField)
 
         content.put(app.panel {
-            head("Lokasi & Barang Scan", "Scan unik · maks 50 SN")
+            head("1. Pilih Gudang & Barang", "Maks 50 SN unik")
             pad(12, 10)
             sourceWhField?.let { put(it, bottom = 10) }
             targetWhField?.let { put(it, bottom = 10) }
@@ -230,24 +254,24 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         }, bottom = 12)
 
         content.put(app.panel {
-            head("Kamera Scanner QR & Barcode Batang", if (cameraActive) "Aktif" else "Siap")
+            head("2. Scan QR & Barcode Batang", if (!cameraActive) "Kamera Siap" else if (scanArmed.get()) "Memindai…" else "Siap Scan")
             pad(12, 10)
             put(app.row {
-                fill(app.label("Arahkan barcode batang / QR ke garis merah, ketuk layar untuk fokus ulang.", 12f, color = R.color.muted))
+                fill(app.label(
+                    if (cameraActive) "Arahkan barcode ke kotak lalu tekan tombol SCAN di bawah." else "Tekan tombol SCAN di bawah untuk membuka kamera.",
+                    12.5f,
+                    color = R.color.muted,
+                ))
                 if (cameraActive) {
                     put(app.button(if (torchEnabled) "Flash On" else "Flash", if (torchEnabled) ButtonKind.PRIMARY else ButtonKind.PLAIN, R.drawable.ic_sun) {
                         toggleTorch()
                         render()
                     }, WRAP, start = 6)
-                }
-                put(app.button(if (cameraActive) "Matikan" else "Mulai Scan", if (cameraActive) ButtonKind.DANGER else ButtonKind.PRIMARY, R.drawable.ic_camera) {
-                    if (cameraActive) {
+                    put(app.button("Tutup", ButtonKind.PLAIN, R.drawable.ic_x) {
                         stopCamera()
-                    } else {
-                        cameraActive = true
-                    }
-                    render()
-                }, WRAP, start = 6)
+                        render()
+                    }, WRAP, start = 6)
+                }
             }, bottom = 10)
 
             if (cameraActive) {
@@ -277,27 +301,24 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 }
                 previewView = tex
 
-                val reticle = View(app).apply {
-                    background = GradientDrawable().apply {
-                        setColor(0x00000000)
-                        setStroke(app.dp(2), 0xCC38BDF8.toInt())
-                        cornerRadius = app.dp(12).toFloat()
-                    }
-                }
+                val reticle = View(app).apply { background = reticleStroke }
                 val laser = View(app).apply {
-                    setBackgroundColor(0xCCEF4444.toInt())
+                    setBackgroundColor(0xFFEF4444.toInt())
+                    visibility = if (scanArmed.get()) View.VISIBLE else View.INVISIBLE
                 }
+                laserView = laser
+
                 val previewBox = FrameLayout(app).apply {
                     setBackgroundColor(0xFF0F172A.toInt())
                     clipToOutline = true
                     outlineProvider = object : ViewOutlineProvider() {
                         override fun getOutline(view: View, outline: Outline) {
-                            outline.setRoundRect(0, 0, view.width, view.height, app.dp(12).toFloat())
+                            outline.setRoundRect(0, 0, view.width, view.height, app.dp(14).toFloat())
                         }
                     }
                     addView(tex, FrameLayout.LayoutParams(FULL, FULL))
                     addView(reticle, FrameLayout.LayoutParams(app.dp(280), app.dp(118), Gravity.CENTER))
-                    addView(laser, FrameLayout.LayoutParams(app.dp(260), app.dp(2), Gravity.CENTER))
+                    addView(laser, FrameLayout.LayoutParams(app.dp(256), app.dp(2), Gravity.CENTER))
                     addView(scanHintBadge, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
                         bottomMargin = app.dp(10)
                     })
@@ -309,24 +330,58 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 }
             } else {
                 previewView = null
+                laserView = null
             }
 
-            put(scanAlert, bottom = 8)
-            put(app.row {
-                gravity = Gravity.BOTTOM
-                fill(manualSnField)
-                put(app.button("Tambah SN", ButtonKind.PLAIN, R.drawable.ic_plus) {
-                    val typed = manualSnField.value ?: ""
-                    if (typed.isNotEmpty()) {
-                        processScannedSerial(typed, clearManual = true)
-                    }
-                }, WRAP, start = 8)
-            })
+            // Primary handheld-style trigger button: scans ONLY when operator presses it
+            val btn = app.button(
+                when {
+                    !cameraActive -> "Buka Kamera & Scan"
+                    scanArmed.get() -> "Batalkan Scan"
+                    scannedLines.isNotEmpty() -> "TEKAN UNTUK SCAN BERIKUTNYA"
+                    else -> "TEKAN UNTUK SCAN"
+                },
+                if (scanArmed.get()) ButtonKind.DANGER else ButtonKind.PRIMARY,
+                if (scanArmed.get()) R.drawable.ic_x else R.drawable.ic_camera,
+            ) {
+                if (!cameraActive) {
+                    cameraActive = true
+                    armScan()
+                    render()
+                } else if (scanArmed.get()) {
+                    disarmScan("Scan dibatalkan — tekan tombol SCAN saat siap")
+                } else {
+                    armScan()
+                }
+            }
+            triggerBtn = btn
+            put(btn, FULL, bottom = 8)
+            updateScanVisualState()
+
+            put(scanAlert, bottom = 6)
+
+            put(app.button(if (showManualInput) "Sembunyikan Input Manual" else "Atau Input SN Manual", ButtonKind.PLAIN, R.drawable.ic_edit) {
+                showManualInput = !showManualInput
+                render()
+            }, WRAP, bottom = if (showManualInput) 8 else 0)
+
+            if (showManualInput) {
+                put(app.row {
+                    gravity = Gravity.BOTTOM
+                    fill(manualSnField)
+                    put(app.button("Tambah SN", ButtonKind.PLAIN, R.drawable.ic_plus) {
+                        val typed = manualSnField.value ?: ""
+                        if (typed.isNotEmpty()) {
+                            processScannedSerial(typed, clearManual = true)
+                        }
+                    }, WRAP, start = 8)
+                })
+            }
         }, bottom = 12)
 
         refreshScannedListUi()
         content.put(app.panel {
-            head("Daftar SN Terbaca", null)
+            head("3. Daftar SN Terscan", null)
             pad(12, 10)
             put(scanSummaryLabel, bottom = 8)
             put(scanListBox)
@@ -372,12 +427,62 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         scanAlert.visibility = if (msg.isNullOrBlank()) View.GONE else View.VISIBLE
     }
 
+    private fun armScan() {
+        uiHandler.removeCallbacks(scanTimeoutRunnable)
+        uiHandler.removeCallbacks(resetReticleRunnable)
+        showScanAlert(null)
+        scanArmed.set(true)
+        updateScanVisualState("Memindai… arahkan garis merah ke barcode")
+        uiHandler.postDelayed(scanTimeoutRunnable, 5_000L)
+    }
+
+    private fun disarmScan(statusMessage: String? = null) {
+        uiHandler.removeCallbacks(scanTimeoutRunnable)
+        scanArmed.set(false)
+        updateScanVisualState(statusMessage)
+    }
+
+    private fun flashReticle(colorHex: Int, message: String) {
+        uiHandler.removeCallbacks(resetReticleRunnable)
+        reticleStroke.setStroke(app.dp(3), colorHex)
+        laserView?.visibility = View.INVISIBLE
+        scanHintBadge.text = message
+        triggerBtn?.rename(
+            if (scannedLines.isNotEmpty()) "TEKAN UNTUK SCAN BERIKUTNYA" else "TEKAN UNTUK SCAN",
+            R.drawable.ic_camera,
+        )
+        uiHandler.postDelayed(resetReticleRunnable, 1_400L)
+    }
+
+    private fun updateScanVisualState(customHint: String? = null) {
+        val armed = scanArmed.get()
+        reticleStroke.setStroke(app.dp(if (armed) 3 else 2), if (armed) 0xFF38BDF8.toInt() else 0xAAFFFFFF.toInt())
+        laserView?.visibility = if (armed) View.VISIBLE else View.INVISIBLE
+        scanHintBadge.text = customHint ?: if (armed) {
+            "Memindai… arahkan garis merah ke barcode"
+        } else {
+            "Siap — arahkan barcode lalu tekan tombol SCAN"
+        }
+        if (cameraActive) {
+            triggerBtn?.rename(
+                when {
+                    armed -> "Batalkan Scan"
+                    scannedLines.isNotEmpty() -> "TEKAN UNTUK SCAN BERIKUTNYA"
+                    else -> "TEKAN UNTUK SCAN"
+                },
+                if (armed) R.drawable.ic_x else R.drawable.ic_camera,
+            )
+        }
+    }
+
     private fun processScannedSerial(rawCode: String, clearManual: Boolean = false) {
         val code = rawCode.trim().uppercase(Locale.ROOT)
         if (code.isEmpty()) return
+        disarmScan()
 
         if (scannedLines.size >= 50) {
             showScanAlert("Maksimal 50 SN per laporan scan sudah tercapai.")
+            flashReticle(0xFFEF4444.toInt(), "Maksimal 50 SN tercapai")
             playScanBeep(success = false)
             return
         }
@@ -387,6 +492,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 lastRejectedCode = code
                 lastRejectedAt = now
                 showScanAlert("SN $code sudah ada dalam daftar scan Anda (harus unik).")
+                flashReticle(0xFFEF4444.toInt(), "Duplikat: $code")
                 playScanBeep(success = false)
             }
             return
@@ -402,8 +508,8 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 if (!res.optBoolean("available", false)) {
                     lastRejectedCode = code
                     lastRejectedAt = System.currentTimeMillis()
-                    scanHintBadge.text = "SN sudah terdaftar (ditolak)"
                     showScanAlert(res.text("message") ?: "Barcode / SN $code sudah pernah discan dan tidak dapat muncul lagi.")
+                    flashReticle(0xFFEF4444.toInt(), "Ditolak: SN sudah terdaftar")
                     playScanBeep(success = false)
                     return@onSuccess
                 }
@@ -435,11 +541,11 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 )
                 if (clearManual) manualSnField.input.setText("")
                 showScanAlert(null)
-                scanHintBadge.text = "Terscan: $code (${scannedLines.size}/50)"
+                flashReticle(0xFF22C55E.toInt(), "Berhasil terscan: $code (${scannedLines.size}/50)")
                 playScanBeep(success = true)
                 refreshScannedListUi()
             }.onFailure { err ->
-                scanHintBadge.text = "Arahkan barcode ke garis tengah"
+                flashReticle(0xFFEF4444.toInt(), "Gagal verifikasi SN")
                 showScanAlert(err.message ?: "Gagal memeriksa keunikan SN ke server.")
                 playScanBeep(success = false)
             }
@@ -607,7 +713,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
 
         val chars = manager.getCameraCharacteristics(cameraId)
         val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val previewSize = chooseSize(streamMap?.getOutputSizes(SurfaceTexture::class.java), 1280, 960)
+        val previewSize = chooseSize(streamMap?.getOutputSizes(SurfaceTexture::class.java), 1280, 720)
         val analyzeSize = chooseScanSize(streamMap?.getOutputSizes(ImageFormat.YUV_420_888))
         activePreviewSize = previewSize
         tex.surfaceTexture?.setDefaultBufferSize(previewSize.width, previewSize.height)
@@ -623,27 +729,44 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
             else -> null
         }
 
-        val reader = ImageReader.newInstance(analyzeSize.width, analyzeSize.height, ImageFormat.YUV_420_888, 2).apply {
+        val fpsRange = chooseFpsRange(chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES))
+
+        val reader = ImageReader.newInstance(analyzeSize.width, analyzeSize.height, ImageFormat.YUV_420_888, 3).apply {
             setOnImageAvailableListener({ imgReader ->
                 val image = imgReader.acquireLatestImage() ?: return@setOnImageAvailableListener
-                try {
-                    if (!cameraActive || !decoding.compareAndSet(false, true)) return@setOnImageAvailableListener
-                    val plane = image.planes[0]
-                    val width = image.width
-                    val height = image.height
-                    val buf = plane.buffer
-                    val raw = ByteArray(buf.remaining())
-                    buf.get(raw)
-                    val packed = BarcodeFrameDecoder.packLuma(raw, width, height, plane.rowStride)
-                    val decoded = BarcodeFrameDecoder.decodeYuv(packed, width, height, sensorPortraitRotated = true)
-                    if (!decoded.isNullOrBlank()) {
-                        app.runOnUiThread {
-                            if (cameraActive) processScannedSerial(decoded)
-                        }
-                    }
-                } finally {
-                    decoding.set(false)
+                // Fast drop when not armed or already decoding — keeps preview at full 30-60 FPS!
+                if (!cameraActive || !scanArmed.get() || checking.get() || !decoding.compareAndSet(false, true)) {
                     image.close()
+                    return@setOnImageAvailableListener
+                }
+                val raw: ByteArray
+                val width: Int
+                val height: Int
+                val rowStride: Int
+                try {
+                    val plane = image.planes[0]
+                    width = image.width
+                    height = image.height
+                    rowStride = plane.rowStride
+                    val buf = plane.buffer
+                    raw = ByteArray(buf.remaining())
+                    buf.get(raw)
+                } finally {
+                    // Close Image BEFORE decoding so Camera2 HAL buffers are never stalled!
+                    image.close()
+                }
+                decodeExecutor.execute {
+                    try {
+                        if (!cameraActive || !scanArmed.get()) return@execute
+                        val decoded = BarcodeFrameDecoder.decodeFast(raw, width, height, rowStride)
+                        if (!decoded.isNullOrBlank() && scanArmed.compareAndSet(true, false)) {
+                            app.runOnUiThread {
+                                if (cameraActive) processScannedSerial(decoded)
+                            }
+                        }
+                    } finally {
+                        decoding.set(false)
+                    }
                 }
             }, handler)
         }
@@ -663,6 +786,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                                 addTarget(surface)
                                 addTarget(reader.surface)
                                 set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                                fpsRange?.let { set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, it) }
                                 chosenAf?.let { set(CaptureRequest.CONTROL_AF_MODE, it) }
                                 set(
                                     CaptureRequest.FLASH_MODE,
@@ -681,6 +805,14 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                 override fun onError(device: CameraDevice, error: Int) = stopCamera()
             }, handler)
         }
+    }
+
+    private fun chooseFpsRange(ranges: Array<Range<Int>>?): Range<Int>? {
+        val list = ranges?.toList().orEmpty()
+        if (list.isEmpty()) return null
+        return list.filter { it.upper == 30 }.maxByOrNull { it.lower }
+            ?: list.filter { it.upper in 24..30 }.maxByOrNull { it.upper * 100 + it.lower }
+            ?: list.maxByOrNull { it.upper }
     }
 
     private fun configurePreviewTransform(tex: TextureView, viewW: Int, viewH: Int) {
@@ -793,6 +925,9 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     }
 
     private fun stopCamera() {
+        uiHandler.removeCallbacks(scanTimeoutRunnable)
+        uiHandler.removeCallbacks(resetReticleRunnable)
+        scanArmed.set(false)
         cameraActive = false
         torchEnabled = false
         previewRequestBuilder = null
