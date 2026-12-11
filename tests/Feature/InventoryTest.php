@@ -10,6 +10,8 @@ use App\Models\InventoryMovement;
 use App\Models\InventoryOpname;
 use App\Models\InventoryPurchaseOrder;
 use App\Models\InventoryRequest;
+use App\Models\InventoryScanReport;
+use App\Models\InventorySerialNumber;
 use App\Models\InventorySupplier;
 use App\Models\InventoryUom;
 use App\Models\InventoryWarehouse;
@@ -498,5 +500,148 @@ class InventoryTest extends TestCase
         $this->get(route('inventory.reports.valuation'))->assertOk()->assertSee('FBR-DC-1C');
         $this->get(route('inventory.reports.usage'))->assertOk();
         $this->get(route('inventory.reports.aging'))->assertOk()->assertSee('FBR-ROS-2P');
+    }
+
+    public function test_barcode_item_batch_grn_issue_and_remote_warehouse_scanner_approval_workflow(): void
+    {
+        $this->seed(InventoryDemoSeeder::class);
+
+        $uom = InventoryUom::where('code', 'PCS')->firstOrFail();
+        $whA = InventoryWarehouse::orderBy('id')->firstOrFail();
+        $whB = InventoryWarehouse::where('id', '!=', $whA->id)->firstOrFail();
+
+        // 1. Item master with barcode & uses_barcode_scanner enabled
+        $this->actingAs($this->warehouse)->post(route('inventory.master.items.store'), [
+            'code' => 'ONT-SCAN-01',
+            'barcode' => '8990001112223',
+            'name' => 'ONT Dual Band Scanner',
+            'base_uom_id' => $uom->id,
+            'min_stock' => 2,
+            'standard_price' => 450000,
+            'uses_barcode_scanner' => '1',
+        ])->assertSessionHasNoErrors();
+
+        $scanItem = InventoryItem::where('code', 'ONT-SCAN-01')->firstOrFail();
+        $this->assertTrue($scanItem->uses_barcode_scanner);
+        $this->assertSame('8990001112223', $scanItem->barcode);
+
+        // 2. Multi-row GRN (3 rows in one batch, enforcing unique serials + max 50 limit)
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-10',
+            'warehouse_id' => $whA->id,
+            'notes' => 'Penerimaan scan batch',
+            'items' => [
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'unit_cost' => 450000, 'serial_number' => 'sn-batch-001'],
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'unit_cost' => 450000, 'serial_number' => 'SN-BATCH-002'],
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'unit_cost' => 450000, 'serial_number' => 'SN-BATCH-003'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(3, InventorySerialNumber::where('item_id', $scanItem->id)->where('status', 'in_stock')->count());
+
+        // Duplicate SN in another GRN must fail
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-10',
+            'warehouse_id' => $whA->id,
+            'items' => [
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'serial_number' => 'SN-BATCH-001'],
+            ],
+        ])->assertSessionHasErrors('items.0.serial_number');
+
+        // Over 50 rows must fail validation
+        $tooMany = array_fill(0, 51, ['item_id' => $scanItem->id, 'quantity' => 1]);
+        $this->post(route('inventory.transactions.grn.store'), [
+            'movement_date' => '2026-12-10',
+            'warehouse_id' => $whA->id,
+            'items' => $tooMany,
+        ])->assertSessionHasErrors('items');
+
+        // 3. Multi-row Goods Issue updates SN status to issued
+        $this->post(route('inventory.transactions.issue.store'), [
+            'movement_date' => '2026-12-11',
+            'warehouse_id' => $whA->id,
+            'items' => [
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'serial_number' => 'SN-BATCH-001'],
+                ['item_id' => $scanItem->id, 'quantity' => 1, 'serial_number' => 'SN-BATCH-002'],
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame('issued', InventorySerialNumber::where('serial_number', 'SN-BATCH-001')->value('status'));
+        $this->assertSame('issued', InventorySerialNumber::where('serial_number', 'SN-BATCH-002')->value('status'));
+        $this->assertSame('in_stock', InventorySerialNumber::where('serial_number', 'SN-BATCH-003')->value('status'));
+
+        // 4. Remote warehouse mobile scanner role user (Gudang B -> approval Gudang A)
+        $scannerUser = User::factory()->create(['username' => 'scanner.gudangb']);
+        $scannerUser->assignRole('Scanner Gudang');
+
+        $tokenRes = $this->postJson('/api/mobile/login', [
+            'username' => 'scanner.gudangb',
+            'password' => 'password',
+            'device_name' => 'HP Gudang B',
+        ])->assertOk();
+        $scannerToken = $tokenRes->json('access_token');
+
+        $this->withToken($scannerToken)->getJson('/api/mobile/me')
+            ->assertOk()
+            ->assertJsonPath('data.can_scan_barcode', true)
+            ->assertJsonPath('data.can_approve_scan', false);
+
+        // Submit scan report from Gudang B -> Gudang A
+        $submitRes = $this->withToken($scannerToken)->postJson('/api/mobile/inventory/scanner/reports', [
+            'warehouse_id' => $whB->id,
+            'target_warehouse_id' => $whA->id,
+            'scan_date' => '2026-12-11',
+            'notes' => 'Stok ONT di Gudang B',
+            'lines' => [
+                ['item_id' => $scanItem->id, 'serial_number' => 'sn-rem-001', 'unit_value' => 500000],
+                ['item_id' => $scanItem->id, 'serial_number' => 'sn-rem-002', 'unit_value' => 600000],
+            ],
+        ])->assertCreated();
+
+        $reportId = (int) $submitRes->json('data.id');
+        $this->assertEquals(1_100_000, $submitRes->json('data.total_value'));
+
+        // Scanned SN is now permanently unique and rejected on check + resubmit
+        $this->withToken($scannerToken)->getJson('/api/mobile/inventory/scanner/check?serial=SN-REM-001')
+            ->assertOk()
+            ->assertJsonPath('available', false);
+
+        $this->withToken($scannerToken)->postJson('/api/mobile/inventory/scanner/reports', [
+            'warehouse_id' => $whB->id,
+            'lines' => [['item_id' => $scanItem->id, 'serial_number' => 'SN-REM-001', 'unit_value' => 500000]],
+        ])->assertUnprocessable();
+
+        // Warehouse A approves report via mobile API -> GRN stock posted to Gudang B
+        $whToken = $this->postJson('/api/mobile/login', [
+            'username' => 'warehouse.demo',
+            'password' => DemoSeeder::PASSWORD,
+            'device_name' => 'HP Gudang A',
+        ])->assertOk()->json('access_token');
+
+        $this->withToken($whToken)->postJson("/api/mobile/inventory/scanner/reports/{$reportId}/decide", [
+            'decision' => 'approve',
+            'notes' => 'Diterima laporan Gudang B',
+        ])->assertOk()->assertJsonPath('data.status', 'approved');
+
+        $this->assertSame('in_stock', InventorySerialNumber::where('serial_number', 'SN-REM-001')->value('status'));
+        $this->assertSame($whB->id, InventorySerialNumber::where('serial_number', 'SN-REM-001')->value('warehouse_id'));
+        $this->assertSame(2, InventoryMovement::where('reference_type', InventoryScanReport::class)->where('reference_id', $reportId)->count());
+
+        // Rejected scan report frees pending SN
+        $rejRes = $this->withToken($scannerToken)->postJson('/api/mobile/inventory/scanner/reports', [
+            'warehouse_id' => $whB->id,
+            'target_warehouse_id' => $whA->id,
+            'lines' => [['item_id' => $scanItem->id, 'serial_number' => 'SN-REJ-001', 'unit_value' => 450000]],
+        ])->assertCreated();
+        $rejId = (int) $rejRes->json('data.id');
+
+        $this->withToken($whToken)->postJson("/api/mobile/inventory/scanner/reports/{$rejId}/decide", [
+            'decision' => 'reject',
+            'rejection_reason' => 'Salah kategori barang',
+        ])->assertOk()->assertJsonPath('data.status', 'rejected');
+
+        $this->withToken($scannerToken)->getJson('/api/mobile/inventory/scanner/check?serial=SN-REJ-001')
+            ->assertOk()
+            ->assertJsonPath('available', true);
     }
 }

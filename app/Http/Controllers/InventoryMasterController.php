@@ -25,7 +25,7 @@ class InventoryMasterController extends Controller
 
         $items = InventoryItem::with(['category', 'subCategory', 'baseUom', 'defaultSupplier'])
             ->withSum('stocks as total_stock', 'quantity')
-            ->when($search !== '', fn ($q) => $q->where(fn ($iq) => $iq->where('code', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")))
+            ->when($search !== '', fn ($q) => $q->where(fn ($iq) => $iq->where('code', 'like', "%{$search}%")->orWhere('barcode', 'like', "%{$search}%")->orWhere('name', 'like', "%{$search}%")))
             ->when($categoryId !== null, fn ($q) => $q->where('category_id', $categoryId))
             ->orderBy('code')
             ->paginate(20)
@@ -46,6 +46,7 @@ class InventoryMasterController extends Controller
     {
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40', Rule::unique('inventory_items', 'code')],
+            'barcode' => ['nullable', 'string', 'max:80', Rule::unique('inventory_items', 'barcode')],
             'name' => ['required', 'string', 'max:160'],
             'category_id' => ['nullable', 'exists:inventory_categories,id'],
             'sub_category_id' => ['nullable', 'exists:inventory_categories,id'],
@@ -54,13 +55,16 @@ class InventoryMasterController extends Controller
             'min_stock' => ['required', 'numeric', 'min:0'],
             'standard_price' => ['required', 'numeric', 'min:0'],
             'description' => ['nullable', 'string', 'max:500'],
+            'uses_barcode_scanner' => ['nullable', 'boolean'],
         ]);
 
         InventoryItem::create([
             ...$data,
             'code' => strtoupper(trim($data['code'])),
+            'barcode' => filled($data['barcode'] ?? null) ? strtoupper(trim((string) $data['barcode'])) : null,
             'avg_cost' => (float) $data['standard_price'],
             'is_active' => true,
+            'uses_barcode_scanner' => $request->boolean('uses_barcode_scanner'),
         ]);
 
         return back()->with('status', 'Barang Inventory berhasil ditambahkan.');
@@ -69,6 +73,7 @@ class InventoryMasterController extends Controller
     public function updateItem(Request $request, InventoryItem $item): RedirectResponse
     {
         $data = $request->validate([
+            'barcode' => ['nullable', 'string', 'max:80', Rule::unique('inventory_items', 'barcode')->ignore($item->id)],
             'name' => ['required', 'string', 'max:160'],
             'category_id' => ['nullable', 'exists:inventory_categories,id'],
             'sub_category_id' => ['nullable', 'exists:inventory_categories,id'],
@@ -76,12 +81,16 @@ class InventoryMasterController extends Controller
             'default_supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
             'min_stock' => ['required', 'numeric', 'min:0'],
             'standard_price' => ['required', 'numeric', 'min:0'],
+            'description' => ['nullable', 'string', 'max:500'],
             'is_active' => ['nullable', 'boolean'],
+            'uses_barcode_scanner' => ['nullable', 'boolean'],
         ]);
 
         $item->update([
             ...$data,
+            'barcode' => filled($data['barcode'] ?? null) ? strtoupper(trim((string) $data['barcode'])) : null,
             'is_active' => $request->boolean('is_active', true),
+            'uses_barcode_scanner' => $request->boolean('uses_barcode_scanner'),
         ]);
 
         return back()->with('status', 'Data barang diperbarui.');

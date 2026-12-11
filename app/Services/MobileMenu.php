@@ -88,6 +88,7 @@ class MobileMenu
                     ['Barang / Item', 'box', route('inventory.master.items', absolute: false), InventoryAccess::can($user, 'inventory.master.view')],
                     ['Gudang, Rak & Bin', 'building', route('inventory.master.warehouses', absolute: false), InventoryAccess::can($user, 'inventory.master.view')],
                     ['Barang Masuk (GRN)', 'arrow-in', route('inventory.transactions.grn', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
+                    ['Scanner Barcode Gudang', 'camera', route('inventory.scanner.index', absolute: false), InventoryAccess::can($user, 'inventory.scanner.use') || InventoryAccess::can($user, 'inventory.scanner.approve'), 'barcode_scanner'],
                     ['Barang Keluar', 'arrow-out', route('inventory.transactions.issue', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
                     ['Transfer Gudang', 'route', route('inventory.transactions.transfer', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],
                     ['Stock Opname', 'list', route('inventory.transactions.opname', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view')],

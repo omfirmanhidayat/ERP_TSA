@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /** Goods in, goods out, hand-overs to employees, adjustments and losses. */
@@ -77,11 +78,22 @@ class AssetTransactionController extends Controller
                 ->when($holder === 'unassigned', fn (Builder $query) => $query->whereNull('assigned_employee_id'))
                 ->get();
 
+        $itemGroups = $assigning
+            ? $assets->groupBy('asset_item_id')
+                ->map(fn ($group) => [
+                    'item' => $group->first()->item,
+                    'count' => $group->count(),
+                    'asset_ids' => $group->pluck('id')->all(),
+                ])
+                ->sortBy(fn ($group) => $group['item']->name)
+                ->values()
+            : collect();
+
         return view('asset::transactions.form', [
             'type' => $type, 'reason' => $reason, 'reasons' => $reasons, 'branches' => $branches, 'branchId' => $branchId, 'assetRequest' => $assetRequest,
             'requestEmployee' => $assetRequest ? Employee::find($assetRequest->employee_id) : null,
             'requestItem' => $assetRequest ? AssetItem::find($assetRequest->asset_item_id) : null,
-            'assets' => $assets, 'holderFilter' => $holderId ?? ($holder === 'unassigned' ? $holder : null),
+            'assets' => $assets, 'itemGroups' => $itemGroups, 'holderFilter' => $holderId ?? ($holder === 'unassigned' ? $holder : null),
             'returnHolders' => $returning ? Employee::whereIn('id', Asset::where('status', 'assigned')->select('assigned_employee_id'))
                 ->orderBy('full_name')->get(['id', 'employee_number', 'full_name']) : collect(),
             'items' => AssetItem::with('category')->where('is_active', true)->orderBy('name')->get(),
@@ -113,6 +125,9 @@ class AssetTransactionController extends Controller
     {
         $reason = (string) $request->input('reason');
         $new = $type === 'in' && in_array($reason, AssetLedger::NEW_UNITS, true);
+        $hasQtyFallback = "{$type}.{$reason}" === 'assignment.assign'
+            && empty($request->input('asset_ids'))
+            && is_array($request->input('item_quantities'));
         $branch = ['required', 'integer', Rule::exists('asset_branches', 'id')->where('is_active', true)];
         $condition = ['required', Rule::in(array_keys(Asset::CONDITIONS))];
         $rules = [
@@ -125,7 +140,11 @@ class AssetTransactionController extends Controller
             'asset_branch_id' => $branch, 'asset_item_id' => ['required', 'integer', Rule::exists('asset_items', 'id')->where('is_active', true)],
             'quantity' => ['required', 'integer', 'min:1', 'max:100'], 'unit_cost' => ['required', 'integer', 'min:0', 'max:99999999999'],
             'serial_numbers' => ['nullable', 'string', 'max:5000'], 'warranty_until' => ['nullable', 'date_format:Y-m-d'], 'condition' => $condition,
-        ] : ['asset_ids' => ['required', 'array', 'min:1', 'max:200'], 'asset_ids.*' => ['integer', 'distinct', Rule::exists('assets', 'id')]])];
+        ] : ($hasQtyFallback ? [
+            'item_quantities' => ['required', 'array'],
+            'item_quantities.*' => ['nullable', 'integer', 'min:0', 'max:200'],
+            'asset_ids' => ['nullable', 'array', 'max:200'],
+        ] : ['asset_ids' => ['required', 'array', 'min:1', 'max:200'], 'asset_ids.*' => ['integer', 'distinct', Rule::exists('assets', 'id')]]))];
         $rules = [...$rules, ...match ("{$type}.{$reason}") {
             'in.transfer_in', 'adjustment.found' => ['asset_branch_id' => $branch, 'condition' => $condition],
             'in.service_return', 'in.loan_return', 'adjustment.condition' => ['condition' => $condition],
@@ -134,6 +153,7 @@ class AssetTransactionController extends Controller
             'out.sale' => ['counterparty' => ['required', 'string', 'max:255'], 'total_value' => ['required', 'integer', 'min:0', 'max:99999999999']],
             'out.disposal' => ['notes' => ['required', 'string', 'min:5', 'max:2000']],
             'assignment.assign' => [
+                'asset_branch_id' => ['nullable', 'integer', Rule::exists('asset_branches', 'id')->where('is_active', true)],
                 'employee_id' => ['required', 'integer', Rule::exists('employees', 'id')->where('employment_status', 'active')], 'condition' => $condition,
                 'asset_request_id' => ['nullable', 'integer', Rule::exists('asset_requests', 'id')->where('status', 'approved')
                     ->where(fn ($query) => $query->whereIn('id', AssetAccess::requestRows($request->user())->select('id')))],
@@ -151,11 +171,44 @@ class AssetTransactionController extends Controller
         }];
         $rules += ['asset_branch_id' => ['nullable', 'integer', Rule::exists('asset_branches', 'id')]];
 
-        return $request->validate($rules, [
+        $validated = $request->validate($rules, [
             'asset_ids.required' => 'Pilih minimal satu aset.', 'destination_branch_id.different' => 'Cabang tujuan harus berbeda dari cabang asal.',
             'notes.required' => $type === 'lost' ? 'Tulis kronologi kejadiannya.' : 'Tulis alasan penghapusan.', 'counterparty.required' => match ($reason) {
                 'service' => 'Isi nama bengkel atau vendor perbaikan.', 'loan' => 'Isi nama peminjam.', default => 'Isi nama pembeli.',
             },
         ]);
+
+        if ($hasQtyFallback) {
+            $branchId = isset($validated['asset_branch_id']) ? (int) $validated['asset_branch_id'] : null;
+            $resolvedIds = [];
+            foreach ($validated['item_quantities'] as $itemId => $qty) {
+                $wanted = (int) ($qty ?? 0);
+                if ($wanted <= 0) {
+                    continue;
+                }
+                $matching = $this->ledger->eligible('assignment', 'assign', $branchId)
+                    ->where('asset_item_id', (int) $itemId)
+                    ->orderBy('asset_tag')
+                    ->limit($wanted)
+                    ->pluck('id')
+                    ->all();
+                if (count($matching) < $wanted) {
+                    $itemName = AssetItem::whereKey((int) $itemId)->value('name') ?? 'Aset';
+                    throw ValidationException::withMessages([
+                        'item_quantities' => "Stok {$itemName} tersedia hanya ".count($matching)." unit (diminta {$wanted}).",
+                    ]);
+                }
+                array_push($resolvedIds, ...$matching);
+            }
+            if ($resolvedIds === []) {
+                throw ValidationException::withMessages(['asset_ids' => 'Pilih minimal satu aset atau tentukan jumlahnya.']);
+            }
+            if (count($resolvedIds) > 200) {
+                throw ValidationException::withMessages(['item_quantities' => 'Maksimal 200 unit dalam satu serah terima.']);
+            }
+            $validated['asset_ids'] = array_values(array_unique($resolvedIds));
+        }
+
+        return $validated;
     }
 }

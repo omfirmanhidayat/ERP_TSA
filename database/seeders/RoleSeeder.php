@@ -54,6 +54,7 @@ class RoleSeeder extends Seeder
             'CEO' => [...$viewAll, 'approval.override', 'report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
             'CFO' => [...$accountingViewOnly, 'hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
             'CTO' => ['hris.employee.view', 'hris.attendance.view', 'asset.view', 'approval.override', 'report.organization.view', 'report.attendance.view', 'chat.broadcast'],
+            'Scanner Gudang' => [],
         ];
 
         Role::findOrCreate('Super Admin', 'web')->syncPermissions($all);
@@ -76,11 +77,12 @@ class RoleSeeder extends Seeder
                 $permissions[] = 'project.documents.view';
             }
             $inventoryPerms = match ($name) {
-                'Warehouse' => ['inventory.view', 'inventory.master.view', 'inventory.master.manage', 'inventory.transactions.view', 'inventory.transactions.manage', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view', 'inventory.settings.manage'],
-                'Finance', 'CEO', 'CFO', 'CTO' => ['inventory.view', 'inventory.master.view', 'inventory.transactions.view', 'inventory.requests.view', 'inventory.requests.approve', 'inventory.reports.view'],
+                'Warehouse' => ['inventory.view', 'inventory.master.view', 'inventory.master.manage', 'inventory.transactions.view', 'inventory.transactions.manage', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view', 'inventory.settings.manage', 'inventory.scanner.use', 'inventory.scanner.approve'],
+                'Finance', 'CEO', 'CFO', 'CTO' => ['inventory.view', 'inventory.master.view', 'inventory.transactions.view', 'inventory.requests.view', 'inventory.requests.approve', 'inventory.reports.view', 'inventory.scanner.approve'],
                 'Atasan' => ['inventory.view', 'inventory.master.view', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view'],
                 'HR Admin' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
                 'Karyawan' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
+                'Scanner Gudang' => ['inventory.view', 'inventory.master.view', 'inventory.scanner.use', 'inventory.requests.view', 'inventory.requests.create'],
                 default => [],
             };
             $permissions = array_values(array_unique([...$permissions, ...$inventoryPerms]));

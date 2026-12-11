@@ -29,7 +29,7 @@ class AccessController extends Controller
     public const MANAGE = 'access.manage';
 
     /** Roles that keep the app working; they can be renamed only by editing the code. */
-    public const BUILT_IN = ['Super Admin', 'HR Admin', 'Finance', 'Warehouse', 'Atasan', 'Karyawan'];
+    public const BUILT_IN = ['Super Admin', 'HR Admin', 'Finance', 'Warehouse', 'Atasan', 'Karyawan', 'Scanner Gudang'];
 
     private const MODULES = [
         'hris' => 'HRIS', 'asset' => 'Aset', 'inventory' => 'Inventory', 'accounting' => 'Accounting', 'project' => 'Project',
@@ -91,6 +91,7 @@ class AccessController extends Controller
         'Inventory: master data' => InventoryAccess::MASTER,
         'Inventory: transaksi stok' => InventoryAccess::TRANSACTIONS,
         'Inventory: permintaan & pembelian' => InventoryAccess::REQUESTS,
+        'Inventory: scanner barcode' => InventoryAccess::SCANNER,
         'Inventory: laporan & pengaturan' => InventoryAccess::REPORTS_SETTINGS,
         'Inventory: akses penuh' => InventoryAccess::FULL,
         'Laporan' => [

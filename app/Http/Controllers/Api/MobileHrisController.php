@@ -10,6 +10,7 @@ use App\Models\AssetItem;
 use App\Models\AttendanceCorrection;
 use App\Models\AttendanceRecord;
 use App\Models\Employee;
+use App\Models\InventoryScanReport;
 use App\Models\PayrollItem;
 use App\Models\PayrollItemLine;
 use App\Models\User;
@@ -73,6 +74,9 @@ class MobileHrisController extends Controller
             'creates_inventory_requests' => InventoryAccess::can($user, 'inventory.requests.create'),
             'approves_inventory_requests' => InventoryAccess::can($user, 'inventory.requests.approve'),
             'pending_inventory_approvals' => InventoryAccess::can($user, 'inventory.requests.approve') ? app(InventoryWorkflowService::class)->pendingFor($user)->where('type', 'mr')->count() : 0,
+            'can_scan_barcode' => InventoryAccess::can($user, 'inventory.scanner.use'),
+            'can_approve_scan' => InventoryAccess::can($user, 'inventory.scanner.approve'),
+            'pending_scan_approvals' => InventoryAccess::can($user, 'inventory.scanner.approve') ? InventoryScanReport::where('status', InventoryScanReport::STATUS_PENDING)->count() : 0,
             'unread_notifications' => $user->unreadNotifications()->count(),
             'modules' => app(MobileMenu::class)->for($user),
             'pending_corrections' => $reviews ? AttendanceCorrection::reviewableBy($user)->where('status', 'pending')->count() : 0,

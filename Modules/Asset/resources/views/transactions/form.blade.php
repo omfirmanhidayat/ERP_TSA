@@ -135,6 +135,31 @@
                     <h2 class="panel-title">Pilih aset <span class="num ml-1 text-xs font-medium text-muted" data-picked>{{ count($picked) }} dipilih</span></h2>
                     <label class="relative w-full sm:w-64"><span class="sr-only">Cari aset</span><x-icon name="search" class="absolute top-2 left-3 size-4 text-muted" /><input type="search" data-asset-search placeholder="Nomor, barang, pemakai" class="input input-sm pl-9"></label>
                 </div>
+                @if ($key === 'assignment.assign' && ($itemGroups ?? collect())->isNotEmpty())
+                    <div class="border-b border-line-2 bg-mist/40 px-4 py-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-xs font-semibold uppercase tracking-wide text-muted">Pilih cepat per jenis aset &amp; jumlah</p>
+                            <div class="flex flex-wrap gap-1.5" data-qty-summary></div>
+                        </div>
+                        @error('item_quantities')<p class="error pt-1">{{ $message }}</p>@enderror
+                        <div class="mt-2.5 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                            @foreach ($itemGroups as $grp)
+                                @php $grpItem = $grp['item']; $grpCount = $grp['count']; @endphp
+                                <div class="flex items-center justify-between gap-2 rounded-lg border border-line-2 bg-surface px-3 py-2">
+                                    <div class="min-w-0">
+                                        <p class="truncate text-[13px] font-semibold">{{ $grpItem->name }}</p>
+                                        <p class="num text-[11px] text-muted">Tersedia {{ $grpCount }} unit</p>
+                                    </div>
+                                    <div class="flex shrink-0 items-center gap-1">
+                                        <button type="button" class="btn btn-sm px-2" data-qty-step="-1" data-qty-target="{{ $grpItem->id }}" aria-label="Kurangi {{ $grpItem->name }}">&minus;</button>
+                                        <input type="number" name="item_quantities[{{ $grpItem->id }}]" data-item-qty="{{ $grpItem->id }}" min="0" max="{{ $grpCount }}" value="{{ old('item_quantities.'.$grpItem->id, 0) }}" class="input input-sm num w-14 text-center" aria-label="Jumlah {{ $grpItem->name }}">
+                                        <button type="button" class="btn btn-sm px-2" data-qty-step="1" data-qty-target="{{ $grpItem->id }}" aria-label="Tambah {{ $grpItem->name }}">+</button>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
                 @error('asset_ids')<p class="error px-4 pt-2">{{ $message }}</p>@enderror
                 <div class="table-wrap max-h-[34rem] overflow-y-auto">
                     <table class="table">
@@ -145,7 +170,7 @@
                         </tr></thead>
                         <tbody>
                             @forelse ($assets as $asset)
-                                <tr data-asset-row data-text="{{ mb_strtolower($asset->asset_tag.' '.$asset->serial_number.' '.$asset->item->name.' '.$asset->holder?->full_name.' '.$asset->holder?->employee_number.' '.$asset->branch->name) }}" class="cursor-pointer hover:bg-mist">
+                                <tr data-asset-row data-item-id="{{ $asset->asset_item_id }}" data-item-name="{{ $asset->item->name }}" data-text="{{ mb_strtolower($asset->asset_tag.' '.$asset->serial_number.' '.$asset->item->name.' '.$asset->holder?->full_name.' '.$asset->holder?->employee_number.' '.$asset->branch->name) }}" class="cursor-pointer hover:bg-mist">
                                     <td><input type="checkbox" class="check" name="asset_ids[]" value="{{ $asset->id }}" @checked(in_array($asset->id, $picked, true)) aria-label="Pilih {{ $asset->asset_tag }}"></td>
                                     <td class="min-w-52"><b class="num">{{ $asset->asset_tag }}</b> {{ $asset->item->name }}<span class="block text-xs text-muted">{{ $asset->item->category->name }}{{ $asset->serial_number ? ', SN '.$asset->serial_number : '' }}</span></td>
                                     <td class="min-w-36">

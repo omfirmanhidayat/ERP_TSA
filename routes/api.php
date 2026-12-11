@@ -72,6 +72,12 @@ Route::prefix('mobile')->group(function () {
             Route::get('/requests', [MobileInventoryController::class, 'requests']);
             Route::post('/requests', [MobileInventoryController::class, 'storeRequest'])->name('mobile.inventory.requests.store');
             Route::post('/requests/{inventoryRequest}/approve', [MobileInventoryController::class, 'decideRequest'])->whereNumber('inventoryRequest')->name('mobile.inventory.requests.approve');
+
+            Route::get('/scanner/reference', [MobileInventoryController::class, 'scannerReference']);
+            Route::get('/scanner/check', [MobileInventoryController::class, 'checkSerial']);
+            Route::get('/scanner/reports', [MobileInventoryController::class, 'scanReports']);
+            Route::post('/scanner/reports', [MobileInventoryController::class, 'storeScanReport'])->name('mobile.inventory.scanner.store');
+            Route::post('/scanner/reports/{scanReport}/decide', [MobileInventoryController::class, 'decideScanReport'])->whereNumber('scanReport')->name('mobile.inventory.scanner.decide');
         });
 
         Route::prefix('chat')->name('mobile.chat.')->group(function () {

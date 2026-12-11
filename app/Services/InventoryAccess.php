@@ -37,6 +37,12 @@ final class InventoryAccess
     ];
 
     /** @var array<string, array{0: string, 1: string}> */
+    public const SCANNER = [
+        'inventory.scanner.use' => ['Scan barcode & lapor stok gudang', 'Gunakan scanner HP/web untuk scan SN/barcode unik barang dan kirim laporan stok ke gudang tujuan.'],
+        'inventory.scanner.approve' => ['Setujui laporan hasil scan gudang', 'Review dan setujui/tolak laporan barcode/SN dari scanner gudang lain lalu posting stok masuk.'],
+    ];
+
+    /** @var array<string, array{0: string, 1: string}> */
     public const FULL = [
         'inventory.manage' => ['Kelola penuh modul Inventory', 'Akses penuh seluruh master data, transaksi stok, persetujuan, laporan, dan pengaturan Inventory.'],
     ];
@@ -53,6 +59,8 @@ final class InventoryAccess
         'inventory.requests.approve' => self::REQUESTS['inventory.requests.approve'],
         'inventory.reports.view' => self::REPORTS_SETTINGS['inventory.reports.view'],
         'inventory.settings.manage' => self::REPORTS_SETTINGS['inventory.settings.manage'],
+        'inventory.scanner.use' => self::SCANNER['inventory.scanner.use'],
+        'inventory.scanner.approve' => self::SCANNER['inventory.scanner.approve'],
         'inventory.manage' => self::FULL['inventory.manage'],
     ];
 
@@ -67,6 +75,8 @@ final class InventoryAccess
         'inventory.requests.approve',
         'inventory.reports.view',
         'inventory.settings.manage',
+        'inventory.scanner.use',
+        'inventory.scanner.approve',
     ];
 
     public static function can(User $user, string $permission): bool

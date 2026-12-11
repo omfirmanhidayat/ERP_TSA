@@ -114,6 +114,9 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
                 if (!profile.hasEmployee && (profile.seesInventoryRequests || profile.createsInventoryRequests)) {
                     add(MenuTile("Permintaan Barang", R.drawable.ic_box, badge = profile.pendingInventoryApprovals) { app.show(MaterialRequestsScreen(app)) })
                 }
+                if (profile.canScanBarcode || profile.canApproveScan) {
+                    add(MenuTile("Scanner Barcode", R.drawable.ic_camera, badge = profile.pendingScanApprovals) { app.show(BarcodeScannerScreen(app)) })
+                }
             }
             if (roleTiles.isNotEmpty()) {
                 val rolePanel = app.panel {
@@ -188,6 +191,10 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
             "approvals" -> Tab.APPROVALS
             "assets" -> Tab.ASSETS
             "material_requests" -> Tab.MATERIAL_REQUESTS
+            "barcode_scanner" -> {
+                app.show(BarcodeScannerScreen(app))
+                return
+            }
             else -> null
         }
         if (tab != null) {

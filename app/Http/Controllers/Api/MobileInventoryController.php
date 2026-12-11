@@ -5,20 +5,25 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\InventoryItem;
 use App\Models\InventoryRequest;
+use App\Models\InventoryScanReport;
 use App\Models\InventoryUomConversion;
 use App\Models\InventoryWarehouse;
 use App\Models\Project;
 use App\Models\User;
 use App\Services\InventoryAccess;
+use App\Services\InventoryScannerService;
 use App\Services\InventoryWorkflowService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
-/** Mobile endpoints allowing field technicians & approvers to create and decide Material Requests from trivo Android. */
+/** Mobile endpoints allowing field technicians & approvers to create and decide Material Requests and barcode scan reports from trivo Android. */
 class MobileInventoryController extends Controller
 {
-    public function __construct(private InventoryWorkflowService $workflow) {}
+    public function __construct(
+        private InventoryWorkflowService $workflow,
+        private InventoryScannerService $scanner,
+    ) {}
 
     public function reference(Request $request): JsonResponse
     {
@@ -149,6 +154,165 @@ class MobileInventoryController extends Controller
             'message' => "Keputusan untuk {$updated->document_number} berhasil disimpan.",
             'data' => $this->serialize($updated, $user),
         ]);
+    }
+
+    public function scannerReference(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            InventoryAccess::can($user, 'inventory.scanner.use') || InventoryAccess::can($user, 'inventory.scanner.approve'),
+            403,
+            'Anda tidak punya akses ke fitur scanner barcode.'
+        );
+
+        $items = InventoryItem::with('baseUom')
+            ->where('is_active', true)
+            ->orderBy('code')
+            ->get()
+            ->map(fn (InventoryItem $item) => [
+                'id' => $item->id,
+                'code' => $item->code,
+                'barcode' => $item->barcode,
+                'name' => $item->name,
+                'uses_barcode_scanner' => (bool) $item->uses_barcode_scanner,
+                'standard_price' => (float) $item->standard_price,
+                'uom_code' => $item->baseUom?->code,
+            ])
+            ->values();
+
+        return response()->json([
+            'data' => [
+                'items' => $items,
+                'warehouses' => InventoryWarehouse::where('is_active', true)
+                    ->orderBy('name')
+                    ->get(['id', 'code', 'name']),
+            ],
+        ]);
+    }
+
+    public function checkSerial(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(
+            InventoryAccess::can($user, 'inventory.scanner.use') || InventoryAccess::can($user, 'inventory.scanner.approve'),
+            403
+        );
+
+        return response()->json($this->scanner->checkSerial((string) $request->query('serial', '')));
+    }
+
+    public function scanReports(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $canUse = InventoryAccess::can($user, 'inventory.scanner.use');
+        $canApprove = InventoryAccess::can($user, 'inventory.scanner.approve');
+        abort_unless($canUse || $canApprove, 403);
+
+        $mine = InventoryScanReport::with(['warehouse', 'targetWarehouse', 'scanner', 'approver', 'items.item.baseUom'])
+            ->where('scanner_user_id', $user->id)
+            ->latest('id')
+            ->limit(40)
+            ->get()
+            ->map(fn (InventoryScanReport $row) => $this->serializeScan($row))
+            ->values();
+
+        $approvals = $canApprove
+            ? InventoryScanReport::with(['warehouse', 'targetWarehouse', 'scanner', 'approver', 'items.item.baseUom'])
+                ->where('status', InventoryScanReport::STATUS_PENDING)
+                ->latest('id')
+                ->limit(40)
+                ->get()
+                ->map(fn (InventoryScanReport $row) => $this->serializeScan($row))
+                ->values()
+            : collect();
+
+        return response()->json([
+            'data' => [
+                'mine' => $mine,
+                'approvals' => $approvals,
+                'can_use' => $canUse,
+                'can_approve' => $canApprove,
+            ],
+        ]);
+    }
+
+    public function storeScanReport(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(InventoryAccess::can($user, 'inventory.scanner.use'), 403, 'Anda tidak punya izin mengirim laporan scan barcode.');
+
+        $data = $request->validate([
+            'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
+            'target_warehouse_id' => ['nullable', 'exists:inventory_warehouses,id'],
+            'scan_date' => ['nullable', 'date'],
+            'notes' => ['nullable', 'string', 'max:500'],
+            'lines' => ['required', 'array', 'min:1', 'max:50'],
+            'lines.*.item_id' => ['required', 'exists:inventory_items,id'],
+            'lines.*.serial_number' => ['required', 'string', 'max:120'],
+            'lines.*.unit_value' => ['nullable', 'numeric', 'min:0'],
+            'lines.*.notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $report = $this->scanner->submitReport($data, $user);
+
+        return response()->json([
+            'message' => "Laporan scan {$report->document_number} (".((int) $report->total_quantity).' SN) berhasil dikirim ke gudang tujuan.',
+            'data' => $this->serializeScan($report),
+        ], 201);
+    }
+
+    public function decideScanReport(Request $request, InventoryScanReport $scanReport): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(InventoryAccess::can($user, 'inventory.scanner.approve'), 403, 'Anda tidak punya izin menyetujui laporan scan.');
+
+        $data = $request->validate([
+            'decision' => ['required', Rule::in(['approve', 'reject'])],
+            'notes' => ['nullable', 'string', 'max:300'],
+            'rejection_reason' => ['required_if:decision,reject', 'nullable', 'string', 'max:300'],
+        ]);
+
+        $updated = $data['decision'] === 'approve'
+            ? $this->scanner->approveReport($scanReport, $user, $data['notes'] ?? null)
+            : $this->scanner->rejectReport($scanReport, $user, (string) ($data['rejection_reason'] ?? 'Ditolak'));
+
+        return response()->json([
+            'message' => "Laporan scan {$updated->document_number} ".($updated->status === 'approved' ? 'disetujui & stok diposting.' : 'ditolak.'),
+            'data' => $this->serializeScan($updated),
+        ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeScan(InventoryScanReport $row): array
+    {
+        $row->loadMissing(['warehouse', 'targetWarehouse', 'scanner', 'approver', 'items.item.baseUom']);
+
+        return [
+            'id' => $row->id,
+            'document_number' => $row->document_number,
+            'scan_date' => $row->scan_date->toDateString(),
+            'scan_date_label' => $row->scan_date->translatedFormat('j M Y'),
+            'status' => $row->status,
+            'warehouse_id' => $row->warehouse_id,
+            'warehouse' => $row->warehouse?->name,
+            'target_warehouse_id' => $row->target_warehouse_id,
+            'target_warehouse' => $row->targetWarehouse?->name,
+            'scanner' => $row->scanner?->name,
+            'approver' => $row->approver?->name,
+            'total_quantity' => (int) $row->total_quantity,
+            'total_value' => (float) $row->total_value,
+            'notes' => $row->notes,
+            'rejection_reason' => $row->rejection_reason,
+            'items' => $row->items->map(fn ($line) => [
+                'id' => $line->id,
+                'item_id' => $line->item_id,
+                'code' => $line->item?->code,
+                'name' => $line->item?->name,
+                'serial_number' => $line->serial_number,
+                'unit_value' => (float) $line->unit_value,
+                'uom' => $line->item?->baseUom?->code,
+            ])->values()->all(),
+        ];
     }
 
     /** @return array<string, mixed> */

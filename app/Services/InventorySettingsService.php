@@ -27,6 +27,7 @@ class InventorySettingsService
         'prefix_mr' => 'MR',
         'prefix_pr' => 'PR',
         'prefix_po' => 'PO',
+        'prefix_scn' => 'SCN',
         'mr_approval_l1_role' => 'Atasan',
         'mr_approval_l2_role' => 'Warehouse',
         'pr_approval_l1_role' => 'Atasan',

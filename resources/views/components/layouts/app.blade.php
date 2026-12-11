@@ -79,6 +79,7 @@
     if ($module === 'inventory') {
         $canInvMaster = \App\Services\InventoryAccess::can($user, 'inventory.master.view');
         $canInvTx = \App\Services\InventoryAccess::can($user, 'inventory.transactions.view');
+        $canInvScan = \App\Services\InventoryAccess::can($user, 'inventory.scanner.use') || \App\Services\InventoryAccess::can($user, 'inventory.scanner.approve');
         $canInvReq = \App\Services\InventoryAccess::can($user, 'inventory.requests.view');
         $canInvReports = \App\Services\InventoryAccess::can($user, 'inventory.reports.view');
         $canInvSettings = \App\Services\InventoryAccess::can($user, 'inventory.settings.manage');
@@ -96,6 +97,7 @@
             ],
             'Transaksi Stok' => [
                 ['Barang Masuk (GRN)', 'arrow-in', route('inventory.transactions.grn'), $is('inventory.transactions.grn'), $canInvTx],
+                ['Scanner Barcode Gudang', 'camera', route('inventory.scanner.index'), $is('inventory.scanner.*'), $canInvScan],
                 ['Barang Keluar', 'arrow-out', route('inventory.transactions.issue'), $is('inventory.transactions.issue'), $canInvTx],
                 ['Transfer Antar Gudang', 'route', route('inventory.transactions.transfer'), $is('inventory.transactions.transfer'), $canInvTx],
                 ['Retur Barang', 'handover', route('inventory.transactions.return'), $is('inventory.transactions.return'), $canInvTx],

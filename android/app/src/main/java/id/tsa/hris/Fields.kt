@@ -178,6 +178,11 @@ class ChoiceField(
         }
     }
 
+    fun choose(key: String) {
+        val idx = options.indexOfFirst { it.first == key }
+        if (idx >= 0) select(idx)
+    }
+
     override fun open() {
         AlertDialog.Builder(context).setTitle(title)
             .setSingleChoiceItems(options.map { it.second }.toTypedArray(), options.indexOfFirst { it.first == value }) { dialog, index ->

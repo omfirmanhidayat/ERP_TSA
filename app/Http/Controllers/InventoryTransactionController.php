@@ -8,20 +8,27 @@ use App\Models\InventoryLocation;
 use App\Models\InventoryMovement;
 use App\Models\InventoryOpname;
 use App\Models\InventoryPurchaseOrder;
+use App\Models\InventorySerialNumber;
 use App\Models\InventorySupplier;
 use App\Models\InventoryUom;
 use App\Models\InventoryWarehouse;
 use App\Models\Project;
 use App\Models\ProjectClient;
+use App\Services\InventorySettingsService;
 use App\Services\InventoryStockService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class InventoryTransactionController extends Controller
 {
-    public function __construct(private InventoryStockService $stock) {}
+    public function __construct(
+        private InventoryStockService $stock,
+        private InventorySettingsService $settings,
+    ) {}
 
     public function grn(): View
     {
@@ -41,32 +48,111 @@ class InventoryTransactionController extends Controller
 
     public function storeGrn(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'movement_date' => ['required', 'date'],
-            'item_id' => ['required', 'exists:inventory_items,id'],
-            'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
-            'location_id' => ['nullable', 'exists:inventory_locations,id'],
-            'uom_id' => ['nullable', 'exists:inventory_uoms,id'],
-            'quantity' => ['required', 'numeric', 'gt:0'],
-            'unit_cost' => ['nullable', 'numeric', 'min:0'],
-            'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
-            'notes' => ['nullable', 'string', 'max:500'],
-        ]);
+        if ($request->has('items')) {
+            $data = $request->validate([
+                'movement_date' => ['required', 'date'],
+                'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
+                'location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
+                'notes' => ['nullable', 'string', 'max:500'],
+                'items' => ['required', 'array', 'min:1', 'max:50'],
+                'items.*.item_id' => ['required', 'exists:inventory_items,id'],
+                'items.*.location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'items.*.uom_id' => ['nullable', 'exists:inventory_uoms,id'],
+                'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+                'items.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+                'items.*.serial_number' => ['nullable', 'string', 'max:120'],
+            ]);
+            $rows = $data['items'];
+        } else {
+            $data = $request->validate([
+                'movement_date' => ['required', 'date'],
+                'item_id' => ['required', 'exists:inventory_items,id'],
+                'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
+                'location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'uom_id' => ['nullable', 'exists:inventory_uoms,id'],
+                'quantity' => ['required', 'numeric', 'gt:0'],
+                'unit_cost' => ['nullable', 'numeric', 'min:0'],
+                'serial_number' => ['nullable', 'string', 'max:120'],
+                'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
+                'notes' => ['nullable', 'string', 'max:500'],
+            ]);
+            $rows = [[
+                'item_id' => $data['item_id'],
+                'location_id' => $data['location_id'] ?? null,
+                'uom_id' => $data['uom_id'] ?? null,
+                'quantity' => $data['quantity'],
+                'unit_cost' => $data['unit_cost'] ?? null,
+                'serial_number' => $data['serial_number'] ?? null,
+            ]];
+        }
 
-        $movement = $this->stock->recordIn([
-            'item_id' => (int) $data['item_id'],
-            'warehouse_id' => (int) $data['warehouse_id'],
-            'location_id' => $data['location_id'] ?? null,
-            'uom_id' => $data['uom_id'] ?? null,
-            'quantity' => (float) $data['quantity'],
-            'unit_cost' => isset($data['unit_cost']) ? (float) $data['unit_cost'] : null,
-            'date' => $data['movement_date'],
-            'transaction_type' => 'grn',
-            'supplier_id' => $data['supplier_id'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ], $request->user());
+        $seenSerials = [];
+        $normalizedSerials = [];
+        foreach ($rows as $idx => $row) {
+            $sn = trim((string) ($row['serial_number'] ?? ''));
+            if ($sn === '') {
+                continue;
+            }
+            $upper = strtoupper($sn);
+            if (isset($seenSerials[$upper])) {
+                $key = $request->has('items') ? "items.{$idx}.serial_number" : 'serial_number';
+                throw ValidationException::withMessages([$key => "Serial number / barcode {$sn} duplikat pada daftar barang masuk."]);
+            }
+            $seenSerials[$upper] = true;
+            $normalizedSerials[$idx] = $upper;
+        }
 
-        return back()->with('status', "Barang masuk {$movement->document_number} berhasil dicatat.");
+        if ($normalizedSerials !== []) {
+            $existing = InventorySerialNumber::whereIn('serial_number', array_values($normalizedSerials))
+                ->pluck('serial_number')
+                ->all();
+            if ($existing !== []) {
+                $first = $existing[0];
+                $firstIdx = array_search(strtoupper($first), $normalizedSerials, true);
+                $key = $request->has('items') && $firstIdx !== false ? "items.{$firstIdx}.serial_number" : 'serial_number';
+                throw ValidationException::withMessages([$key => "Serial number / barcode {$first} sudah pernah terdaftar di sistem dan bersifat unik."]);
+            }
+        }
+
+        $docNumber = DB::transaction(function () use ($data, $rows, $normalizedSerials, $request): string {
+            $documentNumber = $this->settings->nextNumber('grn', $data['movement_date']);
+
+            foreach ($rows as $idx => $row) {
+                $movement = $this->stock->recordIn([
+                    'document_number' => $documentNumber,
+                    'item_id' => (int) $row['item_id'],
+                    'warehouse_id' => (int) $data['warehouse_id'],
+                    'location_id' => $row['location_id'] ?? $data['location_id'] ?? null,
+                    'uom_id' => $row['uom_id'] ?? null,
+                    'quantity' => (float) $row['quantity'],
+                    'unit_cost' => isset($row['unit_cost']) && $row['unit_cost'] !== '' ? (float) $row['unit_cost'] : null,
+                    'date' => $data['movement_date'],
+                    'transaction_type' => 'grn',
+                    'supplier_id' => $data['supplier_id'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                ], $request->user());
+
+                if (isset($normalizedSerials[$idx])) {
+                    InventorySerialNumber::create([
+                        'serial_number' => $normalizedSerials[$idx],
+                        'item_id' => (int) $row['item_id'],
+                        'warehouse_id' => (int) $data['warehouse_id'],
+                        'grn_movement_id' => $movement->id,
+                        'unit_value' => (float) $movement->unit_cost,
+                        'status' => InventorySerialNumber::STATUS_IN_STOCK,
+                        'scanned_by_user_id' => $request->user()?->id,
+                        'scanned_at' => now(),
+                    ]);
+                }
+            }
+
+            return $documentNumber;
+        });
+
+        $count = count($rows);
+
+        return back()->with('status', "Barang masuk {$docNumber} ({$count} baris) berhasil dicatat.");
     }
 
     public function storeGrnFromPo(Request $request, InventoryPurchaseOrder $purchaseOrder): RedirectResponse
@@ -102,34 +188,87 @@ class InventoryTransactionController extends Controller
 
     public function storeIssue(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'movement_date' => ['required', 'date'],
-            'item_id' => ['required', 'exists:inventory_items,id'],
-            'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
-            'location_id' => ['nullable', 'exists:inventory_locations,id'],
-            'uom_id' => ['nullable', 'exists:inventory_uoms,id'],
-            'quantity' => ['required', 'numeric', 'gt:0'],
-            'project_id' => ['nullable', 'exists:projects,id'],
-            'employee_id' => ['nullable', 'exists:employees,id'],
-            'project_client_id' => ['nullable', 'exists:project_clients,id'],
-            'notes' => ['nullable', 'string', 'max:500'],
-        ]);
+        if ($request->has('items')) {
+            $data = $request->validate([
+                'movement_date' => ['required', 'date'],
+                'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
+                'location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'project_id' => ['nullable', 'exists:projects,id'],
+                'employee_id' => ['nullable', 'exists:employees,id'],
+                'project_client_id' => ['nullable', 'exists:project_clients,id'],
+                'notes' => ['nullable', 'string', 'max:500'],
+                'items' => ['required', 'array', 'min:1', 'max:50'],
+                'items.*.item_id' => ['required', 'exists:inventory_items,id'],
+                'items.*.location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'items.*.uom_id' => ['nullable', 'exists:inventory_uoms,id'],
+                'items.*.quantity' => ['required', 'numeric', 'gt:0'],
+                'items.*.serial_number' => ['nullable', 'string', 'max:120'],
+            ]);
+            $rows = $data['items'];
+        } else {
+            $data = $request->validate([
+                'movement_date' => ['required', 'date'],
+                'item_id' => ['required', 'exists:inventory_items,id'],
+                'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
+                'location_id' => ['nullable', 'exists:inventory_locations,id'],
+                'uom_id' => ['nullable', 'exists:inventory_uoms,id'],
+                'quantity' => ['required', 'numeric', 'gt:0'],
+                'serial_number' => ['nullable', 'string', 'max:120'],
+                'project_id' => ['nullable', 'exists:projects,id'],
+                'employee_id' => ['nullable', 'exists:employees,id'],
+                'project_client_id' => ['nullable', 'exists:project_clients,id'],
+                'notes' => ['nullable', 'string', 'max:500'],
+            ]);
+            $rows = [[
+                'item_id' => $data['item_id'],
+                'location_id' => $data['location_id'] ?? null,
+                'uom_id' => $data['uom_id'] ?? null,
+                'quantity' => $data['quantity'],
+                'serial_number' => $data['serial_number'] ?? null,
+            ]];
+        }
 
-        $movement = $this->stock->recordOut([
-            'item_id' => (int) $data['item_id'],
-            'warehouse_id' => (int) $data['warehouse_id'],
-            'location_id' => $data['location_id'] ?? null,
-            'uom_id' => $data['uom_id'] ?? null,
-            'quantity' => (float) $data['quantity'],
-            'date' => $data['movement_date'],
-            'transaction_type' => 'issue',
-            'project_id' => $data['project_id'] ?? null,
-            'employee_id' => $data['employee_id'] ?? null,
-            'project_client_id' => $data['project_client_id'] ?? null,
-            'notes' => $data['notes'] ?? null,
-        ], $request->user());
+        $docNumber = DB::transaction(function () use ($data, $rows, $request): string {
+            $documentNumber = $this->settings->nextNumber('out', $data['movement_date']);
 
-        return back()->with('status', "Barang keluar {$movement->document_number} berhasil dicatat.");
+            foreach ($rows as $idx => $row) {
+                $movement = $this->stock->recordOut([
+                    'document_number' => $documentNumber,
+                    'item_id' => (int) $row['item_id'],
+                    'warehouse_id' => (int) $data['warehouse_id'],
+                    'location_id' => $row['location_id'] ?? $data['location_id'] ?? null,
+                    'uom_id' => $row['uom_id'] ?? null,
+                    'quantity' => (float) $row['quantity'],
+                    'date' => $data['movement_date'],
+                    'transaction_type' => 'issue',
+                    'project_id' => $data['project_id'] ?? null,
+                    'employee_id' => $data['employee_id'] ?? null,
+                    'project_client_id' => $data['project_client_id'] ?? null,
+                    'notes' => $data['notes'] ?? null,
+                ], $request->user());
+
+                $sn = strtoupper(trim((string) ($row['serial_number'] ?? '')));
+                if ($sn !== '') {
+                    $serial = InventorySerialNumber::where('serial_number', $sn)->lockForUpdate()->first();
+                    if ($serial) {
+                        if ($serial->status !== InventorySerialNumber::STATUS_IN_STOCK) {
+                            $key = $request->has('items') ? "items.{$idx}.serial_number" : 'serial_number';
+                            throw ValidationException::withMessages([$key => "Serial number {$sn} sedang {$serial->status} dan tidak bisa dikeluarkan."]);
+                        }
+                        $serial->update([
+                            'status' => InventorySerialNumber::STATUS_ISSUED,
+                            'issue_movement_id' => $movement->id,
+                        ]);
+                    }
+                }
+            }
+
+            return $documentNumber;
+        });
+
+        $count = count($rows);
+
+        return back()->with('status', "Barang keluar {$docNumber} ({$count} baris) berhasil dicatat.");
     }
 
     public function transfer(): View

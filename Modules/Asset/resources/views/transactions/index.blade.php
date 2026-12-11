@@ -46,12 +46,18 @@
             @else
                 <ul class="grid gap-px bg-line-2 sm:grid-cols-2 xl:grid-cols-3">
                     @foreach ($holders as $assets)
-                        @php $holder = $assets->first()->holder; @endphp
+                        @php
+                            $holder = $assets->first()->holder;
+                            $grouped = $assets->groupBy(fn ($a) => $a->item->name)->map->count();
+                        @endphp
                         <li class="flex gap-3 bg-surface px-4 py-2.5">
                             <x-avatar :employee="$holder" />
                             <div class="min-w-0 flex-1 text-[13px]">
                                 <p class="flex justify-between gap-2"><b class="truncate">{{ $holder->full_name }}</b><span class="num shrink-0 text-xs text-muted">{{ $assets->count() }} unit</span></p>
                                 <p class="truncate text-xs text-muted">{{ $holder->employee_number }}{{ $holder->unit ? ', '.$holder->unit->name : '' }}</p>
+                                <p class="mt-1.5 flex flex-wrap gap-1">
+                                    @foreach ($grouped as $itemName => $itemQty)<span class="pill pill-info text-[11px]">{{ $itemName }} &times; {{ $itemQty }}</span>@endforeach
+                                </p>
                                 <p class="mt-1 flex flex-wrap gap-1">
                                     @foreach ($assets as $asset)<a href="{{ route('asset.assets.show', $asset) }}" title="{{ $asset->item->name }}" class="num rounded bg-mist px-1.5 py-0.5 text-[11px] font-semibold hover:bg-fiber-soft">{{ $asset->asset_tag }}</a>@endforeach
                                 </p>

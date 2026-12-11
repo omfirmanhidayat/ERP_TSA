@@ -268,6 +268,60 @@ class AssetTest extends TestCase
         $this->assertSame('available', $asset->fresh()->status);
     }
 
+    public function test_multi_asset_handover_by_item_quantities_assigns_multiple_types_in_one_document(): void
+    {
+        $this->actingAs($this->login('warehouse.demo'));
+        $branch = AssetBranch::firstWhere('code', 'GDG');
+        $opmItem = AssetItem::firstWhere('code', 'ALU-OPM');
+        $laptopItem = AssetItem::firstWhere('code', 'LPT-14');
+        $employee = Employee::where('employment_status', 'active')->firstOrFail();
+
+        $opm = $this->buy($opmItem, '2026-12-01', 900_000);
+        $lap1 = $this->buy($laptopItem, '2026-12-01', 5_000_000);
+        $lap2 = $this->buy($laptopItem, '2026-12-01', 5_000_000);
+
+        // Requesting more than available stock fails validation
+        $this->post(route('asset.transactions.store', 'assignment'), [
+            'reason' => 'assign',
+            'transacted_on' => '2026-12-05',
+            'asset_branch_id' => $branch->id,
+            'employee_id' => $employee->id,
+            'condition' => 'good',
+            'item_quantities' => [$opmItem->id => 99],
+        ])->assertSessionHasErrors('item_quantities');
+
+        // Assign 1 OPM + 2 Laptop in a single handover document via item_quantities
+        $this->post(route('asset.transactions.store', 'assignment'), [
+            'reason' => 'assign',
+            'transacted_on' => '2026-12-05',
+            'asset_branch_id' => $branch->id,
+            'employee_id' => $employee->id,
+            'condition' => 'good',
+            'item_quantities' => [
+                $opmItem->id => 1,
+                $laptopItem->id => 2,
+            ],
+        ])->assertSessionHasNoErrors();
+
+        $handover = AssetTransaction::with('lines.asset')->where('type', 'assignment')->where('reason', 'assign')->latest('id')->firstOrFail();
+        $this->assertSame(3, $handover->lines->count());
+        $this->assertSame(1, $handover->lines->where('asset.asset_item_id', $opmItem->id)->count());
+        $this->assertSame(2, $handover->lines->where('asset.asset_item_id', $laptopItem->id)->count());
+        $this->assertSame($employee->id, $handover->lines->first()->asset->fresh()->assigned_employee_id);
+        $this->assertSame('assigned', $handover->lines->last()->asset->fresh()->status);
+
+        $this->get(route('asset.transactions.show', $handover))
+            ->assertOk()
+            ->assertSee('Ringkasan per jenis aset:')
+            ->assertSee($opmItem->name)
+            ->assertSee($laptopItem->name);
+
+        $this->get(route('asset.transactions.index', 'assignment'))
+            ->assertOk()
+            ->assertSee($employee->full_name)
+            ->assertSee('&times; 2', false);
+    }
+
     private function buy(AssetItem $item, string $date = '2026-12-01', int $cost = 1_000_000): Asset
     {
         $transaction = app(AssetLedger::class)->record('in', [

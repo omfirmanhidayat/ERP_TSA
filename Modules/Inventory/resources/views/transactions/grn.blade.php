@@ -99,59 +99,146 @@
     </section>
 
     @if ($canManage)
-        <dialog id="inv-grn" class="box max-w-xl" aria-label="Catat GRN Manual" @if ($errors->any()) data-autoopen @endif>
-            <form method="POST" action="{{ route('inventory.transactions.grn.store') }}" class="p-5">
+        @php
+            $oldGrnRows = old('items');
+            if (! is_array($oldGrnRows) || $oldGrnRows === []) {
+                $oldGrnRows = [[
+                    'item_id' => $items->first()?->id ?? '',
+                    'serial_number' => '',
+                    'quantity' => '1',
+                    'uom_id' => '',
+                    'unit_cost' => '',
+                ]];
+            }
+        @endphp
+        <dialog id="inv-grn" class="box max-w-4xl" aria-label="Catat GRN Manual" @if ($errors->any()) data-autoopen @endif>
+            <form method="POST" action="{{ route('inventory.transactions.grn.store') }}" class="p-5" data-inv-batch="grn" data-max-rows="50" data-serial-check-url="{{ route('inventory.scanner.check') }}">
                 @csrf
-                <h2 class="text-base font-bold">Catat GRN manual</h2>
-                <div class="mt-4 grid gap-3">
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <x-field name="movement_date" label="Tanggal masuk"><input id="movement_date" name="movement_date" type="date" class="input" value="{{ old('movement_date', today()->toDateString()) }}" required></x-field>
-                        <x-field name="supplier_id" label="Supplier" optional>
-                            <select id="supplier_id" name="supplier_id" class="input">
-                                <option value="">— Tanpa Supplier —</option>
-                                @foreach ($suppliers as $sup)
-                                    <option value="{{ $sup->id }}" @selected(old('supplier_id') == $sup->id)>{{ $sup->name }}</option>
-                                @endforeach
-                            </select>
-                        </x-field>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold">Catat GRN manual (hingga 50 baris)</h2>
+                        <p class="mt-0.5 text-xs text-muted">Untuk barang bertanda <b>[Scanner]</b>, arahkan kursor ke kolom Barcode / SN — tiap hasil scan + Enter otomatis menambah baris baru di bawahnya.</p>
                     </div>
-                    <x-field name="item_id" label="Barang">
-                        <select id="item_id" name="item_id" class="input" required>
-                            @foreach ($items as $item)
-                                <option value="{{ $item->id }}" @selected(old('item_id') == $item->id)>{{ $item->code }} — {{ $item->name }} ({{ $item->baseUom?->code }})</option>
+                    <span class="pill num" data-row-counter>{{ count($oldGrnRows) }} / 50 baris</span>
+                </div>
+
+                <div class="mt-4 grid gap-3 sm:grid-cols-4">
+                    <x-field name="movement_date" label="Tanggal masuk"><input id="movement_date" name="movement_date" type="date" class="input" value="{{ old('movement_date', today()->toDateString()) }}" required></x-field>
+                    <x-field name="supplier_id" label="Supplier" optional>
+                        <select id="supplier_id" name="supplier_id" class="input">
+                            <option value="">— Tanpa Supplier —</option>
+                            @foreach ($suppliers as $sup)
+                                <option value="{{ $sup->id }}" @selected(old('supplier_id') == $sup->id)>{{ $sup->name }}</option>
                             @endforeach
                         </select>
                     </x-field>
-                    <div class="grid gap-3 sm:grid-cols-2">
-                        <x-field name="warehouse_id" label="Gudang tujuan">
-                            <select id="warehouse_id" name="warehouse_id" class="input" required>
-                                @foreach ($warehouses as $wh)
-                                    <option value="{{ $wh->id }}" @selected(old('warehouse_id') == $wh->id)>{{ $wh->name }}</option>
+                    <x-field name="warehouse_id" label="Gudang tujuan">
+                        <select id="warehouse_id" name="warehouse_id" class="input" required>
+                            @foreach ($warehouses as $wh)
+                                <option value="{{ $wh->id }}" @selected(old('warehouse_id') == $wh->id)>{{ $wh->name }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                    <x-field name="location_id" label="Rak / Bin default" optional>
+                        <select id="location_id" name="location_id" class="input">
+                            <option value="">— Umum Gudang —</option>
+                            @foreach ($locations as $loc)
+                                <option value="{{ $loc->id }}" @selected(old('location_id') == $loc->id)>{{ $loc->warehouse?->code }} · {{ $loc->label() }}</option>
+                            @endforeach
+                        </select>
+                    </x-field>
+                </div>
+
+                <div class="notice notice-err mt-3 hidden text-xs" data-scan-alert role="status"></div>
+
+                <div class="table-wrap mt-3 max-h-72 overflow-y-auto rounded-lg border border-line-2">
+                    <table class="table text-xs" data-no-sort>
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Barang</th>
+                                <th>Barcode / SN Unik</th>
+                                <th class="w-24">Jumlah</th>
+                                <th class="w-24">UoM</th>
+                                <th class="w-32">Harga / Satuan</th>
+                                <th><span class="sr-only">Hapus</span></th>
+                            </tr>
+                        </thead>
+                        <tbody data-batch-rows>
+                            @foreach ($oldGrnRows as $idx => $row)
+                                <tr data-batch-row>
+                                    <td class="num text-muted" data-row-num>{{ $idx + 1 }}</td>
+                                    <td class="min-w-44">
+                                        <select name="items[{{ $idx }}][item_id]" class="input input-sm" data-batch-item required>
+                                            @foreach ($items as $item)
+                                                <option value="{{ $item->id }}" data-scanner="{{ $item->uses_barcode_scanner ? '1' : '0' }}" data-barcode="{{ $item->barcode }}" data-price="{{ (float) $item->standard_price }}" @selected(($row['item_id'] ?? '') == $item->id)>{{ $item->code }} — {{ $item->name }} ({{ $item->baseUom?->code }}){{ $item->uses_barcode_scanner ? ' [Scanner]' : '' }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td class="min-w-40">
+                                        <input type="text" name="items[{{ $idx }}][serial_number]" class="input input-sm font-mono uppercase" data-scan-input value="{{ $row['serial_number'] ?? '' }}" placeholder="Scan SN / opsional">
+                                    </td>
+                                    <td>
+                                        <input type="number" name="items[{{ $idx }}][quantity]" step="0.001" min="0.001" class="input input-sm num" data-batch-qty value="{{ $row['quantity'] ?? '1' }}" required>
+                                    </td>
+                                    <td>
+                                        <select name="items[{{ $idx }}][uom_id]" class="input input-sm">
+                                            <option value="">Dasar</option>
+                                            @foreach ($uoms as $uom)
+                                                <option value="{{ $uom->id }}" @selected(($row['uom_id'] ?? '') == $uom->id)>{{ $uom->code }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td>
+                                        <input type="number" name="items[{{ $idx }}][unit_cost]" step="0.01" min="0" class="input input-sm num" data-batch-cost value="{{ $row['unit_cost'] ?? '' }}" placeholder="Standar">
+                                    </td>
+                                    <td class="text-right">
+                                        <button type="button" class="btn btn-sm" data-remove-row title="Hapus baris">&times;</button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <template data-row-template>
+                    <tr data-batch-row>
+                        <td class="num text-muted" data-row-num>1</td>
+                        <td class="min-w-44">
+                            <select name="items[__INDEX__][item_id]" class="input input-sm" data-batch-item required>
+                                @foreach ($items as $item)
+                                    <option value="{{ $item->id }}" data-scanner="{{ $item->uses_barcode_scanner ? '1' : '0' }}" data-barcode="{{ $item->barcode }}" data-price="{{ (float) $item->standard_price }}">{{ $item->code }} — {{ $item->name }} ({{ $item->baseUom?->code }}){{ $item->uses_barcode_scanner ? ' [Scanner]' : '' }}</option>
                                 @endforeach
                             </select>
-                        </x-field>
-                        <x-field name="location_id" label="Rak / Bin" optional>
-                            <select id="location_id" name="location_id" class="input">
-                                <option value="">— Umum Gudang —</option>
-                                @foreach ($locations as $loc)
-                                    <option value="{{ $loc->id }}" @selected(old('location_id') == $loc->id)>{{ $loc->warehouse?->code }} · {{ $loc->label() }}</option>
-                                @endforeach
-                            </select>
-                        </x-field>
-                    </div>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                        <x-field name="quantity" label="Jumlah"><input id="quantity" name="quantity" type="number" step="0.001" min="0.001" class="input num" value="{{ old('quantity') }}" required></x-field>
-                        <x-field name="uom_id" label="Satuan (UoM)" optional>
-                            <select id="uom_id" name="uom_id" class="input">
-                                <option value="">Satuan dasar item</option>
+                        </td>
+                        <td class="min-w-40">
+                            <input type="text" name="items[__INDEX__][serial_number]" class="input input-sm font-mono uppercase" data-scan-input placeholder="Scan SN / opsional">
+                        </td>
+                        <td>
+                            <input type="number" name="items[__INDEX__][quantity]" step="0.001" min="0.001" class="input input-sm num" data-batch-qty value="1" required>
+                        </td>
+                        <td>
+                            <select name="items[__INDEX__][uom_id]" class="input input-sm">
+                                <option value="">Dasar</option>
                                 @foreach ($uoms as $uom)
-                                    <option value="{{ $uom->id }}" @selected(old('uom_id') == $uom->id)>{{ $uom->code }}</option>
+                                    <option value="{{ $uom->id }}">{{ $uom->code }}</option>
                                 @endforeach
                             </select>
-                        </x-field>
-                        <x-field name="unit_cost" label="Harga beli / satuan" optional><input id="unit_cost" name="unit_cost" type="number" step="0.01" min="0" class="input num" value="{{ old('unit_cost') }}"></x-field>
+                        </td>
+                        <td>
+                            <input type="number" name="items[__INDEX__][unit_cost]" step="0.01" min="0" class="input input-sm num" data-batch-cost placeholder="Standar">
+                        </td>
+                        <td class="text-right">
+                            <button type="button" class="btn btn-sm" data-remove-row title="Hapus baris">&times;</button>
+                        </td>
+                    </tr>
+                </template>
+
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <button type="button" class="btn" data-add-row><x-icon name="plus" class="size-4" />Tambah baris (maks 50)</button>
+                    <div class="flex-1 min-w-52">
+                        <input id="notes" name="notes" class="input input-sm" value="{{ old('notes') }}" placeholder="Catatan / No. Surat Jalan (opsional)" aria-label="Catatan GRN">
                     </div>
-                    <x-field name="notes" label="Catatan / No. Surat Jalan" optional><input id="notes" name="notes" class="input" value="{{ old('notes') }}"></x-field>
                 </div>
                 <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Posting barang masuk</button></div>
             </form>

@@ -54,6 +54,18 @@
             @endforeach
         </dl>
 
+        @if ($transaction->type === 'assignment')
+            @php $itemTotals = $transaction->lines->groupBy(fn ($line) => $line->asset->item->name)->map->count(); @endphp
+            @if ($itemTotals->isNotEmpty())
+                <div class="flex flex-wrap items-center gap-1.5 border-b border-line-2 bg-mist/40 px-5 py-2.5 sm:px-8">
+                    <span class="mr-1 text-xs font-semibold text-muted">Ringkasan per jenis aset:</span>
+                    @foreach ($itemTotals as $itemName => $itemQty)
+                        <span class="pill pill-info text-xs">{{ $itemName }}: <b class="num ml-0.5">{{ $itemQty }}</b> unit</span>
+                    @endforeach
+                </div>
+            @endif
+        @endif
+
         <div class="table-wrap">
             <table class="table">
                 <thead><tr><th class="w-8">No</th><th>Aset</th><th>Nomor seri</th><th>{{ $transaction->type === 'depreciation' ? 'Cabang' : 'Perubahan' }}</th><th class="text-right">{{ $showValueChange ? 'Nilai buku' : ($transaction->type === 'depreciation' ? 'Penyusutan' : 'Nilai buku') }}</th></tr></thead>

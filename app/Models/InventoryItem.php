@@ -9,8 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class InventoryItem extends Model
 {
     protected $fillable = [
-        'code', 'name', 'category_id', 'sub_category_id', 'base_uom_id',
-        'default_supplier_id', 'min_stock', 'standard_price', 'avg_cost', 'description', 'is_active',
+        'code', 'barcode', 'name', 'category_id', 'sub_category_id', 'base_uom_id',
+        'default_supplier_id', 'min_stock', 'standard_price', 'avg_cost', 'description',
+        'is_active', 'uses_barcode_scanner',
     ];
 
     protected function casts(): array
@@ -20,6 +21,7 @@ class InventoryItem extends Model
             'standard_price' => 'float',
             'avg_cost' => 'float',
             'is_active' => 'boolean',
+            'uses_barcode_scanner' => 'boolean',
         ];
     }
 

@@ -7,6 +7,7 @@
         'item_id' => '',
         'heading' => 'Tambah barang baru',
         'code' => '',
+        'barcode' => '',
         'name' => '',
         'base_uom_id' => $uoms->first()?->id ?? '',
         'category_id' => '',
@@ -15,6 +16,7 @@
         'standard_price' => 0,
         'default_supplier_id' => '',
         'description' => '',
+        'uses_barcode_scanner' => false,
         'is_active' => true,
     ];
 @endphp
@@ -66,6 +68,7 @@
                                 'item_id' => $item->id,
                                 'heading' => 'Ubah '.$item->name,
                                 'code' => $item->code,
+                                'barcode' => $item->barcode ?? '',
                                 'name' => $item->name,
                                 'base_uom_id' => $item->base_uom_id,
                                 'category_id' => $item->category_id ?? '',
@@ -74,13 +77,17 @@
                                 'standard_price' => (float) $item->standard_price,
                                 'default_supplier_id' => $item->default_supplier_id ?? '',
                                 'description' => $item->description ?? '',
+                                'uses_barcode_scanner' => (bool) $item->uses_barcode_scanner,
                                 'is_active' => (bool) $item->is_active,
                             ];
                         @endphp
                         <tr @class(['text-muted' => ! $item->is_active])>
                             <td class="min-w-52">
-                                <b>{{ $item->name }}</b>
-                                <span class="block text-xs text-muted"><span class="num font-mono">{{ $item->code }}</span>{{ $item->defaultSupplier ? ' · '.$item->defaultSupplier->name : '' }}{{ $item->is_active ? '' : ' · Nonaktif' }}</span>
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <b>{{ $item->name }}</b>
+                                    @if ($item->uses_barcode_scanner)<span class="pill pill-info">Scanner</span>@endif
+                                </div>
+                                <span class="block text-xs text-muted"><span class="num font-mono">{{ $item->code }}</span>{{ $item->barcode ? ' · BC: '.$item->barcode : '' }}{{ $item->defaultSupplier ? ' · '.$item->defaultSupplier->name : '' }}{{ $item->is_active ? '' : ' · Nonaktif' }}</span>
                             </td>
                             <td class="whitespace-nowrap">
                                 {{ $item->category?->name ?? '–' }}
@@ -114,7 +121,8 @@
                 <h2 class="text-base font-bold" data-text="heading">{{ $editing ? 'Ubah barang' : 'Tambah barang baru' }}</h2>
                 <div class="mt-4 grid gap-3 sm:grid-cols-2">
                     <x-field name="code" label="Kode item"><input id="code" name="code" class="input font-mono uppercase" value="{{ old('code') }}" placeholder="ONT-ZTE-01" required></x-field>
-                    <x-field name="base_uom_id" label="Satuan dasar (UoM)">
+                    <x-field name="barcode" label="Barcode produk" optional><input id="barcode" name="barcode" class="input font-mono uppercase" value="{{ old('barcode') }}" placeholder="8991234567890"></x-field>
+                    <x-field name="base_uom_id" label="Satuan dasar (UoM)" class="sm:col-span-2">
                         <select id="base_uom_id" name="base_uom_id" class="input" required>
                             @foreach ($uoms as $uom)
                                 <option value="{{ $uom->id }}" @selected(old('base_uom_id') == $uom->id)>{{ $uom->code }} — {{ $uom->name }}</option>
@@ -149,6 +157,7 @@
                         </select>
                     </x-field>
                     <x-field name="description" label="Spesifikasi / Keterangan" optional class="sm:col-span-2"><textarea id="description" name="description" rows="2" class="input">{{ old('description') }}</textarea></x-field>
+                    <label class="sm:col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" class="check" name="uses_barcode_scanner" value="1" @checked(old('_token') ? old('uses_barcode_scanner') : false)> Bisa scan barcode / SN (otomatis tambah baris saat Barang Masuk)</label>
                     <label class="sm:col-span-2 flex items-center gap-2 text-[13px]"><input type="checkbox" class="check" name="is_active" value="1" @checked(old('_token') ? old('is_active') : true)> Barang masih aktif dipakai</label>
                 </div>
                 <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary">Simpan barang</button></div>

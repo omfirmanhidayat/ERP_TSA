@@ -4,6 +4,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryMasterController;
 use App\Http\Controllers\InventoryReportController;
 use App\Http\Controllers\InventoryRequestController;
+use App\Http\Controllers\InventoryScannerController;
 use App\Http\Controllers\InventorySettingsController;
 use App\Http\Controllers\InventoryTransactionController;
 use Illuminate\Support\Facades\Route;
@@ -82,6 +83,14 @@ Route::middleware(['auth', 'employee.active', 'can:inventory.view'])
             Route::get('/valuation', 'valuation')->name('valuation');
             Route::get('/usage', 'usage')->name('usage');
             Route::get('/aging', 'aging')->name('aging');
+        });
+
+        Route::controller(InventoryScannerController::class)->prefix('scanner')->name('scanner.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/check-serial', 'checkSerial')->name('check');
+            Route::post('/', 'store')->name('store');
+            Route::post('/{scanReport}/approve', 'approve')->whereNumber('scanReport')->name('approve');
+            Route::post('/{scanReport}/reject', 'reject')->whereNumber('scanReport')->name('reject');
         });
 
         Route::middleware('can:inventory.settings.manage')->controller(InventorySettingsController::class)->group(function () {

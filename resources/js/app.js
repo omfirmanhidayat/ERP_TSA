@@ -641,6 +641,43 @@ document.querySelectorAll('form[data-asset-form]').forEach((form) => {
     const visibleBoxes = () => boxes(rows.filter((row) => !row.hidden));
     const counter = form.querySelector('[data-picked]');
     const all = form.querySelector('[data-check-all]');
+    const qtyInputs = [...form.querySelectorAll('[data-item-qty]')];
+    const qtySummary = form.querySelector('[data-qty-summary]');
+    const boxesByItem = () => {
+        const map = new Map();
+        rows.forEach((row) => {
+            const box = row.querySelector('input[name="asset_ids[]"]');
+            const itemId = row.dataset.itemId;
+            if (!box || !itemId) return;
+            if (!map.has(itemId)) map.set(itemId, { name: row.dataset.itemName || '', boxes: [] });
+            map.get(itemId).boxes.push(box);
+        });
+        return map;
+    };
+    const syncQtyFromBoxes = () => {
+        const grouped = boxesByItem();
+        const pickedSummary = [];
+        grouped.forEach((entry, itemId) => {
+            const checkedCount = entry.boxes.filter((b) => b.checked).length;
+            const input = form.querySelector(`[data-item-qty="${itemId}"]`);
+            if (input) input.value = String(checkedCount);
+            if (checkedCount > 0 && entry.name) pickedSummary.push(`${entry.name} × ${checkedCount}`);
+        });
+        if (qtySummary) {
+            qtySummary.innerHTML = pickedSummary.length
+                ? pickedSummary.map((text) => `<span class="pill pill-info">${text}</span>`).join('')
+                : '<span class="text-xs text-muted">Belum ada aset dipilih — atur jumlah di atas atau centang unit di bawah.</span>';
+        }
+    };
+    const applyQtyToBoxes = (itemId, wanted) => {
+        const entry = boxesByItem().get(String(itemId));
+        if (!entry) return;
+        const clamped = Math.max(0, Math.min(entry.boxes.length, Number(wanted || 0)));
+        entry.boxes.forEach((box, idx) => {
+            box.checked = idx < clamped;
+        });
+        count();
+    };
     const count = () => {
         if (counter) counter.textContent = `${boxes(rows).filter((box) => box.checked).length} dipilih`;
         if (all) {
@@ -650,7 +687,23 @@ document.querySelectorAll('form[data-asset-form]').forEach((form) => {
             all.checked = checked > 0 && checked === visible.length;
             all.indeterminate = checked > 0 && checked < visible.length;
         }
+        syncQtyFromBoxes();
     };
+    qtyInputs.forEach((input) => {
+        input.addEventListener('input', () => applyQtyToBoxes(input.dataset.itemQty, input.value));
+    });
+    form.querySelectorAll('[data-qty-step]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const itemId = btn.dataset.qtyTarget;
+            const input = form.querySelector(`[data-item-qty="${itemId}"]`);
+            if (!input) return;
+            const step = Number(btn.dataset.qtyStep || 0);
+            const max = Number(input.max || 999);
+            const next = Math.max(0, Math.min(max, Number(input.value || 0) + step));
+            input.value = String(next);
+            applyQtyToBoxes(itemId, next);
+        });
+    });
     form.querySelector('[data-asset-search]')?.addEventListener('input', (event) => {
         const words = event.target.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
         rows.forEach((row) => (row.hidden = !words.every((word) => row.dataset.text.includes(word))));
@@ -1191,3 +1244,154 @@ const setupTableSort = (root = document) => {
 setupTableSort(document);
 document.addEventListener('erp:search-rendered', (event) => setupTableSort(event.detail || document));
 document.addEventListener('livewire:navigated', () => setupTableSort(document));
+
+/* Inventory: form multi-baris (maks 50) & auto-tambah baris untuk item dengan scanner barcode/SN */
+document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
+    const tbody = form.querySelector('[data-batch-rows]');
+    const tpl = form.querySelector('template[data-row-template]');
+    const counter = form.querySelector('[data-row-counter]');
+    const addBtn = form.querySelector('[data-add-row]');
+    const alertBox = form.querySelector('[data-scan-alert]');
+    const maxRows = Math.max(1, Number(form.dataset.maxRows || 50));
+    const checkUrl = form.dataset.serialCheckUrl || '';
+    if (!tbody || !tpl) return;
+
+    const showAlert = (msg) => {
+        if (!alertBox) return;
+        alertBox.textContent = msg || '';
+        alertBox.classList.toggle('hidden', !msg);
+    };
+
+    const reindex = () => {
+        const rows = [...tbody.querySelectorAll('[data-batch-row]')];
+        rows.forEach((row, idx) => {
+            const num = row.querySelector('[data-row-num]');
+            if (num) num.textContent = String(idx + 1);
+            row.querySelectorAll('[name]').forEach((el) => {
+                el.name = el.name.replace(/(items|lines)\[(?:\d+|__INDEX__)\]/, `$1[${idx}]`);
+            });
+            const removeBtn = row.querySelector('[data-remove-row]');
+            if (removeBtn) removeBtn.disabled = rows.length <= 1;
+        });
+        if (counter) counter.textContent = `${rows.length} / ${maxRows} baris`;
+        if (addBtn) addBtn.disabled = rows.length >= maxRows;
+    };
+
+    const appendRow = (inheritFromRow = null) => {
+        const currentCount = tbody.querySelectorAll('[data-batch-row]').length;
+        if (currentCount >= maxRows) {
+            showAlert(`Maksimal ${maxRows} baris per transaksi telah tercapai.`);
+            return null;
+        }
+        const idx = currentCount;
+        const html = tpl.innerHTML.replace(/__INDEX__/g, String(idx));
+        const holder = document.createElement('tbody');
+        holder.innerHTML = html.trim();
+        const newRow = holder.firstElementChild;
+        if (!newRow) return null;
+
+        if (inheritFromRow) {
+            const prevItem = inheritFromRow.querySelector('[data-batch-item]')?.value;
+            const prevCost = inheritFromRow.querySelector('[data-batch-cost]')?.value;
+            const nextItem = newRow.querySelector('[data-batch-item]');
+            const nextCost = newRow.querySelector('[data-batch-cost]');
+            if (prevItem && nextItem) nextItem.value = prevItem;
+            if (prevCost !== undefined && nextCost) nextCost.value = prevCost;
+        }
+
+        tbody.appendChild(newRow);
+        reindex();
+        newRow.scrollIntoView({ block: 'nearest' });
+        return newRow;
+    };
+
+    addBtn?.addEventListener('click', () => {
+        showAlert('');
+        const lastRow = tbody.querySelector('[data-batch-row]:last-child');
+        const created = appendRow(null);
+        created?.querySelector('[data-scan-input], [data-batch-item]')?.focus();
+        if (!created && lastRow) lastRow.scrollIntoView({ block: 'nearest' });
+    });
+
+    tbody.addEventListener('click', (event) => {
+        const btn = event.target.closest('[data-remove-row]');
+        if (!btn) return;
+        const rows = tbody.querySelectorAll('[data-batch-row]');
+        if (rows.length <= 1) return;
+        btn.closest('[data-batch-row]')?.remove();
+        showAlert('');
+        reindex();
+    });
+
+    tbody.addEventListener('change', (event) => {
+        const select = event.target.closest('[data-batch-item]');
+        if (!select) return;
+        const row = select.closest('[data-batch-row]');
+        const opt = select.selectedOptions[0];
+        const costInput = row?.querySelector('[data-batch-cost]');
+        if (opt?.dataset.price && costInput && costInput.value === '') {
+            costInput.value = Number(opt.dataset.price) > 0 ? opt.dataset.price : '';
+        }
+    });
+
+    tbody.addEventListener('keydown', async (event) => {
+        const scanInput = event.target.closest('[data-scan-input]');
+        if (!scanInput || event.key !== 'Enter') return;
+        event.preventDefault();
+
+        const raw = scanInput.value.trim();
+        if (!raw) return;
+        const upper = raw.toUpperCase();
+        const row = scanInput.closest('[data-batch-row]');
+
+        const dup = [...tbody.querySelectorAll('[data-scan-input]')].some(
+            (other) => other !== scanInput && other.value.trim().toUpperCase() === upper
+        );
+        if (dup) {
+            showAlert(`Barcode / SN ${upper} sudah ada di baris lain. Nilai scan harus unik.`);
+            scanInput.select();
+            return;
+        }
+
+        if (checkUrl) {
+            try {
+                const res = await fetch(`${checkUrl}?serial=${encodeURIComponent(raw)}`, {
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                if (res.ok) {
+                    const body = await res.json();
+                    if (body.available === false) {
+                        showAlert(body.message || `Barcode / SN ${upper} sudah pernah terdaftar dan tidak bisa digunakan lagi.`);
+                        scanInput.select();
+                        return;
+                    }
+                }
+            } catch {
+                // Tetap izinkan fallback validasi server saat submit jika offline sebentar
+            }
+        }
+
+        showAlert('');
+        const select = row?.querySelector('[data-batch-item]');
+        const matchedOpt = select
+            ? [...select.options].find((o) => (o.dataset.barcode || '').toUpperCase() === upper)
+            : null;
+        if (matchedOpt && select) {
+            select.value = matchedOpt.value;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        const activeOpt = select?.selectedOptions[0];
+        if (activeOpt?.dataset.scanner === '1') {
+            const qtyInput = row?.querySelector('[data-batch-qty]');
+            if (qtyInput && !qtyInput.value) qtyInput.value = '1';
+
+            const nextRow = row?.nextElementSibling?.matches('[data-batch-row]')
+                ? row.nextElementSibling
+                : appendRow(row);
+            nextRow?.querySelector('[data-scan-input]')?.focus();
+        }
+    });
+
+    reindex();
+});
