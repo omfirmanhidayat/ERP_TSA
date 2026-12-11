@@ -131,7 +131,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         }) { result ->
             result.onSuccess { (refs, reps) ->
                 if (refs != null) {
-                    refItems = refs.objects("items")
+                    refItems = refs.objects("items").filter { it.optBoolean("uses_barcode_scanner", false) }
                     refWarehouses = refs.objects("warehouses")
                     setupReferenceFields()
                 }
@@ -162,8 +162,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
             whOptions.firstOrNull()?.first,
         )
         val itemOptions = refItems.map {
-            val scannerTag = if (it.optBoolean("uses_barcode_scanner")) " [Scanner]" else ""
-            it.optInt("id").toString() to "${it.text("code") ?: ""} — ${it.text("name") ?: ""}$scannerTag"
+            it.optInt("id").toString() to "${it.text("code") ?: ""} — ${it.text("name") ?: ""}"
         }
         val firstItem = refItems.first()
         activeItemField = ChoiceField(app, "item_id", "Barang yang Discan", itemOptions, firstItem.optInt("id").toString()) { chosenId ->
@@ -212,8 +211,12 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     }
 
     private fun drawScanTab() {
-        if (refItems.isEmpty() || refWarehouses.isEmpty()) {
-            content.put(empty("Master barang atau gudang belum tersedia."))
+        if (refItems.isEmpty()) {
+            content.put(empty("Belum ada barang dengan opsi Scanner yang aktif. Aktifkan opsi Scanner di Master Barang / Item."))
+            return
+        }
+        if (refWarehouses.isEmpty()) {
+            content.put(empty("Master gudang belum tersedia."))
             return
         }
 

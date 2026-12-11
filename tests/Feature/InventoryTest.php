@@ -586,6 +586,19 @@ class InventoryTest extends TestCase
             ->assertJsonPath('data.can_scan_barcode', true)
             ->assertJsonPath('data.can_approve_scan', false);
 
+        // Scanner reference on mobile returns ONLY items with uses_barcode_scanner = true
+        $nonScanItem = InventoryItem::where('uses_barcode_scanner', false)->firstOrFail();
+        $refRes = $this->withToken($scannerToken)->getJson('/api/mobile/inventory/scanner/reference')->assertOk();
+        $refItemIds = collect($refRes->json('data.items'))->pluck('id')->all();
+        $this->assertContains($scanItem->id, $refItemIds);
+        $this->assertNotContains($nonScanItem->id, $refItemIds);
+
+        // Submitting non-scanner item to mobile/web scanner must be rejected
+        $this->withToken($scannerToken)->postJson('/api/mobile/inventory/scanner/reports', [
+            'warehouse_id' => $whB->id,
+            'lines' => [['item_id' => $nonScanItem->id, 'serial_number' => 'NON-SCAN-001', 'unit_value' => 10000]],
+        ])->assertUnprocessable();
+
         // Submit scan report from Gudang B -> Gudang A
         $submitRes = $this->withToken($scannerToken)->postJson('/api/mobile/inventory/scanner/reports', [
             'warehouse_id' => $whB->id,

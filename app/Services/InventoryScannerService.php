@@ -52,6 +52,7 @@ class InventoryScannerService
         }
 
         $matchedItem = InventoryItem::where('is_active', true)
+            ->where('uses_barcode_scanner', true)
             ->where(fn ($q) => $q->whereRaw('UPPER(barcode) = ?', [strtoupper($clean)])->orWhereRaw('UPPER(code) = ?', [strtoupper($clean)]))
             ->first(['id', 'code', 'name', 'standard_price', 'barcode']);
 

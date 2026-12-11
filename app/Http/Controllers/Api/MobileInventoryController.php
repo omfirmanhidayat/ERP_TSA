@@ -167,6 +167,7 @@ class MobileInventoryController extends Controller
 
         $items = InventoryItem::with('baseUom')
             ->where('is_active', true)
+            ->where('uses_barcode_scanner', true)
             ->orderBy('code')
             ->get()
             ->map(fn (InventoryItem $item) => [
@@ -247,7 +248,7 @@ class MobileInventoryController extends Controller
             'scan_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
             'lines' => ['required', 'array', 'min:1', 'max:50'],
-            'lines.*.item_id' => ['required', 'exists:inventory_items,id'],
+            'lines.*.item_id' => ['required', Rule::exists('inventory_items', 'id')->where('is_active', true)->where('uses_barcode_scanner', true)],
             'lines.*.serial_number' => ['required', 'string', 'max:120'],
             'lines.*.unit_value' => ['nullable', 'numeric', 'min:0'],
             'lines.*.notes' => ['nullable', 'string', 'max:255'],
