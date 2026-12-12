@@ -10,7 +10,10 @@ class ProjectType extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['code', 'name', 'is_active'];
+    /** Kinds of work a project type belongs to. */
+    public const CATEGORIES = ['deployment' => 'Deployment', 'maintenance' => 'Maintenance', 'dismantle' => 'Dismantle', 'other' => 'Lainnya'];
+
+    protected $fillable = ['code', 'name', 'category', 'is_active'];
 
     protected function casts(): array
     {

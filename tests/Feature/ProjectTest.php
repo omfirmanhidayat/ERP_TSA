@@ -201,7 +201,7 @@ class ProjectTest extends TestCase
         $this->post(route('project.work-orders.store', $project), $data + ['spk_file' => UploadedFile::fake()->create('catatan.txt', 15)])
             ->assertSessionHasErrors('spk_file');
         $this->post(route('project.work-orders.store', $project), $data + ['spk_file' => UploadedFile::fake()->create('spk.pdf', 15, 'application/pdf')])
-            ->assertRedirect(route('project.show', [$project, 'tab' => 'spk']));
+            ->assertRedirect(route('project.show', [$project, 'tab' => 'contract']));
         $order = DB::table('project_work_orders')->first();
         $this->assertDatabaseHas('project_work_orders', ['project_id' => $project->id, 'amount' => 2_500_000]);
         Storage::disk('local')->assertExists($order->file_path);

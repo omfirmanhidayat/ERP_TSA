@@ -66,7 +66,7 @@ class ProjectWorkOrderController extends Controller
             throw $error;
         }
 
-        return redirect()->route('project.show', [$project, 'tab' => 'spk'])->with('status', 'SPK disimpan.');
+        return redirect()->route('project.show', [$project, 'tab' => 'contract'])->with('status', 'SPK disimpan.');
     }
 
     public function download(Project $project, int $order): StreamedResponse

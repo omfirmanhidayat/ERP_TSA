@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectRabController;
 use App\Http\Controllers\ProjectSettingsController;
+use App\Http\Controllers\ProjectTeamController;
 use App\Http\Controllers\ProjectWorkOrderController;
 use Illuminate\Support\Facades\Route;
 
@@ -20,6 +22,13 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::get('/settings/{section?}', [ProjectSettingsController::class, 'index'])->whereIn('section', $settings)->name('settings');
         Route::post('/settings/{section}', [ProjectSettingsController::class, 'store'])->whereIn('section', $settings)->name('settings.store');
         Route::put('/settings/{section}/{record}', [ProjectSettingsController::class, 'update'])->whereIn('section', $settings)->whereNumber('record')->name('settings.update');
+        Route::get('/settings/types/{type}/template', [ProjectSettingsController::class, 'template'])->whereNumber('type')->name('settings.template');
+        Route::post('/settings/types/{type}/template', [ProjectSettingsController::class, 'storeTemplate'])->whereNumber('type')->name('settings.template.store');
+        Route::delete('/settings/types/{type}/template/{row}', [ProjectSettingsController::class, 'destroyTemplate'])->whereNumber(['type', 'row'])->name('settings.template.destroy');
+        Route::post('/{project}/template', 'applyTemplate')->whereNumber('project')->name('template.apply');
+        Route::post('/{project}/teams', [ProjectTeamController::class, 'store'])->whereNumber('project')->name('teams.store');
+        Route::put('/{project}/teams/{team}', [ProjectTeamController::class, 'update'])->whereNumber(['project', 'team'])->name('teams.update');
+        Route::delete('/{project}/teams/{team}', [ProjectTeamController::class, 'destroy'])->whereNumber(['project', 'team'])->name('teams.destroy');
         Route::get('/create', 'create')->name('create');
         Route::post('/projects', 'store')->name('store');
         Route::get('/{project}/edit', 'edit')->whereNumber('project')->name('edit');
@@ -37,6 +46,14 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
     Route::middleware('can:project.documents.view')->group(function () {
         Route::post('/{project}/spk', [ProjectWorkOrderController::class, 'store'])->whereNumber('project')->middleware('can:project.manage')->name('work-orders.store');
         Route::get('/{project}/spk/{order}/download', [ProjectWorkOrderController::class, 'download'])->whereNumber(['project', 'order'])->name('work-orders.download');
+        Route::get('/{project}/contracts/{contract}/download', [ProjectContractController::class, 'download'])->whereNumber(['project', 'contract'])->name('contracts.download');
+        Route::middleware('can:project.manage')->controller(ProjectContractController::class)->group(function () {
+            Route::post('/{project}/contracts', 'store')->whereNumber('project')->name('contracts.store');
+            Route::delete('/{project}/contracts/{contract}', 'destroy')->whereNumber(['project', 'contract'])->name('contracts.destroy');
+            Route::post('/{project}/terms', 'storeTerm')->whereNumber('project')->name('terms.store');
+            Route::put('/{project}/terms/{term}', 'updateTerm')->whereNumber(['project', 'term'])->name('terms.update');
+            Route::delete('/{project}/terms/{term}', 'destroyTerm')->whereNumber(['project', 'term'])->name('terms.destroy');
+        });
     });
     Route::get('/{project}', 'show')->whereNumber('project')->name('show');
 });

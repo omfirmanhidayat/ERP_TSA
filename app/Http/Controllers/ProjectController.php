@@ -11,9 +11,11 @@ use App\Models\WorkSite;
 use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectSchedule;
+use App\Services\ProjectTemplates;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -99,7 +101,7 @@ class ProjectController extends Controller
 
     public function show(Request $request, Project $project, ProjectSchedule $schedule): View
     {
-        $project->load(['clientRecord', 'projectType', 'workSite', 'workSites']);
+        $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
         $tabs = ['overview' => 'Overview', 'milestones' => 'Milestone', 'timeline' => 'Timeline', 'gantt' => 'Gantt Chart', 'calendar' => 'Kalender'];
         if ($access['employees']) {
@@ -112,9 +114,10 @@ class ProjectController extends Controller
             $tabs += ['inventory' => 'Persediaan', 'finance' => 'Keuangan'];
         }
         if ($request->user()->can('project.documents.view')) {
-            $tabs['spk'] = 'SPK';
+            $tabs['contract'] = 'Kontrak & SPK';
         }
         $tab = $request->string('tab')->toString();
+        $tab = $tab === 'spk' ? 'contract' : $tab;
         $tab = isset($tabs[$tab]) ? $tab : 'overview';
         $milestones = $schedule->rows($project)->where('kind', 'milestone');
         $milestoneCount = (clone $milestones)->count();
@@ -157,6 +160,9 @@ class ProjectController extends Controller
         }
         if ($tab === 'employees') {
             $data['employees'] = $project->employees()->orderBy('full_name')->paginate(20)->withQueryString();
+            $data['teams'] = $this->teams($project);
+            $data['projectEmployees'] = $project->employees()->where('employment_status', 'active')->orderBy('full_name')
+                ->get(['employees.id', 'full_name', 'employee_number'])->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->full_name.' · '.$employee->employee_number])->all();
             $data['employeeChoices'] = $request->user()->can('hris.employee.manage') && in_array($project->status, Project::OPEN, true)
                 ? Employee::where('employment_status', 'active')->whereNotIn('id', $project->employees()->select('employees.id'))->orderBy('full_name')
                     ->get(['id', 'full_name', 'employee_number'])->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->employee_number.' · '.$employee->full_name])->all()
@@ -174,12 +180,39 @@ class ProjectController extends Controller
             'timeline' => $schedule->timeline($project),
             'gantt' => $schedule->gantt($request, $project),
             'calendar' => $schedule->calendar($request, $project),
-            'spk' => ['orders' => DB::table('project_work_orders')->where('project_id', $project->id)
-                ->orderByDesc('issued_on')->orderByDesc('id')->paginate(20)->withQueryString()],
+            'contract' => [
+                'orders' => DB::table('project_work_orders')->where('project_id', $project->id)
+                    ->orderByDesc('issued_on')->orderByDesc('id')->paginate(20)->withQueryString(),
+                'contracts' => DB::table('project_contracts')->where('project_id', $project->id)->orderBy('signed_on')->orderBy('id')->get(),
+                'terms' => DB::table('project_payment_terms')->where('project_id', $project->id)->orderByRaw('planned_on IS NULL')->orderBy('planned_on')->orderBy('id')->get(),
+            ],
             default => [],
         };
+        if ($tab === 'timeline') {
+            $data['templateRows'] = $project->project_type_id ? DB::table('project_type_milestones')->where('project_type_id', $project->project_type_id)->count() : 0;
+        }
+        if ($tab === 'overview' && $access['employees']) {
+            $data['teamSummary'] = $this->teams($project);
+        }
 
         return view('project::show', $data);
+    }
+
+    /**
+     * Field crews with their foreman and members.
+     *
+     * @return Collection<int, object>
+     */
+    private function teams(Project $project): Collection
+    {
+        $teams = DB::table('project_teams as t')->leftJoin('employees as l', 'l.id', '=', 't.leader_employee_id')
+            ->where('t.project_id', $project->id)->orderBy('t.name')
+            ->get(['t.id', 't.name', 't.leader_employee_id', 'l.full_name as leader_name']);
+        $members = DB::table('project_team_members as m')->join('employees as e', 'e.id', '=', 'm.employee_id')
+            ->whereIn('m.project_team_id', $teams->pluck('id'))->orderBy('e.full_name')
+            ->get(['m.project_team_id', 'e.id', 'e.full_name', 'e.employee_number'])->groupBy('project_team_id');
+
+        return $teams->each(fn (object $team) => $team->members = $members->get($team->id, collect()));
     }
 
     private function journalLines(): Builder
@@ -220,21 +253,42 @@ class ProjectController extends Controller
         $types = $available(ProjectType::class, array_filter([$project->project_type_id]))->orderBy('code')->get(['id', 'code', 'name', 'is_active'])
             ->mapWithKeys(fn (ProjectType $type) => [$type->id => $type->label.$inactive($type)]);
         $workSites = $available(WorkSite::class, $selectedWorkSites)->orderBy('name')->get(['id', 'code', 'name', 'is_active']);
+        $picChoices = app(ModuleConnections::class)->linked('hris', 'project')
+            ? Employee::query()->where(fn ($employees) => $employees->where('employment_status', 'active')
+                ->when($project->pic_employee_id, fn ($query, $id) => $query->orWhere('id', $id)))
+                ->orderBy('full_name')->get(['id', 'full_name', 'employee_number'])
+                ->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->full_name.' · '.$employee->employee_number])->all()
+            : null;
+        $templateTypes = DB::table('project_type_milestones')->distinct()->pluck('project_type_id')->map(fn ($id) => (int) $id)->all();
 
-        return view('project::form', compact('project', 'clients', 'types', 'workSites', 'selectedWorkSites'));
+        return view('project::form', compact('project', 'clients', 'types', 'workSites', 'selectedWorkSites', 'picChoices', 'templateTypes'));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request, ProjectTemplates $templates): RedirectResponse
     {
         [$data, $workSiteIds] = $this->validated($request);
-        $project = DB::transaction(function () use ($data, $workSiteIds) {
+        $useTemplate = $request->boolean('use_template');
+        $added = 0;
+        $project = DB::transaction(function () use ($data, $workSiteIds, $useTemplate, $templates, &$added) {
             $project = Project::create($data);
             $project->workSites()->sync($workSiteIds);
+            if ($useTemplate) {
+                $added = $templates->apply($project);
+            }
 
             return $project;
         });
 
-        return redirect()->route('project.show', $project)->with('status', 'Project ditambahkan.');
+        return redirect()->route('project.show', $project)
+            ->with('status', $added ? 'Project ditambahkan dengan '.$added.' jadwal dari template.' : 'Project ditambahkan.');
+    }
+
+    public function applyTemplate(Project $project, ProjectTemplates $templates): RedirectResponse
+    {
+        $added = $templates->apply($project);
+
+        return redirect()->route('project.show', [$project, 'tab' => 'timeline'])
+            ->with('status', $added ? $added.' jadwal dari template ditambahkan.' : 'Semua jadwal template sudah ada di project ini.');
     }
 
     public function update(Request $request, Project $project): RedirectResponse
@@ -251,11 +305,17 @@ class ProjectController extends Controller
     /** @return array{0: array<string, mixed>, 1: list<int>} */
     private function validated(Request $request, ?Project $project = null): array
     {
-        if ($request->user()->can('accounting.view')) {
-            $budget = $request->input('budget');
-            if (is_string($budget) && preg_match('/^\d{1,3}(?:\.\d{3})+$/D', $budget)) {
-                $request->merge(['budget' => str_replace('.', '', $budget)]);
+        foreach (['budget', 'contract_value'] as $moneyField) {
+            $amount = $request->input($moneyField);
+            if (is_string($amount) && preg_match('/^\d{1,3}(?:\.\d{3})+$/D', $amount)) {
+                $request->merge([$moneyField => str_replace('.', '', $amount)]);
             }
+        }
+        $picRules = ['prohibited'];
+        if (app(ModuleConnections::class)->linked('hris', 'project')) {
+            $currentPic = $project?->pic_employee_id;
+            $picRules = ['nullable', 'integer', Rule::exists('employees', 'id')->whereNull('deleted_at')
+                ->where(fn ($choices) => $choices->where('employment_status', 'active')->when($currentPic, fn ($query) => $query->orWhere('id', $currentPic)))];
         }
         $code = Rule::unique('projects', 'code');
         if ($project) {
@@ -280,7 +340,9 @@ class ProjectController extends Controller
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'description' => ['nullable', 'string', 'max:3000'],
             'budget' => $request->user()->can('accounting.view') ? ['sometimes', 'required', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
-        ], [], ['project_client_id' => 'Client', 'project_type_id' => 'Jenis Project', 'work_site_id' => 'Lokasi Kerja', 'work_site_ids' => 'Lokasi Project', 'work_site_ids.*' => 'Lokasi Project']);
+            'contract_value' => $request->user()->can('project.documents.view') ? ['nullable', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
+            'pic_employee_id' => $picRules,
+        ], [], ['project_client_id' => 'Client', 'project_type_id' => 'Jenis Project', 'work_site_id' => 'Lokasi Kerja', 'work_site_ids' => 'Lokasi Project', 'work_site_ids.*' => 'Lokasi Project', 'contract_value' => 'Nilai kontrak', 'pic_employee_id' => 'PIC']);
 
         if (isset($data['project_client_id'])) {
             $data['client'] = mb_substr(ProjectClient::findOrFail($data['project_client_id'])->name, 0, 120);
@@ -382,6 +444,9 @@ class ProjectController extends Controller
         DB::transaction(function () use ($project, $employee) {
             Project::query()->whereKey($project)->lockForUpdate()->firstOrFail();
             $project->employees()->detach($employee->id);
+            $teams = DB::table('project_teams')->where('project_id', $project->id)->pluck('id');
+            DB::table('project_team_members')->whereIn('project_team_id', $teams)->where('employee_id', $employee->id)->delete();
+            DB::table('project_teams')->whereIn('id', $teams)->where('leader_employee_id', $employee->id)->update(['leader_employee_id' => null, 'updated_at' => now()]);
         });
 
         return back()->with('status', 'Penugasan karyawan dilepas.');

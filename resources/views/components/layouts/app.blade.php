@@ -161,7 +161,7 @@
                 ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), true],
             ],
             'Pengaturan' => [
-                ['Client & Jenis Project', 'sliders', route('project.settings'), $is('project.settings'), $user->can('project.manage')],
+                ['Client, Jenis & Template', 'sliders', route('project.settings'), $is('project.settings*'), $user->can('project.manage')],
             ],
         ];
     }

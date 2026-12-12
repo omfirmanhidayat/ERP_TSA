@@ -10,6 +10,11 @@
         <h2 class="panel-title">{{ $title }}</h2>
         @if ($tab === 'overview')
             <a class="btn" href="{{ route('project.show', [$project, 'tab' => 'milestones']) }}">Lihat milestone</a>
+        @elseif ($isTimeline && $canEdit && ($templateRows ?? 0) > 0)
+            <form method="POST" action="{{ route('project.template.apply', $project) }}" data-confirm="Tambahkan {{ $templateRows }} jadwal dari template {{ $project->projectType?->label }}? Jadwal dengan nama yang sama dilewati.">
+                @csrf
+                <button class="btn"><x-icon name="flow" class="size-4" />Terapkan template</button>
+            </form>
         @endif
     </div>
     @if ($canEdit)

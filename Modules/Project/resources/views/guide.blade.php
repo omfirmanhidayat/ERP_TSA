@@ -26,14 +26,20 @@
                 [
                     'lane' => 'project',
                     'title' => 'Siapkan master data',
-                    'text' => 'Lengkapi Client berkode, Jenis Project, dan Lokasi Kerja HRIS yang aktif.',
+                    'text' => 'Lengkapi Client berkode, Jenis Project dengan kategori dan template jadwal, serta Lokasi Kerja HRIS yang aktif.',
                     'link' => $link($canProjectManage, 'Pengaturan Project', 'project.settings'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Daftarkan project',
-                    'text' => 'Isi kode, Client, jenis, multi Lokasi Kerja HRIS, jadwal, dan pagu.',
+                    'text' => 'Isi kode, Client, jenis, PIC, Lokasi Kerja HRIS, jadwal, nilai kontrak, dan pagu. Template jadwal jenisnya ikut tersalin.',
                     'link' => $link($canProjectManage, 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Catat kontrak & termin',
+                    'text' => 'Simpan kontrak, addendum, dan termin pembayaran beserta retensinya di tab Kontrak & SPK.',
+                    'link' => ['Daftar Project', route('project.projects')],
                 ],
                 ...(
                     $canAccounting
@@ -48,13 +54,13 @@
                 [
                     'lane' => 'operations',
                     'title' => 'Tautkan tim & aset',
-                    'text' => 'Tugaskan karyawan dan alokasikan unit aset ke project yang berjalan.',
+                    'text' => 'Tugaskan karyawan, bentuk regu dengan mandor, dan alokasikan unit aset ke project yang berjalan.',
                     'link' => $link($canHrisEmployees, 'Karyawan HRIS', 'hris.employees.index') ?? $link($canAssets, 'Daftar Aset', 'asset.assets.index'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Jadwalkan & unggah SPK',
-                    'text' => 'Atur Milestone, Timeline, Gantt Chart, Kalender, dan unggah dokumen SPK/WO.',
+                    'text' => 'Atur Milestone, Timeline, Gantt Chart, Kalender, dan unggah SPK di tab Kontrak & SPK.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
@@ -83,8 +89,8 @@
                 [
                     'lane' => 'project',
                     'title' => 'Atur master & lokasi',
-                    'text' => 'Siapkan Client berkode, Jenis Project, dan Lokasi Kerja HRIS sebelum input project.',
-                    'link' => $link($canWorkSites, 'Lokasi Kerja HRIS', 'hris.work-sites.index') ?? $link($canProjectManage, 'Client & Jenis', 'project.settings'),
+                    'text' => 'Siapkan Client berkode, Jenis Project beserta template jadwalnya, dan Lokasi Kerja HRIS sebelum input project.',
+                    'link' => $link($canProjectManage, 'Jenis & Template', 'project.settings', ['types']) ?? $link($canWorkSites, 'Lokasi Kerja HRIS', 'hris.work-sites.index'),
                 ],
                 [
                     'lane' => 'finance',
@@ -105,8 +111,13 @@
                 ],
                 [
                     'lane' => 'project',
+                    'title' => 'Catat kontrak & termin',
+                    'text' => 'Simpan kontrak dan addendum; nilai dan tanggal selesai terbaru menjadi acuan project. Bagi nilainya menjadi termin dan retensi.',
+                ],
+                [
+                    'lane' => 'project',
                     'title' => 'Unggah dokumen SPK / WO',
-                    'text' => 'Simpan nomor, tanggal terbit, nominal, dan berkas SPK/WO pada tab SPK.',
+                    'text' => 'Simpan nomor, tanggal terbit, nominal, dan berkas SPK/WO pada tab Kontrak & SPK.',
                 ],
             ],
             'notes' => [
@@ -129,6 +140,12 @@
                     'title' => 'Tugaskan karyawan',
                     'text' => 'Tambahkan personel dari tab Tim pada detail Project atau form Karyawan HRIS.',
                     'link' => $link($canHrisEmployees, 'Daftar Karyawan', 'hris.employees.index'),
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Bentuk regu lapangan',
+                    'text' => 'Kelompokkan karyawan project menjadi regu dengan satu mandor di tab Tim.',
+                    'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'asset',

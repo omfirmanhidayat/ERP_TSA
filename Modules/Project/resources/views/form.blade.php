@@ -28,6 +28,22 @@
                 <x-field name="project_type_id" label="Jenis Project" optional>
                     <x-select name="project_type_id" :options="$types" :value="$project->project_type_id" empty="Pilih jenis" />
                 </x-field>
+                @if (! $editing && $templateTypes !== [])
+                    <label class="flex items-start gap-2.5 rounded-md border border-line-2 bg-mist/40 p-3 text-[13px] sm:col-span-2">
+                        <input type="checkbox" class="check mt-0.5" name="use_template" value="1" @checked(old('_token') ? old('use_template') : true)>
+                        <span>Isi jadwal dari template Jenis Project<span class="hint mt-0.5 block">Milestone dan pekerjaan bawaan disusun mulai tanggal mulai project. Jenis yang punya template: {{ collect($templateTypes)->map(fn ($id) => $types[$id] ?? null)->filter()->implode(', ') ?: '—' }}.</span></span>
+                    </label>
+                @endif
+                @if ($picChoices !== null)
+                    <x-field name="pic_employee_id" label="PIC project" optional hint="Penanggung jawab dari data karyawan HRIS.">
+                        <x-select name="pic_employee_id" :options="$picChoices" :value="$project->pic_employee_id" empty="Pilih PIC" />
+                    </x-field>
+                @endif
+                @can('project.documents.view')
+                    <x-field name="contract_value" label="Nilai kontrak (Rp)" optional hint="Terisi otomatis dari kontrak atau addendum terbaru di tab Kontrak & SPK.">
+                        <x-money name="contract_value" :value="$project->contract_value" maxlength="15" />
+                    </x-field>
+                @endcan
                 @php
                     $chosenSites = array_map('intval', old('work_sites_submitted') ? (array) old('work_site_ids', []) : $selectedWorkSites);
                 @endphp

@@ -25,7 +25,28 @@
         <div class="panel-head"><h2 class="panel-title">Profil Project</h2><x-icon name="flow" class="size-4 text-fiber" /></div>
         <dl class="grid gap-3 p-4 text-sm sm:grid-cols-2">
             <div><dt class="text-muted">Client</dt><dd class="font-semibold">{{ $project->displayedClient() ?: '—' }}</dd></div>
-            <div><dt class="text-muted">Jenis Project</dt><dd class="font-semibold">{{ $project->projectType?->label ?? '—' }}</dd></div>
+            <div>
+                <dt class="text-muted">Jenis Project</dt>
+                <dd class="font-semibold">{{ $project->projectType?->label ?? '—' }}
+                    @if ($project->projectType?->category)<span class="pill ml-1 align-middle text-xs font-medium">{{ \App\Models\ProjectType::CATEGORIES[$project->projectType->category] ?? $project->projectType->category }}</span>@endif
+                </dd>
+            </div>
+            @if ($access['employees'])
+                <div><dt class="text-muted">PIC</dt><dd class="font-semibold">{{ $project->pic?->full_name ?? '—' }}</dd></div>
+            @endif
+            @can('project.documents.view')
+                <div><dt class="text-muted">Nilai kontrak</dt><dd class="num font-semibold">{{ $project->contract_value !== null ? $money($project->contract_value) : '—' }}</dd></div>
+            @endcan
+            @if (isset($teamSummary) && $teamSummary->isNotEmpty())
+                <div class="sm:col-span-2">
+                    <dt class="text-muted">Regu lapangan</dt>
+                    <dd class="mt-1 flex flex-wrap gap-1.5">
+                        @foreach ($teamSummary as $team)
+                            <a class="rounded bg-mist px-2 py-0.5 text-xs font-semibold ring-1 ring-line-2 hover:bg-line-2" href="{{ $page('employees') }}#regu">{{ $team->name }} · {{ $team->members->count() }} orang{{ $team->leader_name ? ' · Mandor '.$team->leader_name : '' }}</a>
+                        @endforeach
+                    </dd>
+                </div>
+            @endif
             <div>
                 <dt class="text-muted">Lokasi Project</dt>
                 <dd class="mt-0.5 font-semibold">

@@ -22,16 +22,22 @@ class Project extends Model
 
     public const OPEN = ['planning', 'active', 'on_hold'];
 
-    protected $fillable = ['code', 'name', 'client', 'location', 'project_client_id', 'project_type_id', 'work_site_id', 'description', 'status', 'starts_on', 'ends_on', 'budget'];
+    protected $fillable = ['code', 'name', 'client', 'location', 'project_client_id', 'project_type_id', 'work_site_id', 'pic_employee_id', 'description', 'status', 'starts_on', 'ends_on', 'budget', 'contract_value'];
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'is_demo' => 'boolean', 'budget' => 'integer'];
+        return ['starts_on' => 'date', 'ends_on' => 'date', 'is_demo' => 'boolean', 'budget' => 'integer', 'contract_value' => 'integer'];
     }
 
     public function employees(): BelongsToMany
     {
         return $this->belongsToMany(Employee::class, 'project_employee');
+    }
+
+    /** Person in charge, an employee from HRIS. */
+    public function pic(): BelongsTo
+    {
+        return $this->belongsTo(Employee::class, 'pic_employee_id');
     }
 
     public function clientRecord(): BelongsTo

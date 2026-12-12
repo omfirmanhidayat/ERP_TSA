@@ -21,7 +21,7 @@
             <div class="panel-head"><h2 class="panel-title">Daftar {{ $label }}</h2></div>
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th>{{ $label }}</th><th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                    <thead><tr><th>{{ $label }}</th>@if ($section === 'types')<th>Kategori</th><th>Template jadwal</th>@endif<th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
                     <tbody>
                         @forelse ($records as $item)
                             <tr>
@@ -31,6 +31,10 @@
                                         <span class="num block text-xs text-muted">{{ $item->code }}</span>
                                     @endif
                                 </td>
+                                @if ($section === 'types')
+                                    <td>{{ \App\Models\ProjectType::CATEGORIES[$item->category] ?? '—' }}</td>
+                                    <td><a class="link whitespace-nowrap" href="{{ route('project.settings.template', $item) }}">{{ (int) ($templateCounts[$item->id] ?? 0) }} baris · Atur</a></td>
+                                @endif
                                 <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $item->is_active, 'bg-mist text-muted' => ! $item->is_active])>{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                                 <td class="num text-right">{{ $item->projects_count }}</td>
                                 <td class="text-right">
@@ -40,7 +44,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="4" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
+                            <tr><td colspan="{{ $section === 'types' ? 6 : 4 }}" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
@@ -57,6 +61,11 @@
                     <x-input name="code" :value="$record->code" maxlength="30" :placeholder="$section === 'clients' ? 'Contoh CLT-01' : 'Contoh IKR'" required />
                 </x-field>
                 <x-field name="name" :label="'Nama '.$label"><x-input name="name" :value="$record->name" maxlength="120" required /></x-field>
+                @if ($section === 'types')
+                    <x-field name="category" label="Kategori" optional hint="Deployment, maintenance, atau dismantle. Dipakai untuk rekap WO dan laporan.">
+                        <x-select name="category" :options="\App\Models\ProjectType::CATEGORIES" :value="$record->category" empty="Pilih kategori" />
+                    </x-field>
+                @endif
                 <x-field name="is_active" label="Status" hint="Data nonaktif tetap tampil pada Project yang sudah menggunakannya.">
                     <x-select name="is_active" :options="[1 => 'Aktif', 0 => 'Nonaktif']" :value="(int) $record->is_active" required />
                 </x-field>
