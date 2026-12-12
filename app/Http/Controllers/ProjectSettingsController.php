@@ -16,6 +16,8 @@ use Illuminate\View\View;
 
 class ProjectSettingsController extends Controller
 {
+    public const MAX_QC_ITEMS = 40;
+
     public const SECTIONS = [
         'clients' => ['Client', ProjectClient::class],
         'types' => ['Jenis Project', ProjectType::class],
@@ -83,6 +85,51 @@ class ProjectSettingsController extends Controller
         abort_unless(DB::table('project_type_milestones')->where('project_type_id', $type->id)->where('id', $row)->delete(), 404);
 
         return redirect()->route('project.settings.template', $type)->with('status', 'Baris template dihapus.');
+    }
+
+    public function qcTemplates(Request $request): View
+    {
+        $edit = $request->validate(['edit' => ['nullable', 'integer', 'min:1']])['edit'] ?? null;
+        $record = $edit ? DB::table('project_qc_templates')->find($edit) : null;
+        abort_if($edit && ! $record, 404);
+
+        return view('project::qc-templates', [
+            'templates' => DB::table('project_qc_templates as t')->leftJoin('project_qc_checks as c', 'c.project_qc_template_id', '=', 't.id')
+                ->groupBy('t.id', 't.name', 't.items', 't.is_active', 't.created_at', 't.updated_at')->orderByDesc('t.is_active')->orderBy('t.name')
+                ->selectRaw('t.*, COUNT(c.id) as checks_count')->get(),
+            'record' => $record,
+        ]);
+    }
+
+    public function storeQcTemplate(Request $request): RedirectResponse
+    {
+        DB::table('project_qc_templates')->insert($this->validatedQcTemplate($request) + ['created_at' => now(), 'updated_at' => now()]);
+
+        return redirect()->route('project.settings.qc')->with('status', 'Checklist QC ditambahkan.');
+    }
+
+    public function updateQcTemplate(Request $request, int $template): RedirectResponse
+    {
+        abort_unless(DB::table('project_qc_templates')->where('id', $template)->exists(), 404);
+        DB::table('project_qc_templates')->where('id', $template)->update($this->validatedQcTemplate($request, $template) + ['updated_at' => now()]);
+
+        return redirect()->route('project.settings.qc')->with('status', 'Checklist QC disimpan.');
+    }
+
+    /** @return array{name: string, items: string, is_active: bool} */
+    private function validatedQcTemplate(Request $request, ?int $ignore = null): array
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:120', Rule::unique('project_qc_templates', 'name')->ignore($ignore)],
+            'items' => ['required', 'string', 'max:5000'],
+            'is_active' => ['required', 'boolean'],
+        ], ['name.unique' => 'Nama checklist sudah dipakai.'], ['name' => 'Nama checklist', 'items' => 'Butir pemeriksaan']);
+        $items = collect(preg_split('/\r\n|\r|\n/', $data['items']))->map(fn (string $item) => mb_substr(trim($item), 0, 200))->filter()->unique()->values();
+        if ($items->isEmpty() || $items->count() > self::MAX_QC_ITEMS) {
+            throw ValidationException::withMessages(['items' => 'Tulis 1 sampai '.self::MAX_QC_ITEMS.' butir, satu butir per baris.']);
+        }
+
+        return ['name' => $data['name'], 'items' => $items->toJson(JSON_UNESCAPED_UNICODE), 'is_active' => (bool) $data['is_active']];
     }
 
     private function validated(Request $request, Model $record): array

@@ -2,8 +2,10 @@
 
 use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ProjectFieldController;
 use App\Http\Controllers\ProjectPlanController;
+use App\Http\Controllers\ProjectQualityController;
 use App\Http\Controllers\ProjectRabController;
 use App\Http\Controllers\ProjectSettingsController;
 use App\Http\Controllers\ProjectTeamController;
@@ -21,6 +23,9 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
 
     Route::middleware('can:project.manage')->group(function () {
         $settings = array_keys(ProjectSettingsController::SECTIONS);
+        Route::get('/settings/qc', [ProjectSettingsController::class, 'qcTemplates'])->name('settings.qc');
+        Route::post('/settings/qc', [ProjectSettingsController::class, 'storeQcTemplate'])->name('settings.qc.store');
+        Route::put('/settings/qc/{template}', [ProjectSettingsController::class, 'updateQcTemplate'])->whereNumber('template')->name('settings.qc.update');
         Route::get('/settings/{section?}', [ProjectSettingsController::class, 'index'])->whereIn('section', $settings)->name('settings');
         Route::post('/settings/{section}', [ProjectSettingsController::class, 'store'])->whereIn('section', $settings)->name('settings.store');
         Route::put('/settings/{section}/{record}', [ProjectSettingsController::class, 'update'])->whereIn('section', $settings)->whereNumber('record')->name('settings.update');
@@ -39,6 +44,14 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
             Route::put('/{project}/work-items/{item}', 'updateItem')->whereNumber(['project', 'item'])->name('work-items.update');
             Route::delete('/{project}/work-items/{item}', 'destroyItem')->whereNumber(['project', 'item'])->name('work-items.destroy');
         });
+        Route::controller(ProjectQualityController::class)->group(function () {
+            Route::post('/{project}/opnames', 'storeOpname')->whereNumber('project')->name('opnames.store');
+            Route::put('/{project}/opnames/{opname}/verify', 'verifyOpname')->whereNumber(['project', 'opname'])->name('opnames.verify');
+            Route::put('/{project}/opnames/{opname}/approve', 'approveOpname')->whereNumber(['project', 'opname'])->name('opnames.approve');
+            Route::delete('/{project}/opnames/{opname}', 'destroyOpname')->whereNumber(['project', 'opname'])->name('opnames.destroy');
+            Route::post('/{project}/acceptances', 'storeAcceptance')->whereNumber('project')->name('acceptances.store');
+            Route::delete('/{project}/acceptances/{acceptance}', 'destroyAcceptance')->whereNumber(['project', 'acceptance'])->name('acceptances.destroy');
+        });
         Route::get('/create', 'create')->name('create');
         Route::post('/projects', 'store')->name('store');
         Route::get('/{project}/edit', 'edit')->whereNumber('project')->name('edit');
@@ -50,6 +63,10 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
     });
 
     Route::get('/{project}/progress/{report}/photo', [ProjectFieldController::class, 'photo'])->whereNumber(['project', 'report'])->name('progress.photo');
+    Route::controller(ProjectQualityController::class)->group(function () {
+        Route::get('/{project}/opnames/{opname}', 'showOpname')->whereNumber(['project', 'opname'])->name('opnames.show');
+        Route::get('/{project}/acceptances/{acceptance}/print', 'printAcceptance')->whereNumber(['project', 'acceptance'])->name('acceptances.print');
+    });
     Route::middleware('can:project.field.manage')->controller(ProjectFieldController::class)->group(function () {
         Route::post('/{project}/progress', 'storeReport')->whereNumber('project')->name('progress.store');
         Route::delete('/{project}/progress/{report}', 'destroyReport')->whereNumber(['project', 'report'])->name('progress.destroy');
@@ -61,6 +78,11 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::put('/{project}/issues/{issue}', 'updateIssue')->whereNumber(['project', 'issue'])->name('issues.update');
         Route::delete('/{project}/issues/{issue}', 'destroyIssue')->whereNumber(['project', 'issue'])->name('issues.destroy');
     });
+    Route::middleware('can:project.field.manage')->controller(ProjectQualityController::class)->group(function () {
+        Route::post('/{project}/qc', 'storeCheck')->whereNumber('project')->name('qc.store');
+        Route::patch('/{project}/qc/{check}/rework', 'completeRework')->whereNumber(['project', 'check'])->name('qc.rework');
+        Route::delete('/{project}/qc/{check}', 'destroyCheck')->whereNumber(['project', 'check'])->name('qc.destroy');
+    });
     Route::post('/{project}/employees', 'assignEmployee')->middleware('can:hris.employee.manage')->whereNumber('project')->name('employees.assign');
     Route::delete('/{project}/employees/{employee}', 'releaseEmployee')->middleware('can:hris.employee.manage')->whereNumber(['project', 'employee'])->name('employees.release');
     Route::post('/{project}/assets', 'assignAsset')->middleware('can:asset.projects.manage')->whereNumber('project')->name('assets.assign');
@@ -69,6 +91,9 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::post('/{project}/spk', [ProjectWorkOrderController::class, 'store'])->whereNumber('project')->middleware('can:project.manage')->name('work-orders.store');
         Route::get('/{project}/spk/{order}/download', [ProjectWorkOrderController::class, 'download'])->whereNumber(['project', 'order'])->name('work-orders.download');
         Route::get('/{project}/contracts/{contract}/download', [ProjectContractController::class, 'download'])->whereNumber(['project', 'contract'])->name('contracts.download');
+        Route::get('/{project}/documents/{document}/download', [ProjectDocumentController::class, 'download'])->whereNumber(['project', 'document'])->name('documents.download');
+        Route::post('/{project}/documents', [ProjectDocumentController::class, 'store'])->whereNumber('project')->middleware('can:project.manage')->name('documents.store');
+        Route::delete('/{project}/documents/{document}', [ProjectDocumentController::class, 'destroy'])->whereNumber(['project', 'document'])->middleware('can:project.manage')->name('documents.destroy');
         Route::middleware('can:project.manage')->controller(ProjectContractController::class)->group(function () {
             Route::post('/{project}/contracts', 'store')->whereNumber('project')->name('contracts.store');
             Route::delete('/{project}/contracts/{contract}', 'destroy')->whereNumber(['project', 'contract'])->name('contracts.destroy');

@@ -14,6 +14,7 @@
     $canAssets = $assetActive && $user->can('asset.view');
     $canAccounting = $accountingActive && $user->can('accounting.view');
     $canReport = $reportActive && $user->can('report.access');
+    $canManage = $user->can('project.manage');
 
     $link = fn (bool $allowed, string $label, string $route, array $params = []) => $allowed ? [$label, route($route, $params)] : null;
 
@@ -62,6 +63,12 @@
                     'title' => 'Jadwalkan & unggah SPK',
                     'text' => 'Atur Milestone, Timeline, Gantt Chart, Kalender, dan unggah SPK di tab Kontrak & SPK.',
                     'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Opname, QC & BAST',
+                    'text' => 'Opname progres bersama client, catat QC dan rework, lalu cetak BA progres dan BAST di tab Kualitas & BAST.',
+                    'link' => ['Alur kualitas', route('project.guide', ['p' => 'quality'])],
                 ],
                 [
                     'lane' => 'finance',
@@ -179,6 +186,53 @@
             ],
             'notes' => [
                 'Perubahan catatan Bonus WO pada periode berstatus terbuka akan menandai periode perlu dihitung ulang sebelum disetujui.',
+            ],
+        ],
+        'quality' => [
+            'title' => 'Kualitas & Serah Terima',
+            'summary' => 'Dari volume lapangan menjadi opname yang disetujui client, QC dengan rework, hingga BA progres, BAST, dan arsip dokumen.',
+            'lanes' => ['field' => 'Lapangan', 'project' => 'Project', 'client' => 'Client'],
+            'steps' => [
+                [
+                    'lane' => 'field',
+                    'title' => 'Lapor progres harian',
+                    'text' => 'Volume terpasang per pekerjaan dicatat dengan foto dan lokasi di tab Lapangan.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'field',
+                    'title' => 'Catat QC & rework',
+                    'text' => 'Periksa hasil WO atau area memakai checklist. Butir tidak sesuai menjadi rework sampai ditandai selesai.',
+                    'link' => $canManage ? ['Checklist QC', route('project.settings.qc')] : null,
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Buat & verifikasi opname',
+                    'text' => 'Opname mengambil volume laporan sampai akhir periode. Tim memeriksa lalu memverifikasi volumenya.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'client',
+                    'title' => 'Persetujuan client',
+                    'text' => 'Volume hasil opname bersama dicatat beserta nama wakil client dan tanggal persetujuan.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Cetak BA progres & BAST',
+                    'text' => 'BA progres dibuat dari opname yang disetujui. BAST I dan II dibuat saat serah terima dan akhir pemeliharaan.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Arsipkan dokumen',
+                    'text' => 'Unggah BA bertanda tangan, as-built drawing, laporan, dan perizinan di tab Kontrak & SPK.',
+                    'link' => null,
+                ],
+            ],
+            'notes' => [
+                'Progres yang disetujui client tampil di Overview Project dan menjadi dasar penagihan termin.',
+                'Opname yang sudah disetujui tidak bisa dihapus.',
             ],
         ],
         'finance' => [

@@ -12,6 +12,7 @@ use App\Services\InventoryAccess;
 use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectFieldWork;
+use App\Services\ProjectQuality;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectTemplates;
 use Illuminate\Database\Query\Builder;
@@ -101,11 +102,11 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
-        $tabs = ['overview' => 'Overview', 'milestones' => 'Milestone', 'timeline' => 'Timeline', 'gantt' => 'Gantt Chart', 'calendar' => 'Kalender', 'work' => 'Pekerjaan', 'field' => 'Lapangan'];
+        $tabs = ['overview' => 'Overview', 'milestones' => 'Milestone', 'timeline' => 'Timeline', 'gantt' => 'Gantt Chart', 'calendar' => 'Kalender', 'work' => 'Pekerjaan', 'field' => 'Lapangan', 'quality' => 'Kualitas & BAST'];
         if ($access['employees']) {
             $tabs['employees'] = 'Tim';
         }
@@ -200,6 +201,7 @@ class ProjectController extends Controller
             $data['teamSummary'] = $this->teams($project);
         }
         $data += $field->tabData($request, $project, $tab, $access);
+        $data += $quality->tabData($request, $project, $tab, $access);
 
         return view('project::show', $data);
     }

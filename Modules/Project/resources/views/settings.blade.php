@@ -14,6 +14,7 @@
         @foreach (ProjectSettingsController::SECTIONS as $key => [$name])
             <a class="tab" href="{{ route('project.settings', $key) }}" @if ($section === $key) aria-current="page" @endif>{{ $name }}</a>
         @endforeach
+        <a class="tab" href="{{ route('project.settings.qc') }}">Checklist QC</a>
     </nav>
 
     <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">

@@ -11,7 +11,7 @@ class ModuleDemoCleanup
 {
     public const MODULES = ['hris' => 'HRIS', 'asset' => 'Aset', 'accounting' => 'Accounting', 'project' => 'Project'];
 
-    private const PROJECT_DEPENDENCIES = ['assets', 'asset_transactions', 'asset_transaction_lines', 'accounting_documents', 'accounting_journals', 'accounting_budgets', 'project_work_orders', 'project_contracts', 'project_field_orders', 'project_daily_reports', 'project_bonus_schemes', 'payroll_project_wo_schemes', 'payroll_project_wo_entries'];
+    private const PROJECT_DEPENDENCIES = ['assets', 'asset_transactions', 'asset_transaction_lines', 'accounting_documents', 'accounting_journals', 'accounting_budgets', 'project_work_orders', 'project_contracts', 'project_documents', 'project_field_orders', 'project_daily_reports', 'project_bonus_schemes', 'payroll_project_wo_schemes', 'payroll_project_wo_entries'];
 
     public function __construct(private readonly DemoDataCleaner $hris) {}
 
