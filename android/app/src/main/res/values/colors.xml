@@ -57,17 +57,15 @@
     <color name="primary_ink">#FFFFFF</color>
     <color name="ripple">#2E3B6FE0</color>
     <color name="launcher_bg">#141237</color>
-    <!-- Glass: kartu tembus pandang di atas latar aurora, kilau putih di atas, bibir putih dan garis bayangan tipis. -->
+    <!-- Glass: kartu tembus pandang di atas latar polos, kilau putih di atas, bibir putih dan garis bayangan tipis. -->
     <color name="glass_top">#D9FFFFFF</color>
     <color name="glass_inner">#73FFFFFF</color>
     <color name="glass_shade">#1F152443</color>
     <color name="glass_dock">#C7FFFFFF</color>
-    <color name="canvas">#EDF1F9</color>
-    <color name="aurora_1">#733B6FE0</color>
-    <color name="aurora_2">#59A78BFA</color>
-    <color name="aurora_3">#4D38BDF8</color>
+    <color name="canvas">#F3F4F6</color>
     <color name="swipe_start">#F23B6FE0</color>
     <color name="swipe_end">#E6648CF2</color>
     <color name="swipe_rim">#73FFFFFF</color>
     <color name="swipe_progress">#40FFFFFF</color>
+    <color name="glass_bar">#DBFFFFFF</color>
 </resources>

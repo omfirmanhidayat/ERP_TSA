@@ -137,7 +137,7 @@ fun Context.shape(fill: Int, border: Int? = null, radius: Int = 8): GradientDraw
 }
 
 /**
- * A glass surface over the aurora background: a translucent fill that is brighter at the top like a sheen, a white
+ * A glass surface over the plain background: a translucent fill that is brighter at the top like a sheen, a white
  * rim just inside the edge, and a faint shade line outside it so the card still reads on a pale part of the sky.
  */
 fun Context.glass(radius: Int = CARD, fill: Int = R.color.glass, top: Int = R.color.glass_top): Drawable {
@@ -176,7 +176,7 @@ fun View.onTap(action: () -> Unit) {
     setOnClickListener { action() }
 }
 
-/** A glass card: translucent white over the aurora with a white rim (smoked glass with a white hairline at night). */
+/** A glass card: translucent white over the plain canvas with a white rim (smoked glass with a white hairline at night). */
 fun Context.panel(build: LinearLayout.() -> Unit): LinearLayout = column {
     background = glass(CARD)
     clipToOutline = true

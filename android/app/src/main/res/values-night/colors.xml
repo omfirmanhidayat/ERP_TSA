@@ -50,12 +50,10 @@
     <color name="glass_inner">#12FFFFFF</color>
     <color name="glass_shade">#80000000</color>
     <color name="glass_dock">#D914171D</color>
-    <color name="canvas">#07080C</color>
-    <color name="aurora_1">#593B6FE0</color>
-    <color name="aurora_2">#407C3AED</color>
-    <color name="aurora_3">#2E0EA5E9</color>
+    <color name="canvas">#0A0A0A</color>
     <color name="swipe_start">#E62F5FC9</color>
     <color name="swipe_end">#CC4A74E0</color>
     <color name="swipe_rim">#33FFFFFF</color>
     <color name="swipe_progress">#33FFFFFF</color>
+    <color name="glass_bar">#DB14171D</color>
 </resources>

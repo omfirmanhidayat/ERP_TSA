@@ -133,6 +133,10 @@ abstract class Screen(protected val app: MainActivity, open val title: String) {
     /** Full-screen pages, such as a chat, cover the bottom navigation. */
     open val hidesNavigation: Boolean = false
 
+    /** A control the page floats just above the navbar, outside its scrolling content, or null. */
+    open val floating: View?
+        get() = null
+
     open fun onShow() = load()
 
     open fun onHide() = Unit
@@ -161,12 +165,7 @@ abstract class Screen(protected val app: MainActivity, open val title: String) {
             }
             result.onSuccess { data ->
                 filled = true
-                val paint = { redraw { draw(data) } }
-                if (holdRedraw) {
-                    held = paint
-                } else {
-                    paint()
-                }
+                redraw { draw(data) }
             }.onFailure {
                 if (filled) {
                     app.toast(it.message ?: "")
@@ -175,17 +174,6 @@ abstract class Screen(protected val app: MainActivity, open val title: String) {
                 }
             }
         }
-    }
-
-    /** True while a gesture on the page must not be cut off by a redraw, such as sliding the attendance thumb. */
-    protected open val holdRedraw: Boolean
-        get() = false
-
-    private var held: (() -> Unit)? = null
-
-    /** Draw the answer that arrived while [holdRedraw] was true. */
-    protected fun releaseRedraw() {
-        held?.also { held = null }?.invoke()
     }
 
     protected fun redraw(draw: () -> Unit) {

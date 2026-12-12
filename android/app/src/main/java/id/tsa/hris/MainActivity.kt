@@ -12,6 +12,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
@@ -61,7 +62,7 @@ class MainActivity : Activity() {
     }
     private val hideBubble = Runnable { bubbles.removeAllViews() }
 
-    private lateinit var root: LinearLayout
+    private lateinit var root: FrameLayout
     private lateinit var bubbles: FrameLayout
     private lateinit var header: LinearLayout
     private lateinit var body: FrameLayout
@@ -69,6 +70,9 @@ class MainActivity : Activity() {
     private lateinit var dockIndicator: View
     private lateinit var navigation: LinearLayout
     private lateinit var chatFab: FrameLayout
+
+    /** What the current page floats just above the navbar, such as the attendance slider on Beranda. */
+    private lateinit var accessory: FrameLayout
     private var lastAnimatedTab: Tab? = null
 
     override fun attachBaseContext(base: Context) {
@@ -383,9 +387,11 @@ class MainActivity : Activity() {
     private fun display(screen: Screen) {
         body.removeAllViews()
         body.addView(screen.view, FrameLayout.LayoutParams(FULL, FULL))
-        (screen.view as? RubberBandScrollView)?.apply {
-            clipToPadding = false
-            setPadding(0, 0, 0, if (screen.hidesNavigation) 0 else dp(156))
+        (screen.view as? RubberBandScrollView)?.clipToPadding = false
+        accessory.removeAllViews()
+        screen.floating?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            accessory.addView(it, FrameLayout.LayoutParams(FULL, WRAP))
         }
         drawHeader(screen)
         drawNavigation()
@@ -406,14 +412,26 @@ class MainActivity : Activity() {
     }
 
     private fun buildFrame() {
-        // Header + full-bleed content behind the Instagram-style floating capsule dock & floating bottom-right Chat FAB.
+        // Full-bleed content that scrolls under a floating glass top bar and a floating glass dock, with the Chat FAB
+        // bottom-right and, on Beranda, the attendance slider just above the dock.
         Fonts.context = applicationContext
-        // No fill: the header sits on the aurora like the rest of the glass design.
-        header = row()
+        header = row {
+            background = glass(26, R.color.glass_bar)
+            elevation = dp(4).toFloat()
+            minimumHeight = dp(56)
+            // The page's top spacing follows the bar's height, which changes with the name and job title.
+            addOnLayoutChangeListener { _, _, _, _, bottom, _, _, _, oldBottom -> if (bottom != oldBottom) post { insetScreen() } }
+        }
         body = FrameLayout(this)
-        root = column {
-            put(header)
-            put(body, height = 0, weight = 1f)
+        root = FrameLayout(this).apply {
+            clipChildren = false
+            addView(body, FrameLayout.LayoutParams(FULL, FULL))
+            addView(header, FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP))
+        }
+        accessory = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom -> if (bottom - top != oldBottom - oldTop) post { fit() } }
         }
         dockIndicator = View(this).apply {
             background = GradientDrawable().apply {
@@ -447,6 +465,10 @@ class MainActivity : Activity() {
                 leftMargin = dp(16)
                 rightMargin = dp(16)
             })
+            addView(accessory, FrameLayout.LayoutParams(FULL, WRAP, Gravity.BOTTOM).apply {
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+            })
             addView(chatFab, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.BOTTOM or Gravity.END).apply {
                 rightMargin = dp(16)
             })
@@ -472,29 +494,63 @@ class MainActivity : Activity() {
     /** Keep clear of the system bars, float the dock cleanly above the gesture bar, and hide it under the keyboard. */
     private fun fit() {
         val typing = keyboard > bars.bottom
-        header.setPadding(bars.left, bars.top, bars.right, 0)
+        (header.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = bars.top + dp(8)
+            lp.leftMargin = bars.left + dp(12)
+            lp.rightMargin = bars.right + dp(12)
+            header.layoutParams = lp
+        }
         val covered = tabs.isEmpty() || screens.lastOrNull()?.hidesNavigation == true
         val showDock = !covered && !typing
         val dockVisibility = if (showDock) View.VISIBLE else View.GONE
         dockFrame.visibility = dockVisibility
         chatFab.visibility = dockVisibility
+        accessory.visibility = if (showDock && accessory.childCount > 0) View.VISIBLE else View.GONE
         (dockFrame.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.leftMargin = bars.left + dp(16)
             lp.rightMargin = bars.right + dp(16)
             lp.bottomMargin = bars.bottom + dp(12)
             dockFrame.layoutParams = lp
         }
+        val aboveDock = bars.bottom + dp(12 + 62 + 10)
+        (accessory.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.leftMargin = bars.left + dp(16)
+            lp.rightMargin = bars.right + dp(16)
+            lp.bottomMargin = aboveDock
+            accessory.layoutParams = lp
+        }
         (chatFab.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.rightMargin = bars.right + dp(16)
-            lp.bottomMargin = bars.bottom + dp(86)
+            lp.bottomMargin = if (floatingHeight() > 0) aboveDock + floatingHeight() + dp(10) else bars.bottom + dp(86)
             chatFab.layoutParams = lp
         }
         root.setPadding(0, 0, 0, if (typing) keyboard else 0)
+        insetScreen()
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, root).apply {
             isAppearanceLightStatusBars = !night
             isAppearanceLightNavigationBars = !night
         }
+    }
+
+    /** Height of what floats above the dock now, or 0 when nothing does. */
+    private fun floatingHeight(): Int = if (accessory.visibility == View.VISIBLE) accessory.height else 0
+
+    /**
+     * Room for the floating bars. A scrolling page keeps it as padding inside the scroll, so its cards slide under the
+     * glass bars; any other page is simply placed below the top bar.
+     */
+    private fun insetScreen() {
+        val screen = screens.lastOrNull() ?: return
+        val top = header.bottom + dp(6)
+        val scroll = screen.view as? RubberBandScrollView
+        if (scroll == null) {
+            body.setPadding(0, top, 0, 0)
+            return
+        }
+        body.setPadding(0, 0, 0, 0)
+        val floating = floatingHeight()
+        scroll.setPadding(0, top, 0, if (screen.hidesNavigation) 0 else dp(156) + if (floating > 0) floating + dp(10) else 0)
     }
 
     private fun drawHeader(screen: Screen) {

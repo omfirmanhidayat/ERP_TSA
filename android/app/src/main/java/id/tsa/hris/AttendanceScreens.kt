@@ -10,7 +10,6 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,8 +20,9 @@ import java.time.LocalTime
 import java.time.YearMonth
 
 /**
- * Glass Beranda: the slide-to-punch control with its GPS status first, then greeting & live clock strip, the
- * attendance hero card with today's times, fluid monthly metrics, quick shortcuts, team ring, and 7-day hours chart.
+ * Glass Beranda: greeting & live clock strip, the attendance hero card with today's times, fluid monthly metrics,
+ * quick shortcuts, team ring, and 7-day hours chart. The slide-to-punch control with its GPS status floats in a glass
+ * card just above the navbar, so it stays in reach of the thumb wherever the page is scrolled.
  */
 class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private val position = Position(app) { showPosition() }
@@ -37,24 +37,32 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
     private val statusIcon = app.icon(R.drawable.ic_pin, R.color.muted)
     private val place = app.label("", 13.5f, color = R.color.ink).apply {
-        maxLines = 3
+        maxLines = 2
     }
     private val statusBanner = app.row {
         gravity = Gravity.CENTER_VERTICAL
-        pad(12, 10)
+        pad(12, 8)
         background = app.shape(R.color.glass_inner, R.color.glass_edge, 14)
         put(statusIcon, 18, 18)
         fill(place, start = 10)
     }
     private val button = SwipeAction(app, "Absen masuk") { next?.invoke() }
 
-    /** A reload that lands while the thumb is being slid waits, so the drag is never cut off. */
-    override val holdRedraw: Boolean
-        get() = button.dragging
+    /** Where the phone is and the slider, kept across reloads so a redraw never cuts off a slide. */
+    private val punchPanel = app.column {
+        background = app.glass(24, R.color.glass_bar)
+        elevation = app.dp(6).toFloat()
+        pad(10, 10)
+        put(statusBanner)
+        put(button, top = 8)
+        visibility = View.GONE
+    }
+
+    override val floating: View
+        get() = punchPanel
 
     init {
         app.files.orphan = { sendPhoto(it) }
-        button.settled = { releaseRedraw() }
     }
 
     override fun onShow() {
@@ -87,12 +95,8 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
         action = null
         today?.let { prepare(it) }
-        statusBanner.detachFromParent()
-        button.detachFromParent()
-        if (action != null) {
-            punchCard()
-        }
-        val liveClock = heroHeader(dateTitle, shift, top = if (action != null) 14 else 2)
+        punchPanel.visibility = if (action != null) View.VISIBLE else View.GONE
+        val liveClock = heroHeader(dateTitle, shift, top = 2)
         if (today != null) {
             clock(today, liveClock)
         } else {
@@ -128,19 +132,6 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
             fresh = false
             content.rise()
         }
-    }
-
-    /**
-     * The slide-to-punch control first thing on Beranda, in its own glass card with where the phone is under it, so
-     * checking in is the first thing in reach when the app opens.
-     */
-    private fun punchCard() {
-        content.put(app.column {
-            background = app.glass(24)
-            pad(10, 10)
-            put(button)
-            put(statusBanner, top = 10)
-        }, top = 2)
     }
 
     /** Dynamic greeting, readable date headline, optional shift pill, and live ticking clock pill. */
@@ -230,7 +221,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
             content.put(app.row {
                 if (away > 0) {
                     fill(app.row {
-                        background = app.shape(R.color.glass, R.color.glass_edge, 12)
+                        background = app.glass(12)
                         pad(12, 9)
                         put(app.icon(R.drawable.ic_door, R.color.fiber_dark), 15, 15)
                         fill(app.label("Cuti / Izin", 12.5f, color = R.color.muted), start = 7)
@@ -243,7 +234,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
                         background = app.shape(R.color.danger_soft, R.color.glass_edge, 12)
                         pad(12, 9)
                         put(app.icon(R.drawable.ic_warn, R.color.danger), 15, 15)
-                        fill(app.label("Tanpa ket.", 12.5f, color = R.color.danger), start = 7)
+                        fill(app.label("Tanpa keterangan", 12.5f, color = R.color.danger), start = 7)
                         put(app.label("$absent hr", 13f, Weight.SEMIBOLD, R.color.danger), WRAP, start = 6)
                         onTap { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } }
                     }, start = if (away > 0) 10 else 0)
@@ -476,10 +467,6 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
     private fun buttonText(): String = if (action == "check-out") "Absen pulang" else "Absen masuk"
 
-    private fun View.detachFromParent() {
-        (parent as? ViewGroup)?.removeView(this)
-    }
-
     private fun styleBanner(tone: Tone?, iconRes: Int) {
         val bg = tone?.background ?: R.color.glass_inner
         val ink = tone?.ink ?: R.color.muted
@@ -613,7 +600,7 @@ class AttendanceScreen(app: MainActivity) : Screen(app, "Kehadiran saya") {
                 Triple(totals.optInt("present").toString(), "Hadir", R.color.fiber),
                 Triple(totals.optInt("late").toString(), "Terlambat", R.color.amber_ink),
                 Triple(totals.optInt("away").toString(), "Cuti, izin", R.color.ink),
-                Triple(totals.optInt("absent").toString(), "Tanpa ket.", if (totals.optInt("absent") > 0) R.color.danger else R.color.ink),
+                Triple(totals.optInt("absent").toString(), "Tanpa keterangan", if (totals.optInt("absent") > 0) R.color.danger else R.color.ink),
             )))
         })
         val days = data.objects("data")
