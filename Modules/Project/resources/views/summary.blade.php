@@ -3,6 +3,25 @@
     $format = fn ($amount) => $amount / 1_000_000;
     $quote = $access['finance'] && $project->budget > 0 ? (int) round(100 * $expense / $project->budget) : null;
 @endphp
+<section class="panel mb-3" aria-label="Tahapan project">
+    <div class="panel-head"><h2 class="panel-title">Tahapan project</h2><span class="text-xs text-muted">Klik tahap untuk membukanya</span></div>
+    <ol @class(['grid gap-px bg-line-2 sm:grid-cols-2', 'lg:grid-cols-4' => count($stageCards) === 4, 'lg:grid-cols-5' => count($stageCards) === 5])>
+        @foreach ($stageCards as $card)
+            <li class="bg-surface">
+                <a href="{{ $page($card['tab']) }}" class="flex h-full flex-col gap-1.5 p-4 transition-colors hover:bg-mist/60">
+                    <span class="flex items-center gap-2">
+                        <span @class(['num inline-flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-bold', 'bg-ok-soft text-ok' => $card['state'] === 'done', 'bg-fiber-soft text-fiber-ink' => $card['state'] === 'active', 'bg-mist text-muted ring-1 ring-line-2' => $card['state'] === 'todo'])>
+                            @if ($card['state'] === 'done')<x-icon name="check" class="size-3.5" />@else{{ $loop->iteration }}@endif
+                        </span>
+                        <span class="text-sm font-semibold">{{ $card['label'] }}</span>
+                    </span>
+                    <span @class(['text-xs font-semibold', 'text-ok' => $card['state'] === 'done', 'text-fiber-ink' => $card['state'] === 'active', 'text-muted' => $card['state'] === 'todo'])>{{ \App\Services\ProjectStages::STATES[$card['state']] }}</span>
+                    <span class="text-xs text-muted">{{ $card['detail'] }}</span>
+                </a>
+            </li>
+        @endforeach
+    </ol>
+</section>
 <section class="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Ringkasan project">
     <x-stat label="Progres milestone" icon="check" suffix="%" :value="$progress" :href="$page('milestones')">
         {{ $done }} dari {{ $milestoneCount }} milestone

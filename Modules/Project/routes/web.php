@@ -18,7 +18,7 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
     Route::get('/', 'index')->name('index');
     Route::get('/projects', 'projects')->name('projects');
     Route::get('/guide', 'guide')->name('guide');
-    Route::middleware('can:accounting.view')->group(function () {
+    Route::middleware(['can:accounting.view', 'can:project.amounts.view'])->group(function () {
         Route::get('/rab', [ProjectRabController::class, 'index'])->name('rab.index');
         Route::put('/{project}/rab', [ProjectRabController::class, 'update'])->whereNumber('project')->name('rab.update');
     });

@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Services\AccountingAccess;
+use App\Services\AmountVisibility;
 use App\Services\AssetAccess;
 use App\Services\EmployeeRequestAccess;
 use App\Services\InventoryAccess;
@@ -35,7 +36,8 @@ class RoleSeeder extends Seeder
         $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
         $accountingViewOnly = ['accounting.view', ...AccountingAccess::VIEW_PERMISSIONS];
         $projects = ['project.view', 'project.manage', 'project.documents.view', 'project.field.manage'];
-        $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$inventory, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
+        $amounts = array_map(fn (string $module) => AmountVisibility::permission($module), array_keys(AmountVisibility::MODULES));
+        $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$inventory, ...$report, ...$amounts, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
         $added = [];
         foreach ($all as $name) {
@@ -76,6 +78,10 @@ class RoleSeeder extends Seeder
             }
             if (in_array($name, ['CEO', 'CTO', 'CFO', 'Finance'], true)) {
                 $permissions[] = 'project.documents.view';
+                array_push($permissions, ...$amounts);
+            }
+            if ($name === 'Warehouse') {
+                array_push($permissions, 'inventory.amounts.view', 'asset.amounts.view');
             }
             $inventoryPerms = match ($name) {
                 'Warehouse' => ['inventory.view', 'inventory.master.view', 'inventory.master.manage', 'inventory.transactions.view', 'inventory.transactions.manage', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view', 'inventory.settings.manage', 'inventory.scanner.use', 'inventory.scanner.approve'],

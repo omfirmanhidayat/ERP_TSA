@@ -37,7 +37,7 @@
                                 <td class="num text-right">{{ number_format($row['issued_qty'], 2, ',', '.') }}</td>
                                 <td class="num text-right text-ok">{{ number_format($row['returned_qty'], 2, ',', '.') }}</td>
                                 <td class="num text-right font-semibold">{{ number_format($row['net_qty'], 2, ',', '.') }}</td>
-                                <td class="num text-right whitespace-nowrap">Rp {{ number_format($row['net_cost'], 0, ',', '.') }}</td>
+                                <td class="num text-right whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['net_cost']) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="5" class="py-12! text-center text-muted">Belum ada pemakaian bertaut ke Project.</td></tr>
@@ -59,7 +59,7 @@
                                 <td class="num text-right">{{ number_format($row['issued_qty'], 2, ',', '.') }}</td>
                                 <td class="num text-right text-ok">{{ number_format($row['returned_qty'], 2, ',', '.') }}</td>
                                 <td class="num text-right font-semibold">{{ number_format($row['net_qty'], 2, ',', '.') }}</td>
-                                <td class="num text-right whitespace-nowrap">Rp {{ number_format($row['net_cost'], 0, ',', '.') }}</td>
+                                <td class="num text-right whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['net_cost']) }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="5" class="py-12! text-center text-muted">Belum ada pemakaian bertaut ke Teknisi.</td></tr>

@@ -1,6 +1,6 @@
 @php
     use App\Models\AssetCategory;
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $total = $preview->sum('amount');
     $canDecide = auth()->user()->can('asset.depreciation.post');
     $byCategory = $preview->groupBy(fn ($row) => $row['asset']->item->category->name)->map(fn ($rows) => $rows->sum('amount'))->sortDesc();

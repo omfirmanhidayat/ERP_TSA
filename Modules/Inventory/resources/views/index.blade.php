@@ -7,14 +7,14 @@
     $canReports = \App\Services\InventoryAccess::can($user, 'inventory.reports.view');
     $canReq = $canCreate || $canApprove;
 
-    $money = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
-    $short = fn ($value) => $value <= 0
+    $money = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
+    $short = fn ($value) => ! \App\Services\AmountVisibility::visible() ? 'Rp '.\App\Services\AmountVisibility::MASK : ($value <= 0
         ? 'Rp 0'
         : ($value >= 1_000_000_000
             ? 'Rp '.rtrim(rtrim(number_format($value / 1_000_000_000, 2, ',', '.'), '0'), ',').' M'
             : ($value >= 1_000_000
                 ? 'Rp '.rtrim(rtrim(number_format($value / 1_000_000, 1, ',', '.'), '0'), ',').' jt'
-                : 'Rp '.number_format($value / 1000, 0, ',', '.').' rb'));
+                : 'Rp '.number_format($value / 1000, 0, ',', '.').' rb')));
 
     $method = strtoupper($overview['valuation_method']);
     $altValuationLabel = $method === 'FIFO'

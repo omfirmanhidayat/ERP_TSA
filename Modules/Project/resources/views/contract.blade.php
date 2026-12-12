@@ -11,6 +11,17 @@
     $showInvoices = $termInvoices !== null;
     $openForm = $errors->any() ? old('_form') : null;
     $blankTerm = ['_method' => 'POST', 'term_id' => '', 'name' => '', 'percent' => '', 'retention_percent' => '0', 'requirement' => '', 'planned_on' => '', 'heading' => 'Tambah termin'];
+    $sections = [
+        'contracts' => ['Kontrak & addendum', $contracts->count(), 'Kontrak induk dengan addendum nilai atau waktu, beserta berkasnya.'],
+        'terms' => ['Termin', $terms->count(), 'Pembagian nilai kontrak untuk penagihan ke client'.($showInvoices ? '; invoice dibuat dan dibaca dari Accounting.' : '.')],
+        'spk' => ['SPK', $orders->total(), 'Surat perintah kerja dari pemberi pekerjaan.'],
+        'subcontracts' => ['Subkon & mandor', $subcontracts->count(), 'Pekerjaan yang diserahkan ke subkontraktor atau mandor'.($showInvoices ? '; tagihan dan pembayarannya dibaca dari Accounts Payable.' : '.')],
+        'documents' => ['Dokumen', $documents->count(), 'As-built drawing, berita acara bertanda tangan, perizinan, dan berkas lain.'],
+    ];
+    $section = request('tab') === 'spk' ? 'spk' : request()->string('section')->toString();
+    $section = isset($sections[$section]) ? $section : 'contracts';
+    $sectionLink = fn (string $name) => route('project.show', [$project, 'tab' => 'contract', 'section' => $name]);
+    $blankSubcontract = ['_method' => 'POST', 'subcontract_id' => '', 'number' => '', 'vendor' => '', 'scope' => '', 'signed_on' => today()->toDateString(), 'value' => '', 'retention_percent' => '0', 'status' => 'active', 'heading' => 'Tambah kontrak subkon'];
 @endphp
 <section class="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan kontrak">
     <x-stat label="Nilai kontrak" icon="wallet" prefix="Rp" :value="$contractValue" :order="0">{{ $contracts->where('kind', 'addendum')->count() }} addendum</x-stat>
@@ -21,13 +32,36 @@
     </x-stat>
 </section>
 
-<section class="panel mb-4">
-    <div class="panel-head">
-        <h2 class="panel-title">Kontrak & addendum</h2>
+<div class="panel">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line-2 pr-3">
+        <nav class="tabs border-0" aria-label="Bagian kontrak">
+            @foreach ($sections as $name => [$label, $count])
+                <a class="tab" href="{{ $sectionLink($name) }}" @if ($section === $name) aria-current="page" @endif>{{ $label }}<span class="num rounded-full bg-mist px-1.5 text-[11px] font-semibold text-muted">{{ $count }}</span></a>
+            @endforeach
+        </nav>
         @if ($canManage)
-            <button type="button" class="btn btn-primary" data-open="contract-dialog"><x-icon name="plus" class="size-4" />Tambah kontrak / addendum</button>
+            <details data-menu class="relative my-2">
+                <summary class="btn btn-primary"><x-icon name="plus" class="size-4" />Tambah<x-icon name="down" class="size-4" /></summary>
+                <div class="absolute right-0 z-20 mt-1 w-72 rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
+                    @foreach ([
+                        ['contract-dialog', null, null, 'Kontrak / addendum', 'Kontrak induk atau perubahan nilai dan waktu'],
+                        ['term-dialog', route('project.terms.store', $project), $blankTerm, 'Termin pembayaran', 'Porsi nilai kontrak yang ditagih'],
+                        ['spk-dialog', null, null, 'SPK', 'Unggah surat perintah kerja'],
+                        ['subcontract-dialog', route('project.subcontracts.store', $project), $blankSubcontract, 'Subkon / mandor', 'Kontrak pekerjaan ke pihak ketiga'],
+                        ['document-dialog', null, null, 'Dokumen project', 'As-built, BA, perizinan, dan lainnya'],
+                    ] as [$dialog, $action, $fill, $label, $hint])
+                        <button type="button" class="block w-full rounded-md px-3 py-2 text-left hover:bg-mist" data-open="{{ $dialog }}" @if ($action) data-action="{{ $action }}" data-fill="{{ json_encode($fill) }}" @endif>
+                            <span class="block text-[13px] font-semibold">{{ $label }}</span><span class="block text-xs text-muted">{{ $hint }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </details>
         @endif
     </div>
+    <p class="border-b border-line-2 px-4 py-2 text-xs text-muted">{{ $sections[$section][2] }}</p>
+    @error('subcontract')<p role="alert" class="border-b border-line-2 px-4 py-2.5 text-sm text-danger">{{ $message }}</p>@enderror
+
+    @if ($section === 'contracts')
     <div class="table-wrap"><table class="table">
         <thead><tr><th>Nomor</th><th>Tanggal</th><th class="text-right">Nilai</th><th>Selesai</th><th>Berkas</th>@if ($canManage)<th><span class="sr-only">Aksi</span></th>@endif</tr></thead>
         <tbody>
@@ -43,7 +77,7 @@
                     <td class="whitespace-nowrap">{{ $formatDate($contract->ends_on) }}</td>
                     <td>
                         @if ($contract->file_path)
-                            <a class="btn whitespace-nowrap" href="{{ route('project.contracts.download', [$project, $contract->id]) }}" title="{{ $contract->file_name }}"><x-icon name="download" class="size-4" />Unduh</a>
+                            <a class="link inline-flex max-w-48 items-center gap-1 text-sm" href="{{ route('project.contracts.download', [$project, $contract->id]) }}"><x-icon name="download" class="size-4 shrink-0" /><span class="truncate">{{ $contract->file_name }}</span></a>
                         @else
                             <span class="text-muted">—</span>
                         @endif
@@ -62,15 +96,7 @@
             @endforelse
         </tbody>
     </table></div>
-</section>
-
-<section class="panel mb-4">
-    <div class="panel-head">
-        <h2 class="panel-title">Termin pembayaran</h2>
-        @if ($canManage)
-            <button type="button" class="btn btn-primary" data-open="term-dialog" data-action="{{ route('project.terms.store', $project) }}" data-fill="{{ json_encode($blankTerm) }}"><x-icon name="plus" class="size-4" />Tambah termin</button>
-        @endif
-    </div>
+    @elseif ($section === 'terms')
     <div class="table-wrap"><table class="table">
         <thead><tr><th>Termin</th><th>Rencana tagih</th><th class="text-right">Porsi</th><th class="text-right">Nilai termin</th><th class="text-right">Retensi</th><th class="text-right">Ditagih bersih</th>@if ($showInvoices)<th>Invoice</th>@endif @if ($canManage)<th><span class="sr-only">Aksi</span></th>@endif</tr></thead>
         <tbody>
@@ -96,9 +122,9 @@
                     @endif
                     @if ($canManage)
                         <td>
-                            <div class="flex justify-end gap-2">
-                                <button type="button" class="btn" data-open="term-dialog" data-action="{{ route('project.terms.update', [$project, $term->id]) }}"
-                                    data-fill="{{ json_encode(['_method' => 'PUT', 'term_id' => $term->id, 'name' => $term->name, 'percent' => (float) $term->percent, 'retention_percent' => (float) $term->retention_percent, 'requirement' => $term->requirement, 'planned_on' => $term->planned_on, 'heading' => 'Ubah '.$term->name]) }}"><x-icon name="edit" class="size-4" />Ubah</button>
+                            <div class="flex justify-end gap-1">
+                                <button type="button" class="btn-icon" aria-label="Ubah {{ $term->name }}" data-open="term-dialog" data-action="{{ route('project.terms.update', [$project, $term->id]) }}"
+                                    data-fill="{{ json_encode(['_method' => 'PUT', 'term_id' => $term->id, 'name' => $term->name, 'percent' => (float) $term->percent, 'retention_percent' => (float) $term->retention_percent, 'requirement' => $term->requirement, 'planned_on' => $term->planned_on, 'heading' => 'Ubah '.$term->name]) }}"><x-icon name="edit" class="size-4" /></button>
                                 <form method="POST" action="{{ route('project.terms.destroy', [$project, $term->id]) }}" data-confirm="Hapus {{ $term->name }}?">
                                     @csrf @method('DELETE')
                                     <button class="btn-icon" aria-label="Hapus {{ $term->name }}"><x-icon name="trash" class="size-4" /></button>
@@ -126,7 +152,11 @@
     @if ($terms->isNotEmpty() && ! $contractValue)
         <p class="border-t border-line-2 px-4 py-3 text-sm text-muted">Nilai termin masih Rp 0 karena nilai kontrak belum diisi.</p>
     @endif
-</section>
+    @endif
+    @include('project::work-orders')
+    @include('project::subcontracts')
+    @include('project::documents')
+</div>
 
 @if ($canManage)
     <dialog id="contract-dialog" class="box max-w-xl" aria-label="Kontrak atau addendum" @if ($openForm === 'contract') data-autoopen @endif>

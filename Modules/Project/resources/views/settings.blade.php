@@ -2,7 +2,6 @@
     use App\Http\Controllers\ProjectSettingsController;
 
     $editing = $record->exists;
-    $title = $editing ? 'Ubah '.$label : 'Tambah '.$label;
 @endphp
 <x-layouts.app title="Pengaturan Project">
     <x-page-head title="Pengaturan Project">
@@ -17,67 +16,72 @@
         <a class="tab" href="{{ route('project.settings.qc') }}">Checklist QC</a>
     </nav>
 
-    <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]">
-        <section class="panel min-w-0 self-start">
-            <div class="panel-head"><h2 class="panel-title">Daftar {{ $label }}</h2></div>
-            <div class="table-wrap">
-                <table class="table">
-                    <thead><tr><th>{{ $label }}</th>@if ($section === 'types')<th>Kategori</th><th>Template jadwal</th>@endif<th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
-                    <tbody>
-                        @forelse ($records as $item)
-                            <tr>
-                                <td>
-                                    <strong>{{ $item->name }}</strong>
-                                    @if ($item->code && $item->code !== $item->name)
-                                        <span class="num block text-xs text-muted">{{ $item->code }}</span>
-                                    @endif
-                                </td>
-                                @if ($section === 'types')
-                                    <td>{{ \App\Models\ProjectType::CATEGORIES[$item->category] ?? '—' }}@if ($item->is_ftth)<span class="ml-1.5 rounded-full bg-fiber-soft px-1.5 text-[11px] font-semibold text-fiber-ink">FTTH</span>@endif</td>
-                                    <td><a class="link whitespace-nowrap" href="{{ route('project.settings.template', $item) }}">{{ (int) ($templateCounts[$item->id] ?? 0) }} baris · Atur</a></td>
+    @php
+        $blank = ['_method' => 'POST', 'record_id' => '', 'code' => '', 'name' => '', 'category' => '', 'is_ftth' => '0', 'is_active' => '1', 'heading' => 'Tambah '.$label];
+        $reopen = $errors->any() || $editing;
+        $recordId = $errors->any() ? old('record_id') : ($editing ? $record->id : null);
+    @endphp
+    <section class="panel min-w-0">
+        <div class="panel-head">
+            <h2 class="panel-title">Daftar {{ $label }}</h2>
+            <button type="button" class="btn btn-primary" data-open="setting-dialog" data-action="{{ route('project.settings.store', $section) }}" data-fill="{{ json_encode($blank) }}"><x-icon name="plus" class="size-4" />Tambah {{ $label }}</button>
+        </div>
+        <div class="table-wrap">
+            <table class="table">
+                <thead><tr><th>{{ $label }}</th>@if ($section === 'types')<th>Kategori</th><th>Template jadwal</th>@endif<th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                <tbody>
+                    @forelse ($records as $item)
+                        <tr>
+                            <td>
+                                <strong>{{ $item->name }}</strong>
+                                @if ($item->code && $item->code !== $item->name)
+                                    <span class="num block text-xs text-muted">{{ $item->code }}</span>
                                 @endif
-                                <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $item->is_active, 'bg-mist text-muted' => ! $item->is_active])>{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
-                                <td class="num text-right">{{ $item->projects_count }}</td>
-                                <td class="text-right">
-                                    <a class="btn" href="{{ route('project.settings', [$section, 'edit' => $item->id]).'#form-pengaturan' }}">
-                                        <x-icon name="edit" class="size-4" />Ubah
-                                    </a>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr><td colspan="{{ $section === 'types' ? 6 : 4 }}" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-            @if ($records->hasPages())<div class="border-t border-line-2 p-4">{{ $records->links() }}</div>@endif
-        </section>
+                            </td>
+                            @if ($section === 'types')
+                                <td>{{ \App\Models\ProjectType::CATEGORIES[$item->category] ?? '—' }}@if ($item->is_ftth)<span class="ml-1.5 rounded-full bg-fiber-soft px-1.5 text-[11px] font-semibold text-fiber-ink">FTTH</span>@endif</td>
+                                <td><a class="link whitespace-nowrap" href="{{ route('project.settings.template', $item) }}">{{ (int) ($templateCounts[$item->id] ?? 0) }} baris · Atur</a></td>
+                            @endif
+                            <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $item->is_active, 'bg-mist text-muted' => ! $item->is_active])>{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
+                            <td class="num text-right">{{ $item->projects_count }}</td>
+                            <td class="text-right">
+                                <button type="button" class="btn-icon" aria-label="Ubah {{ $item->name }}" data-open="setting-dialog" data-action="{{ route('project.settings.update', [$section, $item->id]) }}"
+                                    data-fill="{{ json_encode(['_method' => 'PUT', 'record_id' => $item->id, 'code' => $item->code, 'name' => $item->name, 'category' => $item->category ?? '', 'is_ftth' => (int) $item->is_ftth, 'is_active' => (int) $item->is_active, 'heading' => 'Ubah '.$item->name]) }}"><x-icon name="edit" class="size-4" /></button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="{{ $section === 'types' ? 6 : 4 }}" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        @if ($records->hasPages())<div class="border-t border-line-2 p-4">{{ $records->links() }}</div>@endif
+    </section>
 
-        <form id="form-pengaturan" method="POST" action="{{ $editing ? route('project.settings.update', [$section, $record->id]) : route('project.settings.store', $section) }}" class="panel min-w-0 self-start scroll-mt-16">
+    <dialog id="setting-dialog" class="box max-w-lg" aria-label="{{ $label }}" @if ($reopen) data-autoopen @endif>
+        <form method="POST" action="{{ $recordId ? route('project.settings.update', [$section, (int) $recordId]) : route('project.settings.store', $section) }}" class="p-4">
             @csrf
-            @if ($editing) @method('PUT') @endif
-            <div class="panel-head"><h2 class="panel-title">{{ $title }}</h2></div>
-            <div class="grid gap-4 p-4">
+            <input type="hidden" name="_method" value="{{ $recordId ? 'PUT' : 'POST' }}">
+            <input type="hidden" name="record_id" value="{{ $recordId }}">
+            <h2 class="text-base font-bold" data-text="heading">{{ $recordId ? 'Ubah '.$label : 'Tambah '.$label }}</h2>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <x-field name="code" :label="$section === 'clients' ? 'Kode client' : 'Kode jenis'">
                     <x-input name="code" :value="$record->code" maxlength="30" :placeholder="$section === 'clients' ? 'Contoh CLT-01' : 'Contoh IKR'" required />
                 </x-field>
-                <x-field name="name" :label="'Nama '.$label"><x-input name="name" :value="$record->name" maxlength="120" required /></x-field>
+                <x-field name="is_active" label="Status" hint="Data nonaktif tetap tampil pada Project yang sudah memakainya.">
+                    <x-select name="is_active" :options="[1 => 'Aktif', 0 => 'Nonaktif']" :value="(int) $record->is_active" required />
+                </x-field>
+                <x-field name="name" :label="'Nama '.$label" class="sm:col-span-2"><x-input name="name" :value="$record->name" maxlength="120" required /></x-field>
                 @if ($section === 'types')
-                    <x-field name="category" label="Kategori" optional hint="Deployment, maintenance, atau dismantle. Dipakai untuk rekap WO dan laporan.">
+                    <x-field name="category" label="Kategori" optional hint="Dipakai untuk rekap WO dan laporan.">
                         <x-select name="category" :options="\App\Models\ProjectType::CATEGORIES" :value="$record->category" empty="Pilih kategori" />
                     </x-field>
-                    <x-field name="is_ftth" label="Jaringan FTTH" hint="Project berjenis ini menampilkan tab FTTH: homepass per cluster, ODC/ODP, dan peta jaringan.">
+                    <x-field name="is_ftth" label="Jaringan FTTH" hint="Menampilkan tab FTTH: homepass, ODC/ODP, dan peta.">
                         <x-select name="is_ftth" :options="[0 => 'Bukan FTTH', 1 => 'Project FTTH']" :value="(int) $record->is_ftth" required />
                     </x-field>
                 @endif
-                <x-field name="is_active" label="Status" hint="Data nonaktif tetap tampil pada Project yang sudah menggunakannya.">
-                    <x-select name="is_active" :options="[1 => 'Aktif', 0 => 'Nonaktif']" :value="(int) $record->is_active" required />
-                </x-field>
-                <div class="flex flex-wrap justify-end gap-2">
-                    @if ($editing)<a class="btn" href="{{ route('project.settings', $section) }}">Batal</a>@endif
-                    <button class="btn btn-primary"><x-icon name="check" class="size-4" />Simpan</button>
-                </div>
             </div>
+            <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary"><x-icon name="check" class="size-4" />Simpan</button></div>
         </form>
-    </div>
+    </dialog>
 </x-layouts.app>

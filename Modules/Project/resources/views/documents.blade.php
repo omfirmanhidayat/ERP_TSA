@@ -5,16 +5,7 @@
     $canUpload = auth()->user()->can('project.manage');
     $documentErrors = $errors->hasAny(['category', 'title', 'document']) && old('_form') === 'document';
 @endphp
-<section id="dokumen" class="panel mt-4 scroll-mt-16">
-    <div class="panel-head">
-        <div>
-            <h2 class="panel-title">Dokumen project</h2>
-            <p class="text-xs text-muted">As-built drawing, laporan, berita acara bertanda tangan, perizinan, dan berkas lain. Kontrak dan SPK disimpan di bagian atas.</p>
-        </div>
-        @if ($canUpload)
-            <button type="button" class="btn btn-primary" data-open="document-dialog"><x-icon name="plus" class="size-4" />Unggah dokumen</button>
-        @endif
-    </div>
+@if ($section === 'documents')
     <div class="table-wrap"><table class="table">
         <thead><tr><th>Dokumen</th><th>Kategori</th><th>Diunggah</th><th><span class="sr-only">Aksi</span></th></tr></thead>
         <tbody>
@@ -38,7 +29,7 @@
             @endforelse
         </tbody>
     </table></div>
-</section>
+@endif
 
 @if ($canUpload)
     <dialog id="document-dialog" class="box max-w-xl" aria-label="Unggah dokumen project" @if ($documentErrors) data-autoopen @endif>

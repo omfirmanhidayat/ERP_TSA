@@ -1,6 +1,6 @@
 @php
     $canEdit = auth()->user()->can('asset.items.manage');
-    $rupiah = fn ($value) => $value === null ? '–' : 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => $value === null ? '–' : \App\Services\AmountVisibility::rupiah($value);
     $blank = ['asset_category_id' => '', 'code' => '', 'name' => '', 'brand' => '', 'model' => '', 'unit' => 'unit', 'specification' => '', 'min_stock' => 0, 'default_cost' => '', 'is_requestable' => true, 'is_active' => true, 'heading' => 'Tambah item'];
     $editing = old('item_id');
 @endphp

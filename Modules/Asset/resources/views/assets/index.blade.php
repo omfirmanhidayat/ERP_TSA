@@ -1,6 +1,6 @@
 @php
     use App\Models\Asset;
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $statusOptions = ['held' => 'Masih dimiliki'] + Asset::STATUSES;
 @endphp
 <x-layouts.app title="Daftar aset">

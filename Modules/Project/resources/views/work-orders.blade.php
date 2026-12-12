@@ -18,11 +18,7 @@
         </form>
     </dialog>
 @endcan
-<section class="panel">
-    <div class="panel-head">
-        <h2 class="panel-title">Daftar SPK</h2>
-        @can('project.manage')<button type="button" class="btn btn-primary" data-open="spk-dialog"><x-icon name="plus" class="size-4" />Unggah SPK</button>@endcan
-    </div>
+@if ($section === 'spk')
     <div class="table-wrap">
         <table class="table">
             <thead><tr><th>Nomor dan judul</th><th>Tanggal</th><th>Pihak pemberi</th><th class="text-right">Nilai SPK</th><th>Berkas</th></tr></thead>
@@ -33,13 +29,13 @@
                         <td class="whitespace-nowrap">{{ \Carbon\CarbonImmutable::parse($order->issued_on)->translatedFormat('j M Y') }}</td>
                         <td>{{ $order->party ?? '—' }}</td>
                         <td class="num text-right whitespace-nowrap">{{ $order->amount === null ? '—' : $money($order->amount) }}</td>
-                        <td><a class="btn whitespace-nowrap" href="{{ route('project.work-orders.download', [$project, $order->id]) }}" title="{{ $order->file_name }}"><x-icon name="download" class="size-4" />Unduh SPK</a></td>
+                        <td><a class="link inline-flex max-w-48 items-center gap-1 text-sm" href="{{ route('project.work-orders.download', [$project, $order->id]) }}"><x-icon name="download" class="size-4 shrink-0" /><span class="truncate">{{ $order->file_name }}</span></a></td>
                     </tr>
                 @empty
-                    <tr><td colspan="5" class="text-muted">Belum ada SPK untuk project ini.</td></tr>
+                    <tr><td colspan="5" class="py-8! text-center text-muted">Belum ada SPK untuk project ini.</td></tr>
                 @endforelse
             </tbody>
         </table>
     </div>
-    @if ($orders->hasPages())<div class="p-4">{{ $orders->links() }}</div>@endif
-</section>
+    @if ($orders->hasPages())<div class="border-t border-line-2 px-4 py-3">{{ $orders->links() }}</div>@endif
+@endif

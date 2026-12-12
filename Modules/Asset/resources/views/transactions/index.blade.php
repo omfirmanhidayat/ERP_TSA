@@ -1,7 +1,7 @@
 @php
     use App\Services\AssetLedger;
     [$title, , $reasons] = AssetLedger::TYPES[$type];
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $meta = [
         'in' => 'Pembelian, hibah, mutasi dari cabang lain, dan barang yang kembali dari perbaikan atau peminjaman.',
         'out' => 'Mutasi ke cabang lain, kirim perbaikan, dipinjamkan, dijual, atau dihapuskan.',

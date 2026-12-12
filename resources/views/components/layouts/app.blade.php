@@ -157,7 +157,7 @@
             ],
             'Manajemen project' => [
                 ['Daftar Project', 'list', route('project.projects'), $is('project.projects', 'project.show', 'project.edit', 'project.create', 'project.milestones.edit'), true],
-                ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && app(App\Services\ModuleConnections::class)->linked('accounting', 'project')],
+                ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && $user->can('project.amounts.view') && app(App\Services\ModuleConnections::class)->linked('accounting', 'project')],
                 ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), true],
             ],
             'Pengaturan' => [
@@ -277,7 +277,6 @@
         @unless ($isChat)
         <button type="button" data-nav-toggle class="btn-icon shrink-0 lg:hidden" aria-label="Buka menu"><x-icon name="menu" /></button>
         @endunless
-        <button type="button" data-nav-collapse @class(['btn-icon hidden shrink-0', 'lg:inline-flex' => ! $isChat]) aria-label="Ciutkan menu" title="Ciutkan menu" aria-expanded="true"><x-icon name="sidebar" /></button>
         <a href="{{ $modules[$module][1] ?? route('hris.me') }}" class="shrink-0" aria-label="{{ $brand->company() }}"><x-brand-logo :height="28" class="max-w-24 sm:max-w-36" /></a>
         <span class="hidden h-5 w-px bg-line sm:block"></span>
         <details data-menu class="relative min-w-0">
@@ -357,6 +356,9 @@
     @unless ($isChat)
     <div data-nav-toggle class="fixed inset-0 z-30 hidden bg-navy/45 group-data-[nav-open]/root:block lg:hidden!"></div>
     <aside class="sidebar fixed top-0 bottom-0 left-0 z-40 flex w-64 -translate-x-full flex-col border-r border-line-2 bg-surface p-2.5 transition-[translate,width] group-data-[nav-open]/root:translate-x-0 lg:top-14 lg:bottom-2 lg:left-2 lg:z-20 lg:w-60 lg:translate-x-0 lg:rounded-2xl lg:border lg:shadow-lg lg:shadow-navy/5 lg:group-data-[nav-collapsed]/root:w-16 lg:group-data-[nav-collapsed]/root:px-2">
+        @unless ($isChat)
+            <button type="button" data-nav-collapse class="nav-collapse absolute top-5 -right-3 z-10 hidden size-6 items-center justify-center rounded-full border border-line bg-surface text-muted shadow-sm shadow-navy/10 hover:border-fiber/40 hover:text-fiber lg:inline-flex" aria-label="Ciutkan menu" title="Ciutkan menu" aria-expanded="true"><x-icon name="left" class="size-3.5 transition-transform" /></button>
+        @endunless
         <div class="nav-profile flex shrink-0 items-center gap-2.5 rounded-xl px-1.5 py-1.5">
             <span class="relative shrink-0">
                 @if ($user->employee)<x-avatar :employee="$user->employee" class="size-9!" />@else<span class="inline-flex size-9 items-center justify-center rounded-full bg-fiber-soft text-xs font-bold text-navy-2" aria-hidden="true">{{ Str::upper(Str::substr($user->name, 0, 2)) }}</span>@endif

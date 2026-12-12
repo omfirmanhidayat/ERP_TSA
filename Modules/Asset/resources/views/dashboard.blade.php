@@ -1,7 +1,7 @@
 @php
     use App\Models\Asset;
     use App\Services\AssetLedger;
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $short = fn ($value) => $value <= 0 ? '0' : ($value >= 1_000_000_000 ? rtrim(rtrim(number_format($value / 1_000_000_000, 2, ',', '.'), '0'), ',').' M' : ($value >= 1_000_000 ? rtrim(rtrim(number_format($value / 1_000_000, 1, ',', '.'), '0'), ',').' jt' : number_format($value / 1000, 0, ',', '.').' rb'));
     $heldKeys = Asset::HELD;
     $units = $statuses->sum();

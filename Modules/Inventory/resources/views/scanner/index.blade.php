@@ -1,5 +1,5 @@
 @php
-    $rupiah = fn ($v) => 'Rp '.number_format((float) $v, 0, ',', '.');
+    $rupiah = fn ($v) => \App\Services\AmountVisibility::rupiah($v);
     $statusBadge = fn (string $status) => match ($status) {
         'approved' => ['pill pill-ok', 'Disetujui'],
         'rejected' => ['pill pill-danger', 'Ditolak'],

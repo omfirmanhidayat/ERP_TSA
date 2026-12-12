@@ -57,6 +57,7 @@ document.addEventListener('click', (event) => {
     const opener = event.target.closest('[data-open]');
     if (opener) {
         const dialog = document.getElementById(opener.dataset.open);
+        opener.closest('details[data-menu]')?.removeAttribute('open');
         if (opener.dataset.action) $('form', dialog).action = opener.dataset.action;
         Object.entries(JSON.parse(opener.dataset.fill || '{}')).forEach(([name, value]) => {
             dialog.querySelectorAll(`[name="${name}"]`).forEach((field) => {
@@ -1197,7 +1198,7 @@ const ID_MONTHS = {
     sep: 8, september: 8, okt: 9, oktober: 9, nov: 10, november: 10, des: 11, desember: 11,
 };
 const sortCollator = new Intl.Collator('id-ID', { numeric: true, sensitivity: 'base' });
-const SORTABLE_MODULES = new Set(['inventory', 'hris', 'asset', 'report']);
+const SORTABLE_MODULES = new Set(['inventory', 'hris', 'asset', 'report', 'project']);
 
 const parseSortCell = (td) => {
     const raw = (td?.dataset?.sort ?? td?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -1264,12 +1265,27 @@ const setupTableSort = (root = document) => {
                         other.setAttribute('aria-sort', other === th ? nextDir : 'none');
                     }
                 });
-                const rows = [...tbody.rows];
-                const dataRows = rows.filter((row) => !(row.cells.length === 1 && row.cells[0].colSpan > 1));
-                const placeholderRows = rows.filter((row) => row.cells.length === 1 && row.cells[0].colSpan > 1);
-                if (dataRows.length < 2) return;
+                /* Baris judul kelompok (satu sel <th> selebar tabel) memecah tabel jadi kelompok yang diurutkan sendiri-sendiri */
+                const groups = [{ head: null, rows: [] }];
+                const placeholderRows = [];
+                [...tbody.rows].forEach((row) => {
+                    const single = row.cells.length === 1 && row.cells[0].colSpan > 1;
+                    if (single && row.cells[0].tagName === 'TH') groups.push({ head: row, rows: [] });
+                    else if (single) placeholderRows.push(row);
+                    else groups[groups.length - 1].rows.push(row);
+                });
+                if (groups.every((group) => group.rows.length < 2)) return;
 
-                const mapped = dataRows.map((row, idx) => ({
+                groups.forEach((group) => {
+                    if (group.head) tbody.appendChild(group.head);
+                    sortRows(group.rows).forEach((row) => tbody.appendChild(row));
+                });
+                placeholderRows.forEach((row) => tbody.appendChild(row));
+            };
+
+            const sortRows = (rows) => {
+                const nextDir = th.getAttribute('aria-sort');
+                const mapped = rows.map((row, idx) => ({
                     row,
                     idx,
                     parsed: parseSortCell(row.cells[colIndex]),
@@ -1287,8 +1303,7 @@ const setupTableSort = (root = document) => {
                     if (cmp === 0) return a.idx - b.idx;
                     return nextDir === 'ascending' ? cmp : -cmp;
                 });
-                mapped.forEach(({ row }) => tbody.appendChild(row));
-                placeholderRows.forEach((row) => tbody.appendChild(row));
+                return mapped.map(({ row }) => row);
             };
 
             th.addEventListener('click', sortColumn);

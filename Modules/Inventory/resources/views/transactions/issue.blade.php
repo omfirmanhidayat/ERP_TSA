@@ -1,6 +1,6 @@
 @php
     $canManage = \App\Services\InventoryAccess::can(auth()->user(), 'inventory.transactions.manage');
-    $rupiah = fn ($v) => 'Rp '.number_format((float) $v, 0, ',', '.');
+    $rupiah = fn ($v) => \App\Services\AmountVisibility::rupiah($v);
 @endphp
 <x-layouts.app title="Barang Keluar">
     <x-page-head title="Barang Keluar" meta="Keluarkan material dari gudang ke Project, Teknisi lapangan, atau Customer.">

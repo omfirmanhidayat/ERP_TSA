@@ -4,19 +4,8 @@
     $canManage = auth()->user()->can('project.manage');
     $showBills = $termInvoices !== null;
     $subcontractErrors = $errors->any() && old('_form') === 'subcontract';
-    $blankSubcontract = ['_method' => 'POST', 'subcontract_id' => '', 'number' => '', 'vendor' => '', 'scope' => '', 'signed_on' => today()->toDateString(), 'value' => '', 'retention_percent' => '0', 'status' => 'active', 'heading' => 'Tambah kontrak subkon'];
 @endphp
-<section id="subkon" class="panel mb-4 scroll-mt-16">
-    <div class="panel-head">
-        <div>
-            <h2 class="panel-title">Subkon & mandor</h2>
-            <p class="text-xs text-muted">Kontrak pekerjaan yang diserahkan ke subkontraktor atau mandor. {{ $showBills ? 'Tagihan dan pembayarannya dibaca dari Accounts Payable.' : '' }}</p>
-        </div>
-        @if ($canManage)
-            <button type="button" class="btn btn-primary" data-open="subcontract-dialog" data-action="{{ route('project.subcontracts.store', $project) }}" data-fill="{{ json_encode($blankSubcontract) }}"><x-icon name="plus" class="size-4" />Tambah subkon</button>
-        @endif
-    </div>
-    @error('subcontract')<p role="alert" class="border-b border-line-2 px-4 py-2.5 text-sm text-danger">{{ $message }}</p>@enderror
+@if ($section === 'subcontracts')
     <div class="table-wrap"><table class="table">
         <thead><tr><th>Subkon / mandor</th><th>Lingkup</th><th class="text-right">Nilai kontrak</th>@if ($showBills)<th class="text-right">Ditagih</th><th class="text-right">Dibayar</th><th class="text-right">Sisa kontrak</th>@endif<th><span class="sr-only">Aksi</span></th></tr></thead>
         <tbody>
@@ -65,7 +54,7 @@
             </tr></tfoot>
         @endif
     </table></div>
-</section>
+@endif
 
 @if ($canManage)
     <dialog id="subcontract-dialog" class="box max-w-xl" aria-label="Kontrak subkon" @if ($subcontractErrors) data-autoopen @endif>

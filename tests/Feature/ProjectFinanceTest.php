@@ -30,7 +30,7 @@ class ProjectFinanceTest extends TestCase
         $this->post(route('project.terms.store', $project), ['name' => 'Termin 1', 'percent' => 30, 'retention_percent' => 5])->assertSessionHasNoErrors();
         $term = DB::table('project_payment_terms')->value('id');
 
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertSee('Buat invoice')
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'terms']))->assertOk()->assertSee('Buat invoice')
             ->assertSee(route('accounting.create', ['invoicing', 'term' => $term]), false);
         $this->get(route('accounting.create', ['invoicing', 'term' => $term]))->assertOk()
             ->assertSee('name="project_payment_term_id" value="'.$term.'"', false)->assertSee('PT Telko')->assertSee('value="28500000"', false)->assertSee('retensi 5% ditahan');
@@ -45,15 +45,15 @@ class ProjectFinanceTest extends TestCase
 
         $document = DB::table('accounting_documents')->where('number', 'INV-001')->first();
         $this->assertSame($term, (int) $document->project_payment_term_id);
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertSee('INV-001')->assertSee('Draf')->assertDontSee('Buat invoice');
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'terms']))->assertOk()->assertSee('INV-001')->assertSee('Draf')->assertDontSee('Buat invoice');
 
         $this->post(route('accounting.documents.post', $document->id))->assertSessionHasNoErrors();
         $bank = DB::table('accounting_accounts')->where('code', '1110')->value('id');
         $this->post(route('accounting.documents.settle', $document->id), ['date' => '2026-12-09', 'account_id' => $bank, 'amount' => '10.000.000'])->assertSessionHasNoErrors();
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertSee('Dibayar sebagian')->assertSee('sisa Rp 18.500.000');
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'terms']))->assertOk()->assertSee('Dibayar sebagian')->assertSee('sisa Rp 18.500.000');
 
         app(ModuleConnections::class)->save([], array_values(array_diff(array_keys(ModuleConnections::LINKS), ['accounting_project'])));
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertDontSee('INV-001')->assertDontSee('Buat invoice');
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'terms']))->assertOk()->assertDontSee('INV-001')->assertDontSee('Buat invoice');
     }
 
     public function test_subcontract_bills_come_from_accounts_payable(): void
@@ -61,7 +61,7 @@ class ProjectFinanceTest extends TestCase
         $this->actingAs(User::factory()->create()->assignRole('Super Admin'));
         $project = Project::factory()->create();
         $subcontract = ['number' => 'SUB-01', 'vendor' => 'CV Mitra Fiber', 'scope' => 'Tarik kabel feeder', 'signed_on' => '2026-12-01', 'value' => '20.000.000', 'retention_percent' => 5, 'status' => 'active'];
-        $this->post(route('project.subcontracts.store', $project), $subcontract)->assertRedirect(route('project.show', [$project, 'tab' => 'contract']).'#subkon');
+        $this->post(route('project.subcontracts.store', $project), $subcontract)->assertRedirect(route('project.show', [$project, 'tab' => 'contract', 'section' => 'subcontracts']));
         $this->post(route('project.subcontracts.store', $project), $subcontract)->assertSessionHasErrors('number');
         $id = DB::table('project_subcontracts')->value('id');
         $this->assertSame(20_000_000, (int) DB::table('project_subcontracts')->value('value'));
@@ -73,7 +73,7 @@ class ProjectFinanceTest extends TestCase
         ])->assertSessionHasNoErrors();
         DB::table('accounting_documents')->where('number', 'TAG-01')->update(['posted_at' => now(), 'paid' => 3_000_000]);
 
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'subcontracts']))->assertOk()
             ->assertSee('CV Mitra Fiber')->assertSee('Rp 8.000.000')->assertSee('Utang Rp 5.000.000')->assertSee('Rp 12.000.000');
         $this->delete(route('project.subcontracts.destroy', [$project, $id]))->assertSessionHasErrors('subcontract');
     }

@@ -176,7 +176,7 @@ class ProjectFinanceController extends Controller
 
     private function toContracts(Project $project, string $status): RedirectResponse
     {
-        return redirect()->to(route('project.show', [$project, 'tab' => 'contract']).'#subkon')->with('status', $status);
+        return redirect()->route('project.show', [$project, 'tab' => 'contract', 'section' => 'subcontracts'])->with('status', $status);
     }
 
     private function toFunds(Project $project, string $status): RedirectResponse

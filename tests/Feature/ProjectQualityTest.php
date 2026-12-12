@@ -107,11 +107,11 @@ class ProjectQualityTest extends TestCase
         $this->post(route('project.documents.store', $project), ['category' => 'asbuilt', 'title' => 'As-built cluster A', 'document' => UploadedFile::fake()->create('virus.exe', 10)])
             ->assertSessionHasErrors('document');
         $this->post(route('project.documents.store', $project), ['category' => 'asbuilt', 'title' => 'As-built cluster A', 'document' => UploadedFile::fake()->create('asbuilt.pdf', 20, 'application/pdf')])
-            ->assertRedirect(route('project.show', [$project, 'tab' => 'contract']).'#dokumen');
+            ->assertRedirect(route('project.show', [$project, 'tab' => 'contract', 'section' => 'documents']));
         $document = DB::table('project_documents')->first();
         Storage::disk('local')->assertExists($document->file_path);
 
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertSee('As-built cluster A')->assertSee('As-built drawing');
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'documents']))->assertOk()->assertSee('As-built cluster A')->assertSee('As-built drawing');
         $this->get(route('project.documents.download', [$project, $document->id]))->assertOk()->assertDownload('asbuilt.pdf');
         $this->actingAs(User::factory()->create()->assignRole('HR Admin'))->get(route('project.documents.download', [$project, $document->id]))->assertForbidden();
 

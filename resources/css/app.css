@@ -549,6 +549,9 @@ img.logo-dark {
         :root[data-nav-collapsed] .sidebar .nav-profile {
             @apply justify-center px-0;
         }
+        :root[data-nav-collapsed] .sidebar .nav-collapse svg {
+            @apply rotate-180;
+        }
     }
 
     /* Panel samping dan dialog */

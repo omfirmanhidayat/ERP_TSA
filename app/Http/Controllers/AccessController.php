@@ -75,6 +75,11 @@ class AccessController extends Controller
             'project.documents.view' => ['Lihat Kontrak & SPK Project', 'Baca kontrak, addendum, termin, dan SPK, serta unduh berkasnya.'],
             'project.field.manage' => ['Catat Lapangan Project', 'Catat progres harian, Work Order, dan kendala lapangan pada project yang bisa dilihat.'],
         ],
+        'Nominal uang' => [
+            'project.amounts.view' => ['Lihat nominal Project', 'Nilai kontrak, termin, RAB, pagu, biaya, dana, subkon, dan profitabilitas project. Tanpa izin ini nominal tampil sebagai Rp •••, dan tab Keuangan serta RAB disembunyikan.'],
+            'inventory.amounts.view' => ['Lihat nominal Inventory', 'Harga barang, nilai stok, valuasi, nilai PO, dan biaya pemakaian. Tanpa izin ini nominal tampil sebagai Rp •••.'],
+            'asset.amounts.view' => ['Lihat nominal Aset', 'Harga perolehan, penyusutan, dan nilai buku, termasuk di unduhan Excel. Tanpa izin ini nominal tampil sebagai Rp •••.'],
+        ],
         'Accounting: overview & laporan' => AccountingAccess::OVERVIEW,
         'Accounting: buku besar' => AccountingAccess::LEDGER,
         'Accounting: utang, piutang & invoicing' => AccountingAccess::DOCUMENTS,

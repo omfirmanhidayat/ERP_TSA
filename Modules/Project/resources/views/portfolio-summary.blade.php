@@ -56,6 +56,30 @@
     </section>
 </div>
 
+
+@if (! empty($attention))
+    @php
+        $tones = ['fiber' => 'bg-fiber-soft text-fiber-ink', 'amber' => 'bg-amber-soft text-amber-ink', 'danger' => 'bg-danger/10 text-danger', 'muted' => 'bg-mist text-muted'];
+    @endphp
+    <section class="panel mb-3">
+        <div class="panel-head"><h2 class="panel-title">Perlu tindakan</h2><span class="text-xs text-muted">Project perencanaan dan berjalan</span></div>
+        <ul class="divide-y divide-line-2">
+            @foreach ($attention as $row)
+                <li class="flex flex-wrap items-center gap-3 px-4 py-3">
+                    <span class="num inline-flex h-7 min-w-7 items-center justify-center rounded-full px-2 text-sm font-bold {{ $tones[$row['tone']] }}">{{ $row['total'] }}</span>
+                    <span class="min-w-44 flex-1"><span class="block text-sm font-semibold">{{ $row['label'] }}</span><span class="block text-xs text-muted">{{ $row['hint'] }}</span></span>
+                    <span class="flex flex-wrap gap-1.5">
+                        @foreach ($row['projects'] as $item)
+                            <a class="rounded bg-mist px-2 py-0.5 text-xs font-semibold ring-1 ring-line-2 hover:bg-line-2" href="{{ route('project.show', [$item->project_id, ...$row['tab']]) }}" title="{{ $item->name }}">{{ $item->code }}@if ($item->total) · {{ $item->total }}@endif</a>
+                        @endforeach
+                        @if ($row['more'])<span class="self-center text-xs text-muted">+{{ $row['more'] }} project lain</span>@endif
+                    </span>
+                </li>
+            @endforeach
+        </ul>
+    </section>
+@endif
+
 @if ($access['finance'] || $access['employees'] || $access['assets'])
     <div @class(['mb-3 grid grid-cols-1 gap-3', 'xl:grid-cols-2' => $access['finance'] && ($access['employees'] || $access['assets'])])>
         @if ($access['finance'])

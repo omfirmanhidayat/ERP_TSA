@@ -4,7 +4,7 @@
     use App\Models\AssetCategory;
     use App\Models\Employee;
     use App\Services\AssetLedger;
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $branchNames = AssetBranch::pluck('name', 'id');
     $people = Employee::withTrashed()->whereIn('id', $history->flatMap(fn ($line) => [$line->employee_before_id, $line->employee_after_id])->filter()->unique())->pluck('full_name', 'id');
     $worn = $asset->acquisition_cost > 0 ? min(100, $asset->accumulated_depreciation / $asset->acquisition_cost * 100) : 0;

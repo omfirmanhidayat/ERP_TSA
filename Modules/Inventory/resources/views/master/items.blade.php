@@ -1,7 +1,7 @@
 @php
     $canManage = \App\Services\InventoryAccess::can(auth()->user(), 'inventory.master.manage');
     $editing = old('item_id');
-    $rupiah = fn ($v) => 'Rp '.number_format((float) $v, 0, ',', '.');
+    $rupiah = fn ($v) => \App\Services\AmountVisibility::rupiah($v);
     $blank = [
         '_method' => 'POST',
         'item_id' => '',

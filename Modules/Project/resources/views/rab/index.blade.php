@@ -1,7 +1,7 @@
 @php
     use App\Services\ProjectRab;
 
-    $money = fn ($value) => 'Rp '.number_format((int) $value, 0, ',', '.');
+    $money = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $categoryAccounts = collect(ProjectRab::DEFAULT_ACCOUNTS)->map(fn ($code) => $defaults[$code] ?? null)->filter();
     $tabs = ['estimate' => 'Simulasi RAB', 'comparison' => 'RAB vs Aktual'];
 @endphp

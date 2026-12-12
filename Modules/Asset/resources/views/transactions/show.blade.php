@@ -3,7 +3,7 @@
     use App\Models\AssetBranch;
     use App\Services\AssetLedger;
     [$typeLabel, , $reasons] = AssetLedger::TYPES[$transaction->type];
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $key = $transaction->type.'.'.$transaction->reason;
     $branchNames = AssetBranch::pluck('name', 'id');
     $heading = match (true) {

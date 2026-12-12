@@ -9,6 +9,7 @@ use App\Models\AssetBranch;
 use App\Models\AssetCategory;
 use App\Models\AssetTransactionLine;
 use App\Models\Project;
+use App\Services\AmountVisibility;
 use App\Services\AssetAccess;
 use App\Services\AssetLedger;
 use Illuminate\Database\Eloquent\Builder;
@@ -58,15 +59,16 @@ class AssetController extends Controller
     public function export(Request $request): BinaryFileResponse
     {
         Gate::authorize('asset.export');
+        $amounts = AmountVisibility::visible('asset');
         $rows = $this->filtered($request)->get()->map(fn (Asset $asset) => [
             $asset->asset_tag, $asset->item->name, $asset->item->category->name, trim($asset->item->brand.' '.$asset->item->model), $asset->serial_number ?? '',
             $asset->branch->name, $asset->statusLabel(), Asset::CONDITIONS[$asset->condition] ?? $asset->condition, $asset->holder?->full_name ?? '',
-            $asset->acquired_on->format('d/m/Y'), $asset->acquisition_cost, $asset->accumulated_depreciation, $asset->bookValue(), $asset->warranty_until?->format('d/m/Y') ?? '',
+            $asset->acquired_on->format('d/m/Y'), ...($amounts ? [$asset->acquisition_cost, $asset->accumulated_depreciation, $asset->bookValue()] : []), $asset->warranty_until?->format('d/m/Y') ?? '',
         ])->all();
 
         return Excel::download(new TableExport('Aset', [
             'Nomor aset', 'Barang', 'Kategori', 'Merek dan model', 'Nomor seri', 'Cabang', 'Status', 'Kondisi', 'Pemakai',
-            'Tanggal perolehan', 'Harga perolehan', 'Akumulasi penyusutan', 'Nilai buku', 'Garansi sampai',
+            'Tanggal perolehan', ...($amounts ? ['Harga perolehan', 'Akumulasi penyusutan', 'Nilai buku'] : []), 'Garansi sampai',
         ], $rows), 'aset-'.today()->format('Y-m-d').'.xlsx');
     }
 

@@ -1,6 +1,6 @@
 @php
     $canApprove = \App\Services\InventoryAccess::can(auth()->user(), 'inventory.requests.approve');
-    $rupiah = fn ($v) => 'Rp '.number_format((float) $v, 0, ',', '.');
+    $rupiah = fn ($v) => \App\Services\AmountVisibility::rupiah($v);
 @endphp
 <x-layouts.app title="Purchase Order (PO)">
     <x-page-head title="Purchase Order (PO)" meta="Terbitkan Purchase Order ke supplier (dari Purchase Request disetujui atau manual), setujui PO, dan lanjutkan ke Barang Masuk (GRN).">

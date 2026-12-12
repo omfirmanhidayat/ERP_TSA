@@ -70,6 +70,6 @@ class ProjectDocumentController extends Controller
 
     private function back(Project $project, string $status): RedirectResponse
     {
-        return redirect()->to(route('project.show', [$project, 'tab' => 'contract']).'#dokumen')->with('status', $status);
+        return redirect()->route('project.show', [$project, 'tab' => 'contract', 'section' => 'documents'])->with('status', $status);
     }
 }

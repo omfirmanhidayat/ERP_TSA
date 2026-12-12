@@ -17,6 +17,7 @@ use App\Services\ProjectFtth;
 use App\Services\ProjectQuality;
 use App\Services\ProjectReports;
 use App\Services\ProjectSchedule;
+use App\Services\ProjectStages;
 use App\Services\ProjectTemplates;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -29,6 +30,21 @@ use Illuminate\View\View;
 
 class ProjectController extends Controller
 {
+    /**
+     * The project page groups its tabs by the stage of a project they belong to, in the order the work happens.
+     *
+     * @var array<string, array{0: string, 1: list<string>}>
+     */
+    public const STAGES = [
+        'overview' => ['Ringkasan', ['overview']],
+        'contract' => ['Kontrak', ['contract']],
+        'plan' => ['Perencanaan', ['milestones', 'timeline', 'gantt', 'calendar', 'work']],
+        'execute' => ['Pelaksanaan', ['employees', 'assets', 'field', 'inventory', 'ftth']],
+        'quality' => ['Kualitas & Serah Terima', ['quality']],
+        'money' => ['Biaya & Dana', ['funds', 'finance']],
+        'report' => ['Laporan', ['report']],
+    ];
+
     private const NET_DEBIT = 'CAST(l.debit AS SIGNED) - CAST(l.credit AS SIGNED)';
 
     public function index(Request $request): View
@@ -52,6 +68,7 @@ class ProjectController extends Controller
             'title' => 'Overview Project',
             'recent' => true,
             ...compact('counts', 'today', 'agenda', 'team', 'assets', 'budget', 'expense'),
+            'attention' => app(ProjectStages::class)->attention($request->user()),
         ]);
     }
 
@@ -137,12 +154,17 @@ class ProjectController extends Controller
         $tab = $request->string('tab')->toString();
         $tab = $tab === 'spk' ? 'contract' : $tab;
         $tab = isset($tabs[$tab]) ? $tab : 'overview';
+        $stages = collect(self::STAGES)
+            ->map(fn (array $stage) => [$stage[0], collect($stage[1])->filter(fn (string $key) => isset($tabs[$key]))->mapWithKeys(fn (string $key) => [$key => $tabs[$key]])->all()])
+            ->filter(fn (array $stage) => $stage[1] !== []);
+        $stage = $stages->search(fn (array $group) => isset($group[1][$tab]));
         $milestones = $schedule->rows($project)->where('kind', 'milestone');
         $milestoneCount = (clone $milestones)->count();
         $done = (clone $milestones)->whereNotNull('completed_on')->count();
         $activeEmployees = $project->employees()->where('employment_status', 'active');
         $activeAssets = $project->assets()->whereIn('status', ['available', 'assigned']);
         $data = [
+            'stages' => $stages, 'stage' => $stage,
             'project' => $project, 'tabs' => $tabs, 'tab' => $tab, 'access' => $access,
             'teamCount' => $access['employees'] ? $activeEmployees->count() : null,
             'assetCount' => $access['assets'] ? $activeAssets->count() : null,
@@ -217,6 +239,9 @@ class ProjectController extends Controller
         $data += $finance->tabData($request, $project, $tab, $access);
         $data += $reports->tabData($request, $project, $tab, $access);
         $data += $ftth->tabData($project, $tab, $access);
+        if ($tab === 'overview') {
+            $data['stageCards'] = app(ProjectStages::class)->forProject($project, $request->user(), $data['fieldSummary'], $data['approvedProgress'] ?? null);
+        }
 
         return view('project::show', $data);
     }
@@ -251,7 +276,7 @@ class ProjectController extends Controller
         return [
             'employees' => $request->user()->can('hris.employee.view') && $connections->linked('hris', 'project'),
             'assets' => $request->user()->can('asset.view') && $connections->linked('asset', 'project'),
-            'finance' => $request->user()->can('accounting.view') && $connections->linked('accounting', 'project'),
+            'finance' => $request->user()->can('accounting.view') && $request->user()->can('project.amounts.view') && $connections->linked('accounting', 'project'),
             'materials' => InventoryAccess::can($request->user(), 'inventory.view') && $connections->linked('inventory', 'project'),
         ];
     }
@@ -363,8 +388,8 @@ class ProjectController extends Controller
             'starts_on' => ['required', 'date_format:Y-m-d'],
             'ends_on' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:starts_on'],
             'description' => ['nullable', 'string', 'max:3000'],
-            'budget' => $request->user()->can('accounting.view') ? ['sometimes', 'required', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
-            'contract_value' => $request->user()->can('project.documents.view') ? ['nullable', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
+            'budget' => $request->user()->can('accounting.view') && $request->user()->can('project.amounts.view') ? ['sometimes', 'required', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
+            'contract_value' => $request->user()->can('project.documents.view') && $request->user()->can('project.amounts.view') ? ['nullable', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
             'pic_employee_id' => $picRules,
         ], [], ['project_client_id' => 'Client', 'project_type_id' => 'Jenis Project', 'work_site_id' => 'Lokasi Kerja', 'work_site_ids' => 'Lokasi Project', 'work_site_ids.*' => 'Lokasi Project', 'contract_value' => 'Nilai kontrak', 'pic_employee_id' => 'PIC']);
 

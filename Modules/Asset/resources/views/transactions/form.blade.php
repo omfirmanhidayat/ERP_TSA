@@ -6,7 +6,7 @@
     $key = "{$type}.{$reason}";
     $new = $type === 'in' && in_array($reason, AssetLedger::NEW_UNITS, true);
     $reloads = $ledger->filtersByBranch($type, $reason);
-    $rupiah = fn ($value) => 'Rp '.number_format((float) $value, 0, ',', '.');
+    $rupiah = fn ($value) => \App\Services\AmountVisibility::rupiah($value);
     $branchOptions = $branches->mapWithKeys(fn ($branch) => [$branch->id => $branch->name.($branch->is_warehouse ? ' (gudang)' : '')])->all();
     $employeeOptions = $employees->mapWithKeys(fn ($employee) => [$employee->id => $employee->full_name.' ('.$employee->employee_number.')'])->all();
     $branchLabel = match (true) {

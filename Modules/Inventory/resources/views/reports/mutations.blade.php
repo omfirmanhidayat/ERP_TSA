@@ -26,7 +26,7 @@
                             <td class="num text-right text-ok">+{{ number_format($row['in_qty'], 2, ',', '.') }}</td>
                             <td class="num text-right text-danger">-{{ number_format($row['out_qty'], 2, ',', '.') }}</td>
                             <td class="num text-right font-semibold">{{ number_format($row['closing_qty'], 2, ',', '.') }}</td>
-                            <td class="num text-right whitespace-nowrap">Rp {{ number_format($row['est_value'], 0, ',', '.') }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['est_value']) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="7" class="py-12! text-center text-muted">Tidak ada mutasi stok pada periode ini.</td></tr>

@@ -35,7 +35,7 @@ class ProjectContractTeamTest extends TestCase
         $this->post(route('project.contracts.store', $project), [
             'kind' => 'contract', 'number' => 'KTR/001', 'signed_on' => '2026-11-28', 'value' => '100.000.000',
             'contract_file' => UploadedFile::fake()->create('kontrak.pdf', 20, 'application/pdf'),
-        ])->assertRedirect(route('project.show', [$project, 'tab' => 'contract']));
+        ])->assertRedirect(route('project.show', [$project, 'tab' => 'contract', 'section' => 'contracts']));
         $this->assertSame(100_000_000, $project->fresh()->contract_value);
         $this->post(route('project.contracts.store', $project), ['kind' => 'addendum', 'number' => 'KTR/001', 'signed_on' => '2026-12-05'])
             ->assertSessionHasErrors('number');
@@ -60,8 +60,9 @@ class ProjectContractTeamTest extends TestCase
         $this->put(route('project.terms.update', [$project, $term]), ['name' => 'Uang muka', 'percent' => '31'])->assertSessionHasErrors('percent');
         $this->put(route('project.terms.update', [$project, $term]), ['name' => 'Uang muka 20%', 'percent' => '20'])->assertSessionHasNoErrors();
 
-        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()
-            ->assertSee('ADD/001')->assertSee('Uang muka 20%')->assertSee('Rp 84.000.000')->assertSee('Rp 4.200.000');
+        $this->get(route('project.show', [$project, 'tab' => 'contract']))->assertOk()->assertSee('ADD/001')->assertSee('Termin');
+        $this->get(route('project.show', [$project, 'tab' => 'contract', 'section' => 'terms']))->assertOk()
+            ->assertSee('Uang muka 20%')->assertSee('Rp 84.000.000')->assertSee('Rp 4.200.000');
         $this->get(route('project.show', [$project, 'tab' => 'spk']))->assertOk()->assertViewHas('tab', 'contract');
 
         $addendum = DB::table('project_contracts')->where('number', 'ADD/001')->value('id');
@@ -116,7 +117,8 @@ class ProjectContractTeamTest extends TestCase
         $this->post(route('project.settings.template.store', $type), ['name' => 'BAST', 'kind' => 'milestone', 'start_day' => 30])->assertSessionHasNoErrors();
         $this->get(route('project.settings', 'types'))->assertOk()->assertSee('2 baris');
         $this->get(route('project.settings.template', $type))->assertOk()->assertSee('Survei')->assertSee('3 hari');
-        $this->get(route('project.guide', ['p' => 'planning']))->assertOk()->assertSee('Catat kontrak &amp; termin', false)->assertSee('Jenis &amp; Template', false);
+        $this->get(route('project.guide', ['p' => 'planning']))->assertOk()->assertSee('Jenis &amp; Template', false);
+        $this->get(route('project.guide', ['p' => 'contract']))->assertOk()->assertSee('Bagi menjadi termin')->assertSee('Kontrak subkon &amp; mandor', false);
 
         $pic = Employee::create(['employee_number' => 'PIC-01', 'full_name' => 'Penanggung Jawab', 'join_date' => '2026-01-01']);
         $this->get(route('project.create'))->assertOk()->assertSee('Isi jadwal dari template Jenis Project')->assertSee('Penanggung Jawab');

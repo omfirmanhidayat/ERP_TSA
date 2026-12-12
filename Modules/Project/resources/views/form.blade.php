@@ -39,11 +39,11 @@
                         <x-select name="pic_employee_id" :options="$picChoices" :value="$project->pic_employee_id" empty="Pilih PIC" />
                     </x-field>
                 @endif
-                @can('project.documents.view')
+                @if (auth()->user()->can('project.documents.view') && auth()->user()->can('project.amounts.view'))
                     <x-field name="contract_value" label="Nilai kontrak (Rp)" optional hint="Terisi otomatis dari kontrak atau addendum terbaru di tab Kontrak & SPK.">
                         <x-money name="contract_value" :value="$project->contract_value" maxlength="15" />
                     </x-field>
-                @endcan
+                @endif
                 @php
                     $chosenSites = array_map('intval', old('work_sites_submitted') ? (array) old('work_site_ids', []) : $selectedWorkSites);
                 @endphp
@@ -78,9 +78,9 @@
                 </fieldset>
                 <x-field name="starts_on" label="Tanggal mulai"><x-input name="starts_on" type="date" :value="$project->starts_on?->toDateString()" required /></x-field>
                 <x-field name="ends_on" label="Target selesai" optional><x-input name="ends_on" type="date" :value="$project->ends_on?->toDateString()" /></x-field>
-                @can('accounting.view')
+                @if (auth()->user()->can('accounting.view') && auth()->user()->can('project.amounts.view'))
                     <x-field name="budget" label="Pagu anggaran project (Rp)"><x-money name="budget" :value="$project->budget ?? 0" maxlength="15" required /></x-field>
-                @endcan
+                @endif
                 <div class="sm:col-span-2">
                     <x-field name="description" label="Ruang lingkup" optional><textarea id="description" name="description" class="input" rows="5" maxlength="3000">{{ old('description', $project->description) }}</textarea></x-field>
                 </div>

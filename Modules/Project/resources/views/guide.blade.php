@@ -20,125 +20,146 @@
 
     $processes = [
         'overview' => [
-            'title' => 'Alur Utama Project',
-            'summary' => 'Alur menyeluruh dari persiapan master data, inisiasi project, RAB, penugasan tim & aset, hingga evaluasi realisasi.',
-            'lanes' => ['project' => 'Project', 'operations' => 'HRIS & Aset', 'finance' => 'Accounting'],
+            'title' => 'Tahapan Project',
+            'summary' => 'Urutan kerja project sesuai tab di halaman project: Kontrak, Perencanaan, Pelaksanaan, Kualitas & Serah Terima, Biaya & Dana, lalu Laporan.',
+            'lanes' => ['project' => 'Project', 'operations' => 'Lapangan, HRIS & Aset', 'finance' => 'Accounting'],
             'steps' => [
                 [
                     'lane' => 'project',
                     'title' => 'Siapkan master data',
-                    'text' => 'Lengkapi Client berkode, Jenis Project dengan kategori dan template jadwal, serta Lokasi Kerja HRIS yang aktif.',
+                    'text' => 'Lengkapi Client, Jenis Project dengan kategori, tanda FTTH, dan template jadwal, serta checklist QC.',
                     'link' => $link($canProjectManage, 'Pengaturan Project', 'project.settings'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Daftarkan project',
-                    'text' => 'Isi kode, Client, jenis, PIC, Lokasi Kerja HRIS, jadwal, nilai kontrak, dan pagu. Template jadwal jenisnya ikut tersalin.',
+                    'text' => 'Isi kode, Client, jenis, PIC, lokasi, dan tanggal. Template jadwal jenisnya ikut tersalin.',
                     'link' => $link($canProjectManage, 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Catat kontrak & termin',
-                    'text' => 'Simpan kontrak, addendum, dan termin pembayaran beserta retensinya di tab Kontrak & SPK.',
-                    'link' => ['Daftar Project', route('project.projects')],
+                    'title' => '1 · Kontrak',
+                    'text' => 'Catat kontrak, addendum, termin, SPK, subkon, dan dokumen lewat tombol Tambah di tahap Kontrak.',
+                    'link' => ['Alur kontrak', route('project.guide', ['p' => 'contract'])],
                 ],
-                ...(
-                    $canAccounting
-                        ? [[
-                            'lane' => 'project',
-                            'title' => 'Susun RAB',
-                            'text' => 'Rinci item, volume, harga satuan, dan akun beban untuk kontrol anggaran.',
-                            'link' => ['RAB Project', route('project.rab.index')],
-                        ]]
-                        : []
-                ),
+                [
+                    'lane' => 'project',
+                    'title' => '2 · Perencanaan',
+                    'text' => 'Susun milestone dan timeline, area atau cluster, pekerjaan dengan volume target, serta RAB.',
+                    'link' => ['Alur perencanaan', route('project.guide', ['p' => 'planning'])],
+                ],
                 [
                     'lane' => 'operations',
-                    'title' => 'Tautkan tim & aset',
-                    'text' => 'Tugaskan karyawan, bentuk regu dengan mandor, dan alokasikan unit aset ke project yang berjalan.',
-                    'link' => $link($canHrisEmployees, 'Karyawan HRIS', 'hris.employees.index') ?? $link($canAssets, 'Daftar Aset', 'asset.assets.index'),
+                    'title' => '3 · Pelaksanaan',
+                    'text' => 'Tugaskan tim dan aset, jalankan WO, lapor progres harian, catat kendala, dan pantau material.',
+                    'link' => ['Alur pelaksanaan', route('project.guide', ['p' => 'operations'])],
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Jadwalkan & unggah SPK',
-                    'text' => 'Atur Milestone, Timeline, Gantt Chart, Kalender, dan unggah SPK di tab Kontrak & SPK.',
-                    'link' => ['Daftar Project', route('project.projects')],
-                ],
-                [
-                    'lane' => 'project',
-                    'title' => 'Opname, QC & BAST',
-                    'text' => 'Opname progres bersama client, catat QC dan rework, lalu cetak BA progres dan BAST di tab Kualitas & BAST.',
+                    'title' => '4 · Kualitas & Serah Terima',
+                    'text' => 'Opname bersama client, QC dan rework, lalu cetak BA progres, BAST I, dan BAST II.',
                     'link' => ['Alur kualitas', route('project.guide', ['p' => 'quality'])],
                 ],
                 [
                     'lane' => 'finance',
-                    'title' => 'Catat biaya & Bonus WO',
-                    'text' => 'Tautkan transaksi Accounting ke project serta kelola Bonus WO di Payroll HRIS.',
-                    'link' => $link($canAccounting, 'Accounting', 'accounting.index') ?? $link($canPayroll, 'Periode Gaji', 'hris.payroll.index'),
+                    'title' => '5 · Biaya & Dana',
+                    'text' => 'Ajukan dan cairkan dana, tagih termin, bayar subkon, dan bandingkan RAB dengan realisasi.',
+                    'link' => ['Alur biaya', route('project.guide', ['p' => 'finance'])],
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Tinjau realisasi',
-                    'text' => 'Pantau kurva S, RAB vs Aktual, margin, dan arus kas di tab Laporan, serta rekap semua project di Laporan Project.',
+                    'title' => 'Laporan',
+                    'text' => 'Overview project menunjukkan status tiap tahap; tab Laporan berisi kurva S, profitabilitas, arus kas, dan produktivitas regu.',
                     'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
                 ],
             ],
             'notes' => [
-                'Satu Project dapat dihubungkan ke lebih dari satu Lokasi Kerja HRIS; data nonaktif tetap dipertahankan pada Project lama agar riwayat tidak berubah.',
-                'Client memiliki kode unik tersendiri selain nama agar pencarian dan pengelompokan lebih konsisten.',
+                'Overview Project menampilkan hal yang perlu tindakan: opname menunggu client, dana menunggu persetujuan atau pencairan, kendala tingkat tinggi, WO lewat jadwal, dan project tanpa kontrak.',
+                'Nominal uang hanya tampil untuk role yang diberi izin "Lihat nominal Project" di Role & Akses; role lain melihat Rp •••.',
+            ],
+        ],
+        'contract' => [
+            'title' => 'Kontrak & SPK',
+            'summary' => 'Semua yang mengikat project secara tertulis: kontrak dan addendum, termin pembayaran, SPK, subkon atau mandor, dan dokumen.',
+            'lanes' => ['project' => 'Project', 'finance' => 'Accounting'],
+            'steps' => [
+                [
+                    'lane' => 'project',
+                    'title' => 'Catat kontrak & addendum',
+                    'text' => 'Nilai dan tanggal selesai dari kontrak atau addendum terbaru menjadi acuan project.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Bagi menjadi termin',
+                    'text' => 'Isi porsi tiap termin, retensi, rencana tagih, dan syarat penagihan sampai totalnya 100%.',
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Unggah SPK',
+                    'text' => 'Simpan nomor, tanggal, pemberi kerja, nilai, dan berkas SPK.',
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Kontrak subkon & mandor',
+                    'text' => 'Catat pekerjaan yang diserahkan ke pihak ketiga beserta nilai dan retensinya.',
+                ],
+                [
+                    'lane' => 'finance',
+                    'title' => 'Invoice & tagihan',
+                    'text' => 'Buat invoice dari termin dan catat tagihan subkon; status bayarnya dibaca kembali dari Accounting.',
+                    'link' => $link($canAccounting, 'Accounting', 'accounting.index'),
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Arsipkan dokumen',
+                    'text' => 'As-built, berita acara bertanda tangan, perizinan, dan berkas lain disimpan di bagian Dokumen.',
+                ],
+            ],
+            'notes' => [
+                'Semua isian di tahap Kontrak dibuka dari satu tombol Tambah, dan tiap bagian punya daftar sendiri yang bisa diurutkan per kolom.',
             ],
         ],
         'planning' => [
-            'title' => 'Jadwal, RAB & SPK',
-            'summary' => 'Perencanaan teknis, penyusunan anggaran rinci (RAB), pemantauan jadwal, dan arsip dokumen SPK/WO.',
+            'title' => 'Perencanaan',
+            'summary' => 'Jadwal, area dan pekerjaan dengan volume target, serta anggaran rinci (RAB).',
             'lanes' => ['project' => 'Project', 'finance' => 'Anggaran & RAB'],
             'steps' => [
                 [
                     'lane' => 'project',
                     'title' => 'Atur master & lokasi',
-                    'text' => 'Siapkan Client berkode, Jenis Project beserta template jadwalnya, dan Lokasi Kerja HRIS sebelum input project.',
+                    'text' => 'Siapkan Client, Jenis Project beserta template jadwalnya, dan Lokasi Kerja HRIS sebelum input project.',
                     'link' => $link($canProjectManage, 'Jenis & Template', 'project.settings', ['types']) ?? $link($canWorkSites, 'Lokasi Kerja HRIS', 'hris.work-sites.index'),
-                ],
-                [
-                    'lane' => 'finance',
-                    'title' => 'Susun & revisi RAB',
-                    'text' => 'Isi komponen anggaran per kategori dan simpan revisi tiap perubahan lingkup.',
-                    'link' => $link($canAccounting, 'Buka RAB Project', 'project.rab.index'),
-                ],
-                [
-                    'lane' => 'project',
-                    'title' => 'Susun area & pekerjaan',
-                    'text' => 'Bagi lokasi menjadi area atau cluster, lalu isi pekerjaan dengan volume target dan target produksi harian atau mingguan di tab Pekerjaan.',
-                    'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Susun Milestone & Timeline',
-                    'text' => 'Tambahkan milestone serta tugas dan tandai selesai untuk hitung progres.',
+                    'text' => 'Tambahkan milestone serta tugas dan tandai selesai untuk menghitung progres.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Pantau Gantt & Kalender',
-                    'text' => 'Tinjau durasi pengerjaan bulanan di Gantt Chart serta jatuh tempo di Kalender.',
+                    'text' => 'Tinjau durasi pengerjaan di Gantt Chart serta jatuh tempo di Kalender.',
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Catat kontrak & termin',
-                    'text' => 'Simpan kontrak dan addendum; nilai dan tanggal selesai terbaru menjadi acuan project. Bagi nilainya menjadi termin dan retensi.',
+                    'title' => 'Susun area & pekerjaan',
+                    'text' => 'Bagi lokasi menjadi area atau cluster, lalu isi pekerjaan dengan volume target dan target produksi di tab Pekerjaan.',
                 ],
                 [
-                    'lane' => 'project',
-                    'title' => 'Unggah dokumen SPK / WO',
-                    'text' => 'Simpan nomor, tanggal terbit, nominal, dan berkas SPK/WO pada tab Kontrak & SPK.',
+                    'lane' => 'finance',
+                    'title' => 'Susun & revisi RAB',
+                    'text' => 'Isi komponen anggaran per kategori, tautkan ke barang Inventory, dan simpan revisi tiap perubahan lingkup.',
+                    'link' => $link($canAccounting && $user->can('project.amounts.view'), 'Buka RAB Project', 'project.rab.index'),
                 ],
             ],
             'notes' => [
-                'Nilai pagu anggaran pada profil Project dan rincian akun di RAB menjadi acuan pembandingan terhadap realisasi jurnal Accounting.',
+                'Pagu anggaran dan rincian RAB menjadi acuan pembandingan terhadap realisasi jurnal Accounting.',
             ],
         ],
         'operations' => [
-            'title' => 'Lapangan, Tim & Bonus WO',
+            'title' => 'Pelaksanaan',
             'summary' => 'Koordinasi penugasan karyawan, alokasi peralatan lapangan, hingga perhitungan Bonus WO di penggajian HRIS.',
             'lanes' => ['project' => 'Project', 'hris' => 'HRIS & Payroll', 'asset' => 'Gudang & Aset'],
             'steps' => [
@@ -235,6 +256,52 @@
                 'Opname yang sudah disetujui tidak bisa dihapus.',
             ],
         ],
+        'finance' => [
+            'title' => 'Biaya, Dana & Laporan',
+            'summary' => 'Pencatatan biaya, material, dan pendapatan per Project hingga pembandingan RAB vs Aktual dan Laporan Project.',
+            'lanes' => ['finance' => 'Accounting', 'project' => 'Evaluasi Project'],
+            'steps' => [
+                [
+                    'lane' => 'finance',
+                    'title' => 'Posting transaksi Project',
+                    'text' => 'Pilih Project saat catat jurnal, tagihan, invoice, kas, persediaan, atau anggaran.',
+                    'link' => $link($canAccounting, 'Buka Accounting', 'accounting.index'),
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Cek persediaan & keuangan',
+                    'text' => 'Tinjau pemakaian material dari Inventory terhadap BOQ, beban aktual, kas keluar, dan pagu di detail Project.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Ajukan & cairkan dana',
+                    'text' => 'Tim mengajukan dana di tab Dana, pengelola project menyetujui, lalu Accounting mencairkan dan jurnal kasnya masuk ke project.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'finance',
+                    'title' => 'Tagih termin & bayar subkon',
+                    'text' => 'Buat invoice dari termin dan tagihan dari kontrak subkon. Status bayar dan retensi dibaca kembali dari Accounting.',
+                    'link' => $link($canAccounting, 'Invoicing', 'accounting.index'),
+                ],
+                [
+                    'lane' => 'finance',
+                    'title' => 'Bandingkan RAB vs Aktual',
+                    'text' => 'Pantau selisih tiap komponen RAB terhadap realisasi jurnal per akun beban.',
+                    'link' => $link($canAccounting, 'RAB Project', 'project.rab.index'),
+                ],
+                [
+                    'lane' => 'project',
+                    'title' => 'Tinjau Overview & Laporan',
+                    'text' => 'Buka tab Laporan project untuk kurva S, profitabilitas, arus kas, produktivitas regu, dan material vs BOQ. Laporan Project merangkum progres fisik terhadap rencana dan margin semua project.',
+                    'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
+                ],
+            ],
+            'notes' => [
+                'Pengaturan kewajiban memilih Project pada setiap formulir HRIS, Aset, dan Accounting dikelola oleh Super Admin melalui Opsi Project.',
+            ],
+        ],
         'ftth' => [
             'title' => 'Jaringan FTTH',
             'summary' => 'Homepass dan homeconnected per cluster, titik ODC/ODP/tiang dengan peta, rekap WO, dan kabel per segmen ODN.',
@@ -279,52 +346,6 @@
             ],
             'notes' => [
                 'Peta di tab FTTH adalah sketsa posisi relatif; klik titik untuk membuka lokasinya di Google Maps.',
-            ],
-        ],
-        'finance' => [
-            'title' => 'Keuangan & Evaluasi',
-            'summary' => 'Pencatatan biaya, material, dan pendapatan per Project hingga pembandingan RAB vs Aktual dan Laporan Project.',
-            'lanes' => ['finance' => 'Accounting', 'project' => 'Evaluasi Project'],
-            'steps' => [
-                [
-                    'lane' => 'finance',
-                    'title' => 'Posting transaksi Project',
-                    'text' => 'Pilih Project saat catat jurnal, tagihan, invoice, kas, persediaan, atau anggaran.',
-                    'link' => $link($canAccounting, 'Buka Accounting', 'accounting.index'),
-                ],
-                [
-                    'lane' => 'project',
-                    'title' => 'Cek persediaan & keuangan',
-                    'text' => 'Tinjau pemakaian material dari Inventory terhadap BOQ, beban aktual, kas keluar, dan pagu di detail Project.',
-                    'link' => ['Daftar Project', route('project.projects')],
-                ],
-                [
-                    'lane' => 'project',
-                    'title' => 'Ajukan & cairkan dana',
-                    'text' => 'Tim mengajukan dana di tab Dana, pengelola project menyetujui, lalu Accounting mencairkan dan jurnal kasnya masuk ke project.',
-                    'link' => ['Daftar Project', route('project.projects')],
-                ],
-                [
-                    'lane' => 'finance',
-                    'title' => 'Tagih termin & bayar subkon',
-                    'text' => 'Buat invoice dari termin dan tagihan dari kontrak subkon. Status bayar dan retensi dibaca kembali dari Accounting.',
-                    'link' => $link($canAccounting, 'Invoicing', 'accounting.index'),
-                ],
-                [
-                    'lane' => 'finance',
-                    'title' => 'Bandingkan RAB vs Aktual',
-                    'text' => 'Pantau selisih tiap komponen RAB terhadap realisasi jurnal per akun beban.',
-                    'link' => $link($canAccounting, 'RAB Project', 'project.rab.index'),
-                ],
-                [
-                    'lane' => 'project',
-                    'title' => 'Tinjau Overview & Laporan',
-                    'text' => 'Buka tab Laporan project untuk kurva S, profitabilitas, arus kas, produktivitas regu, dan material vs BOQ. Laporan Project merangkum progres fisik terhadap rencana dan margin semua project.',
-                    'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
-                ],
-            ],
-            'notes' => [
-                'Pengaturan kewajiban memilih Project pada setiap formulir HRIS, Aset, dan Accounting dikelola oleh Super Admin melalui Opsi Project.',
             ],
         ],
     ];

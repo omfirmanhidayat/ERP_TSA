@@ -111,7 +111,7 @@ class ProjectContractController extends Controller
             'project_id' => $project->id, 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        return $this->back($project, 'Termin ditambahkan.');
+        return $this->back($project, 'Termin ditambahkan.', 'terms');
     }
 
     public function updateTerm(Request $request, Project $project, int $term): RedirectResponse
@@ -120,14 +120,14 @@ class ProjectContractController extends Controller
         abort_unless($row->exists(), 404);
         $row->update($this->validatedTerm($request, $project, $term) + ['updated_at' => now()]);
 
-        return $this->back($project, 'Termin diperbarui.');
+        return $this->back($project, 'Termin diperbarui.', 'terms');
     }
 
     public function destroyTerm(Project $project, int $term): RedirectResponse
     {
         abort_unless(DB::table('project_payment_terms')->where('project_id', $project->id)->where('id', $term)->delete(), 404);
 
-        return $this->back($project, 'Termin dihapus.');
+        return $this->back($project, 'Termin dihapus.', 'terms');
     }
 
     /** @return array{name: string, percent: string, retention_percent: string, requirement: ?string, planned_on: ?string} */
@@ -163,8 +163,8 @@ class ProjectContractController extends Controller
         }
     }
 
-    private function back(Project $project, string $status): RedirectResponse
+    private function back(Project $project, string $status, string $section = 'contracts'): RedirectResponse
     {
-        return redirect()->route('project.show', [$project, 'tab' => 'contract'])->with('status', $status);
+        return redirect()->route('project.show', [$project, 'tab' => 'contract', 'section' => $section])->with('status', $status);
     }
 }

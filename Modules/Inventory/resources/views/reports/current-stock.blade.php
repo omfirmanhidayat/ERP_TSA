@@ -23,8 +23,8 @@
                             <td class="min-w-48"><b>{{ $stock->item?->name }}</b><span class="num block font-mono text-xs text-muted">{{ $stock->item?->code }}</span></td>
                             <td class="num text-right font-semibold">{{ number_format($stock->quantity, 3, ',', '.') }}</td>
                             <td><span class="pill">{{ $stock->item?->baseUom?->code }}</span></td>
-                            <td class="num text-right whitespace-nowrap">Rp {{ number_format($stock->avg_cost, 0, ',', '.') }}</td>
-                            <td class="num text-right font-medium whitespace-nowrap">Rp {{ number_format($stock->quantity * $stock->avg_cost, 0, ',', '.') }}</td>
+                            <td class="num text-right whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($stock->avg_cost) }}</td>
+                            <td class="num text-right font-medium whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($stock->quantity * $stock->avg_cost) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="py-12! text-center text-muted">Belum ada data stok.</td></tr>

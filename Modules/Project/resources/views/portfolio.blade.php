@@ -1,6 +1,6 @@
 @php
     use App\Models\Project;
-    $money = fn ($value) => 'Rp '.number_format((int) $value, 0, ',', '.');
+    $money = fn ($value) => \App\Services\AmountVisibility::rupiah($value, 'project');
     $metrics ??= null;
 @endphp
 <x-layouts.app :title="$title">

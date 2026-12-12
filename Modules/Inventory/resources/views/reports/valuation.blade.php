@@ -26,9 +26,9 @@
                             <td class="min-w-48"><b>{{ $row['item']->name }}</b><span class="num block font-mono text-xs text-muted">{{ $row['item']->code }}</span></td>
                             <td class="num text-right whitespace-nowrap">{{ number_format($row['qty'], 2, ',', '.') }} {{ $row['item']->baseUom?->code }}</td>
                             <td class="num text-right">{{ $row['batches'] }}</td>
-                            <td class="num text-right font-semibold whitespace-nowrap">Rp {{ number_format($row['fifo_value'], 0, ',', '.') }}</td>
-                            <td class="num text-right font-semibold whitespace-nowrap">Rp {{ number_format($row['average_value'], 0, ',', '.') }}</td>
-                            <td class="num text-right text-muted whitespace-nowrap">Rp {{ number_format($row['variance'], 0, ',', '.') }}</td>
+                            <td class="num text-right font-semibold whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['fifo_value']) }}</td>
+                            <td class="num text-right font-semibold whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['average_value']) }}</td>
+                            <td class="num text-right text-muted whitespace-nowrap">{{ \App\Services\AmountVisibility::rupiah($row['variance']) }}</td>
                         </tr>
                     @empty
                         <tr><td colspan="6" class="py-12! text-center text-muted">Belum ada saldo persediaan untuk dinilai.</td></tr>
