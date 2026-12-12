@@ -24,7 +24,7 @@
             <input type="hidden" name="recruitment_candidate_id" value="{{ $candidate->id }}">
             <div class="panel mb-3 flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
                 <x-icon name="user" class="size-5 text-fiber-ink" />
-                <span class="min-w-0 flex-1">Data diisi dari rekrutmen <span class="font-medium">{{ $candidate->application_id }}</span>{{ $candidate->vacancy ? ' · '.$candidate->vacancy : '' }}{{ $candidate->placement ? ' · '.$candidate->placement : '' }}. Periksa kembali, lalu lengkapi jabatan, unit, shift, dan lokasi kerja.</span>
+                <span class="min-w-0 flex-1">Data diisi dari rekrutmen <span class="font-medium">{{ $candidate->application_id }}</span>{{ $candidate->vacancy ? ' · '.$candidate->vacancy : '' }}{{ $candidate->placement ? ' · '.$candidate->placement : '' }}. Periksa kembali, lalu lengkapi jabatan, unit, shift, dan lokasi kerja.{{ $candidate->isImage('foto') ? ' Pas foto dari lamaran dipakai sebagai foto profil bila tidak diunggah foto lain.' : '' }}</span>
                 <a href="{{ route('hris.recruitment.show', $candidate) }}" class="btn">Lihat lamaran</a>
             </div>
         @endif

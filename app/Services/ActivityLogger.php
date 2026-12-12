@@ -93,6 +93,7 @@ class ActivityLogger
         'hris.recruitment.key' => ['Membuat kunci integrasi Rekrutmen', 'update', 'hris'],
         'hris.recruitment.dismiss' => ['Menandai calon karyawan tidak dilanjutkan', 'update', 'hris'],
         'hris.recruitment.restore' => ['Mengembalikan calon karyawan', 'update', 'hris'],
+        'hris.recruitment.destroy' => ['Menghapus calon karyawan', 'delete', 'hris'],
         'hris.me.check-in' => ['Absen masuk', 'action', 'hris'],
         'hris.me.check-out' => ['Absen pulang', 'action', 'hris'],
         'hris.attendance.corrections.settings' => ['Mengubah batas hari koreksi absensi', 'update', 'hris'],

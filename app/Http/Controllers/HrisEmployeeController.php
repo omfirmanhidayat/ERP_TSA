@@ -24,6 +24,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -90,6 +91,8 @@ class HrisEmployeeController extends Controller
         });
         if ($photo = $request->file('photo')) {
             EmployeePhotoController::replace($employee, $photo, $images);
+        } elseif (($candidate = RecruitmentCandidate::find($request->validated('recruitment_candidate_id'))) && $candidate->isImage('foto')) {
+            EmployeePhotoController::replaceWith($employee, Storage::disk('local')->get($candidate->document('foto')['path']), $images);
         }
 
         return redirect()->route('hris.employees.show', ['employee' => $employee, 'tab' => 'account'])
@@ -117,6 +120,9 @@ class HrisEmployeeController extends Controller
         $tab = array_key_exists($request->query('tab', 'profile'), $tabs) ? $request->query('tab', 'profile') : 'profile';
 
         $data = ['employee' => $employee->load(['unit', 'position', 'manager', 'shift', 'currentSites', 'subordinates', 'user.roles']), 'tabs' => $tabs, 'tab' => $tab];
+        if ($tab === 'profile' && $request->user()->can('hris.employee.manage')) {
+            $data['application'] = RecruitmentCandidate::where('employee_id', $employee->id)->first();
+        }
         if (Project::available($request->user(), 'hris')) {
             $employee->load('projects');
         }

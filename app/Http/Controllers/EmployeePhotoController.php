@@ -8,6 +8,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** Profile photos: shown on avatars and the organization chart, set by the employee or by HR. */
@@ -44,5 +45,23 @@ class EmployeePhotoController extends Controller
         if ($old && $old !== $employee->photo_path) {
             Storage::disk('local')->delete($old);
         }
+    }
+
+    /** Use a picture already on the server, such as the applicant's pas foto, as the profile photo. */
+    public static function replaceWith(Employee $employee, string $bytes, ImageCompressor $images): bool
+    {
+        [$bytes, $extension] = $images->compress($bytes, maxSide: self::MAX_SIDE) ?? [null, null];
+        if ($bytes === null) {
+            return false;
+        }
+        $old = $employee->photo_path;
+        $path = "employees/{$employee->employee_number}/".Str::random(40).'.'.$extension;
+        Storage::disk('local')->put($path, $bytes);
+        $employee->update(['photo_path' => $path]);
+        if ($old) {
+            Storage::disk('local')->delete($old);
+        }
+
+        return true;
     }
 }

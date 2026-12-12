@@ -7,18 +7,25 @@
 
     $processes = [
         'onboarding' => [
-            'title' => 'Karyawan baru', 'summary' => 'Dari data diri sampai karyawan bisa absen dan digaji.',
-            'lanes' => ['hr' => 'HR', 'employee' => 'Karyawan'],
+            'title' => 'Karyawan baru', 'summary' => 'Dari pelamar diterima sampai karyawan bisa absen dan digaji.',
+            'lanes' => ['recruitment' => 'Rekrutmen', 'hr' => 'HR', 'employee' => 'Karyawan'],
             'steps' => [
-                ['lane' => 'hr', 'title' => 'Isi data karyawan', 'text' => 'Isi NIK, Project, jabatan, unit, posisi atasan langsung, tanggal bergabung, dan rekening gaji.', 'link' => $hr('Tambah karyawan', 'hris.employees.create')],
+                ['lane' => 'recruitment', 'title' => 'Pelamar diterima', 'text' => 'HRD mengubah status pelamar menjadi Diterima di dashboard Rekrutmen. Data diri, pas foto, KTP, dan CV langsung terkirim ke HRIS.'],
+                ['lane' => 'hr', 'title' => 'Periksa calon karyawan', 'text' => 'Lihat pas foto, KTP, dan CV langsung di HRIS. Yang batal ditandai tidak dilanjutkan; data ganda atau keliru dihapus.', 'link' => $hr('Calon karyawan', 'hris.recruitment.index'), 'count' => $counts['candidates']],
+                ['lane' => 'hr', 'title' => 'Isi data karyawan', 'text' => 'Klik Jadikan karyawan: nama, NIK, kontak, alamat, dan pas foto terisi dari lamaran. Lengkapi Project, jabatan, unit, atasan langsung, tanggal bergabung, dan rekening gaji.', 'link' => $hr('Tambah karyawan', 'hris.employees.create')],
                 ['lane' => 'hr', 'title' => 'Tentukan lokasi kerja', 'text' => 'Tugaskan ke lokasi absen. Tanpa lokasi, karyawan tidak bisa absen.', 'link' => auth()->user()->can('hris.work_sites.manage') ? ['Belum punya lokasi', route('hris.work-sites.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_site']],
                 ['lane' => 'hr', 'title' => 'Tentukan jam kerja', 'text' => 'Jam masuk, pulang, dan hari kerja. Keterlambatan dihitung dari sini.', 'link' => $settings ? ['Belum punya jam kerja', route('hris.work-shifts.index').'#belum-ditugaskan'] : null, 'count' => $counts['without_shift']],
-                ['lane' => 'hr', 'title' => 'Buat akun login', 'text' => 'Pilih role, lalu sampaikan username dan kata sandinya.', 'link' => $hr('Belum punya akun', 'hris.employees.index', ['missing' => 'account']), 'count' => $counts['without_account']],
+                ['lane' => 'hr', 'title' => 'Serahkan akun login', 'text' => 'Akun dibuat otomatis saat data disimpan: username dan kata sandi awal sama dengan NIP. Periksa role-nya, lalu sampaikan ke karyawan.', 'link' => $hr('Belum punya akun', 'hris.employees.index', ['missing' => 'account']), 'count' => $counts['without_account']],
                 ['lane' => 'hr', 'title' => 'Atur gaji', 'text' => 'Gaji pokok, tunjangan, status pajak, dan nomor BPJS.', 'link' => $hr('Belum diatur', 'hris.payroll-components.index', ['unset' => 1])],
                 ['lane' => 'employee', 'title' => 'Lengkapi kontak dan profil', 'text' => 'Karyawan dapat mengubah kontak dan data pribadi tertentu dari web atau Android.', 'link' => $me('Ubah data pribadi', 'hris.me.profile')],
                 ['lane' => 'employee', 'title' => 'Absen pertama', 'text' => 'Dari lokasi kerja yang sudah ditentukan.'],
             ],
-            'notes' => ['Karyawan tanpa lokasi absen atau tanpa akun tidak bisa absen sendiri. Karyawan tanpa jam kerja sementara mengikuti jam kerja utama.', 'Menu Lokasi kerja dan Jam kerja & libur menampilkan angka berwarna selama masih ada karyawan aktif yang belum ditugaskan.'],
+            'notes' => [
+                'Karyawan yang tidak melalui aplikasi Rekrutmen ditambahkan langsung dari Tambah karyawan, mulai dari langkah 3.',
+                'Menghapus calon karyawan hanya menghapus data dan berkasnya di HRIS. Data di aplikasi Rekrutmen dan karyawan yang sudah dibuat darinya tetap ada. Berkas lamaran karyawan tetap bisa dibuka dari tombol Berkas lamaran di profilnya.',
+                'Karyawan tanpa lokasi absen atau tanpa akun tidak bisa absen sendiri. Karyawan tanpa jam kerja sementara mengikuti jam kerja utama.',
+                'Menu Calon karyawan, Lokasi kerja, dan Jam kerja & libur menampilkan angka berwarna selama masih ada yang perlu ditindaklanjuti.',
+            ],
         ],
         'attendance' => [
             'title' => 'Absensi harian', 'summary' => 'Setiap hari kerja, dan cara memperbaiki catatan yang keliru.',

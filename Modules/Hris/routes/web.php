@@ -20,6 +20,7 @@ use App\Http\Controllers\ProcessGuideController;
 use App\Http\Controllers\RequestTypeController;
 use App\Http\Controllers\WorkShiftController;
 use App\Http\Controllers\WorkSiteController;
+use App\Models\RecruitmentCandidate;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->group(function () {
@@ -44,6 +45,8 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::get('/{candidate}', [HrisRecruitmentController::class, 'show'])->whereNumber('candidate')->name('show');
         Route::post('/{candidate}/dismiss', [HrisRecruitmentController::class, 'dismiss'])->whereNumber('candidate')->name('dismiss');
         Route::post('/{candidate}/restore', [HrisRecruitmentController::class, 'restore'])->whereNumber('candidate')->name('restore');
+        Route::delete('/{candidate}', [HrisRecruitmentController::class, 'destroy'])->whereNumber('candidate')->name('destroy');
+        Route::get('/{candidate}/files/{kind}', [HrisRecruitmentController::class, 'document'])->whereNumber('candidate')->whereIn('kind', array_keys(RecruitmentCandidate::DOCUMENTS))->name('document');
     });
 
     Route::prefix('employees')->name('employees.')->group(function () {

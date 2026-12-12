@@ -53,6 +53,7 @@
                     @endif
                 </p>
             </div>
+            @if ($application ?? null)<a href="{{ route('hris.recruitment.show', $application) }}" class="btn"><x-icon name="image" class="size-4" />Berkas lamaran</a>@endif
             @can('update', $employee)
                 <a href="{{ route('hris.employees.edit', $employee) }}" class="btn"><x-icon name="edit" class="size-4" />Ubah data</a>
             @endcan

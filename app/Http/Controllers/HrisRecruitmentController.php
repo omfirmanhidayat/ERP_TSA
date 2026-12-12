@@ -7,9 +7,11 @@ use App\Services\Branding;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /** HRIS "Calon karyawan": applicants accepted in the recruitment web app, waiting to become employees. */
 class HrisRecruitmentController extends Controller
@@ -52,6 +54,30 @@ class HrisRecruitmentController extends Controller
         $candidate->update(['status' => 'new']);
 
         return redirect()->route('hris.recruitment.index')->with('status', "{$candidate->full_name} dikembalikan ke daftar tunggu.");
+    }
+
+    /** One of the applicant's files, shown inside the page; ?download=1 saves it instead. */
+    public function document(Request $request, RecruitmentCandidate $candidate, string $kind): StreamedResponse
+    {
+        Gate::authorize('hris.employee.manage');
+        $document = $candidate->document($kind) ?? abort(404);
+        $name = Str::slug($candidate->full_name).'-'.$document['name'];
+
+        return Storage::disk('local')->response($document['path'], $name, [
+            'Content-Type' => $document['mime'],
+            'Cache-Control' => 'private, max-age=86400',
+            'X-Content-Type-Options' => 'nosniff',
+        ], $request->boolean('download') ? 'attachment' : 'inline');
+    }
+
+    /** Removes the applicant and their files from HRIS only; the recruitment sheet and any employee made from it stay. */
+    public function destroy(RecruitmentCandidate $candidate): RedirectResponse
+    {
+        Gate::authorize('hris.employee.manage');
+        $status = $candidate->status;
+        $candidate->delete();
+
+        return redirect()->route('hris.recruitment.index', ['status' => $status])->with('status', "{$candidate->full_name} dihapus dari daftar calon karyawan.");
     }
 
     /** A new key replaces the old one at once; it is shown only this one time. */

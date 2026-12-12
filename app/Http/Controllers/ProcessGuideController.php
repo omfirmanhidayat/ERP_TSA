@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\PayrollPeriod;
+use App\Models\RecruitmentCandidate;
 use App\Services\EmployeeRequests;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -28,6 +29,7 @@ class ProcessGuideController extends Controller
         return view('hris::process-guide', [
             'available' => array_keys($processes), 'active' => $active, 'isHr' => $isHr, 'isLead' => $isLead, 'openPeriod' => $open,
             'counts' => [
+                'candidates' => $isHr ? RecruitmentCandidate::where('status', 'new')->count() : 0,
                 'without_account' => $isHr ? Employee::where('employment_status', 'active')->whereNull('user_id')->count() : 0,
                 'without_site' => $isHr ? Employee::withoutSite()->count() : 0,
                 'without_shift' => $isHr ? Employee::withoutShift()->count() : 0,
