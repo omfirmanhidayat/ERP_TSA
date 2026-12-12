@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.Gravity
 import android.view.MotionEvent
@@ -135,6 +136,23 @@ fun Context.shape(fill: Int, border: Int? = null, radius: Int = 8): GradientDraw
     border?.let { setStroke(dp(1), getColor(it)) }
 }
 
+/**
+ * A glass surface over the aurora background: a translucent fill that is brighter at the top like a sheen, a white
+ * rim just inside the edge, and a faint shade line outside it so the card still reads on a pale part of the sky.
+ */
+fun Context.glass(radius: Int = CARD, fill: Int = R.color.glass, top: Int = R.color.glass_top): Drawable {
+    val corner = dp(radius).toFloat()
+    val shade = GradientDrawable().apply {
+        cornerRadius = corner
+        setStroke(dp(1), getColor(R.color.glass_shade))
+    }
+    val body = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(getColor(top), getColor(fill), getColor(fill))).apply {
+        cornerRadius = (corner - dp(1)).coerceAtLeast(0f)
+        setStroke(dp(1), getColor(R.color.glass_edge))
+    }
+    return LayerDrawable(arrayOf(shade, body)).apply { setLayerInset(1, dp(1), dp(1), dp(1), dp(1)) }
+}
+
 /** A soft cobalt light that spreads from the finger, like the glow under the cursor on the web; white on cobalt. */
 fun Context.pressable(content: Drawable?, mask: Drawable, onDark: Boolean = false): RippleDrawable =
     RippleDrawable(ColorStateList.valueOf(if (onDark) 0x40FFFFFF else getColor(R.color.ripple)), content, mask)
@@ -158,9 +176,9 @@ fun View.onTap(action: () -> Unit) {
     setOnClickListener { action() }
 }
 
-/** A glass card: translucent white over the sky with a faint edge (near-black with a white hairline at night). */
+/** A glass card: translucent white over the aurora with a white rim (smoked glass with a white hairline at night). */
 fun Context.panel(build: LinearLayout.() -> Unit): LinearLayout = column {
-    background = shape(R.color.glass, R.color.glass_edge, CARD)
+    background = glass(CARD)
     clipToOutline = true
     setPadding(dp(1), dp(1), dp(1), dp(1))
     build()
@@ -207,7 +225,7 @@ class ActionButton(context: Context, private var title: String, kind: ButtonKind
             ButtonKind.DANGER -> R.color.danger
         }
         // Every button is a pill: the main one filled (cobalt, or white at night), the others glass with a thin edge.
-        val face = if (kind == ButtonKind.PRIMARY) context.shape(R.color.primary_fill, radius = PILL) else context.shape(R.color.pill, R.color.line, PILL)
+        val face = if (kind == ButtonKind.PRIMARY) context.shape(R.color.primary_fill, radius = PILL) else context.glass(PILL, R.color.pill)
         gravity = Gravity.CENTER
         minimumHeight = context.dp(44)
         pad(if (kind == ButtonKind.PRIMARY) 22 else 18, 6)
@@ -382,7 +400,7 @@ fun Context.menuGrid(tiles: List<MenuTile>, columns: Int = 4, animate: Boolean =
                         clipChildren = false
                         clipToPadding = false
                         addView(FrameLayout(context).apply {
-                            background = shape(R.color.pill, R.color.glass_edge, 16)
+                            background = glass(16, R.color.pill)
                             addView(icon(tile.icon, R.color.fiber_dark), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
                         }, FrameLayout.LayoutParams(dp(50), dp(50), Gravity.CENTER))
                         if (tile.badge > 0) {

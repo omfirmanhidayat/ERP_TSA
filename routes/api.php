@@ -52,6 +52,8 @@ Route::prefix('mobile')->group(function () {
         Route::post('/password', [MobileAccountController::class, 'password'])->middleware('throttle:6,1,password');
         Route::get('/notifications', [MobileAccountController::class, 'notifications']);
         Route::post('/notifications/read', [MobileAccountController::class, 'markRead']);
+        Route::delete('/notifications', [MobileAccountController::class, 'clearNotifications']);
+        Route::delete('/notifications/{id}', [MobileAccountController::class, 'destroyNotification'])->whereUuid('id');
 
         Route::get('/asset-overview', [MobileAssetController::class, 'overview'])->middleware('module:asset');
         Route::get('/asset-list', [MobileAssetController::class, 'index'])->middleware('module:asset');

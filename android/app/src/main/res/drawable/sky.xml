@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Latar jendela: kanvas dengan langit biru pucat di bagian atas yang memudar (cahaya navy di mode gelap). -->
+<!-- Latar jendela untuk desain glass: kanvas dengan tiga cahaya aurora (kobalt, ungu, biru langit) yang terlihat
+     menembus kartu kaca. Gelap: cahaya yang sama, lebih redup, di atas hitam. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:drawable="@color/mist" />
-    <item android:gravity="top" android:height="420dp">
-        <shape android:shape="rectangle">
-            <gradient android:angle="270" android:startColor="@color/sky_top" android:endColor="#00FFFFFF" />
+    <item android:drawable="@color/canvas" />
+    <item android:gravity="top|start" android:width="460dp" android:height="460dp" android:left="-160dp" android:top="-140dp">
+        <shape android:shape="oval">
+            <gradient android:type="radial" android:gradientRadius="230dp" android:startColor="@color/aurora_1" android:endColor="#00000000" />
+        </shape>
+    </item>
+    <item android:gravity="top|end" android:width="420dp" android:height="420dp" android:right="-170dp" android:top="40dp">
+        <shape android:shape="oval">
+            <gradient android:type="radial" android:gradientRadius="210dp" android:startColor="@color/aurora_2" android:endColor="#00000000" />
+        </shape>
+    </item>
+    <item android:gravity="bottom|start" android:width="480dp" android:height="480dp" android:left="-120dp" android:bottom="-120dp">
+        <shape android:shape="oval">
+            <gradient android:type="radial" android:gradientRadius="240dp" android:startColor="@color/aurora_3" android:endColor="#00000000" />
         </shape>
     </item>
 </layer-list>

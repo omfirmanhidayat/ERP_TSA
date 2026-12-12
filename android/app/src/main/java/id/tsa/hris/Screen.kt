@@ -26,9 +26,17 @@ class RubberBandScrollView(context: Context) : ScrollView(context) {
     private var pulling = false
     private var cancelledChild = false
 
+    /** A child, such as the attendance slider, has claimed this gesture: no pulling until the finger is lifted. */
+    private var childClaimed = false
+
     init {
         overScrollMode = View.OVER_SCROLL_NEVER
         isVerticalScrollBarEnabled = true
+    }
+
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        childClaimed = disallowIntercept
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -44,9 +52,10 @@ class RubberBandScrollView(context: Context) : ScrollView(context) {
                 pullDistance = 0f
                 pulling = false
                 cancelledChild = false
+                childClaimed = false
             }
 
-            MotionEvent.ACTION_MOVE -> {
+            MotionEvent.ACTION_MOVE -> if (!childClaimed) {
                 val dy = ev.y - lastY
                 lastY = ev.y
                 val movedEnough = abs(ev.y - startY) > touchSlop
@@ -150,9 +159,14 @@ abstract class Screen(protected val app: MainActivity, open val title: String) {
             if (turn != loading) {
                 return@background
             }
-            result.onSuccess {
+            result.onSuccess { data ->
                 filled = true
-                redraw { draw(it) }
+                val paint = { redraw { draw(data) } }
+                if (holdRedraw) {
+                    held = paint
+                } else {
+                    paint()
+                }
             }.onFailure {
                 if (filled) {
                     app.toast(it.message ?: "")
@@ -161,6 +175,17 @@ abstract class Screen(protected val app: MainActivity, open val title: String) {
                 }
             }
         }
+    }
+
+    /** True while a gesture on the page must not be cut off by a redraw, such as sliding the attendance thumb. */
+    protected open val holdRedraw: Boolean
+        get() = false
+
+    private var held: (() -> Unit)? = null
+
+    /** Draw the answer that arrived while [holdRedraw] was true. */
+    protected fun releaseRedraw() {
+        held?.also { held = null }?.invoke()
     }
 
     protected fun redraw(draw: () -> Unit) {

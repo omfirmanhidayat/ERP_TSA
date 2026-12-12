@@ -6,6 +6,7 @@ use App\Models\AttendanceCorrection;
 use App\Models\Employee;
 use App\Models\PayrollPeriod;
 use App\Models\User;
+use App\Notifications\AppNotice;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -234,6 +235,31 @@ class MobileApiTest extends TestCase
 
         $this->api('karyawan.demo', 'POST', '/notifications/read', ['ids' => [$mine['id']]])->assertOk();
         $this->assertTrue(collect($this->api('karyawan.demo', 'GET', '/notifications')->json('data'))->firstWhere('id', $mine['id'])['read']);
+    }
+
+    public function test_notifications_can_be_deleted_one_by_one_or_all_at_once(): void
+    {
+        $karyawan = User::where('username', 'karyawan.demo')->sole();
+        $karyawan->notify(new AppNotice('Pertama', 'Isi pertama', 'home', '/'));
+        $karyawan->notify(new AppNotice('Kedua', 'Isi kedua', 'home', '/'));
+        $karyawan->notify(new AppNotice('Ketiga', 'Isi ketiga', 'home', '/'));
+        $hr = User::where('username', 'hr.demo')->sole();
+        $hr->notify(new AppNotice('Milik HR', 'Bukan untuk karyawan', 'home', '/'));
+        $first = $karyawan->notifications()->where('data->title', 'Pertama')->value('id');
+
+        $this->api('karyawan.demo', 'DELETE', "/notifications/{$first}")->assertOk()->assertJsonPath('unread', $karyawan->unreadNotifications()->count());
+        $this->assertNull($karyawan->notifications()->find($first));
+        $titles = array_column($this->api('karyawan.demo', 'GET', '/notifications')->json('data'), 'title');
+        $this->assertNotContains('Pertama', $titles);
+        $this->assertContains('Kedua', $titles);
+
+        $theirs = $hr->notifications()->value('id');
+        $this->api('karyawan.demo', 'DELETE', "/notifications/{$theirs}")->assertNotFound();
+
+        $hrCount = $hr->notifications()->count();
+        $this->api('karyawan.demo', 'DELETE', '/notifications')->assertOk()->assertJsonPath('unread', 0);
+        $this->assertSame(0, $karyawan->notifications()->count());
+        $this->assertSame($hrCount, $hr->notifications()->count());
     }
 
     public function test_asset_pages_follow_the_role(): void

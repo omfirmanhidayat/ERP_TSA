@@ -51,4 +51,20 @@ class MobileAccountController extends Controller
 
         return response()->json(['unread' => $request->user()->unreadNotifications()->count()]);
     }
+
+    /** Remove one of the user's own notifications, swiped away in the app. */
+    public function destroyNotification(Request $request, string $id): JsonResponse
+    {
+        $request->user()->notifications()->whereKey($id)->firstOrFail()->delete();
+
+        return response()->json(['message' => 'Notifikasi dihapus.', 'unread' => $request->user()->unreadNotifications()->count()]);
+    }
+
+    /** Remove all of the user's notifications. */
+    public function clearNotifications(Request $request): JsonResponse
+    {
+        $request->user()->notifications()->delete();
+
+        return response()->json(['message' => 'Semua notifikasi dihapus.', 'unread' => 0]);
+    }
 }

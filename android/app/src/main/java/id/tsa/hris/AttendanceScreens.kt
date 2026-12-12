@@ -21,9 +21,8 @@ import java.time.LocalTime
 import java.time.YearMonth
 
 /**
- * Executive Beranda: greeting & live clock strip, unified glass attendance hero card with embedded GPS status banner
- * and slide-to-punch control (safely clear of the floating bottom dock), fluid monthly metrics, quick shortcuts,
- * team ring, and 7-day hours chart.
+ * Glass Beranda: the slide-to-punch control with its GPS status first, then greeting & live clock strip, the
+ * attendance hero card with today's times, fluid monthly metrics, quick shortcuts, team ring, and 7-day hours chart.
  */
 class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private val position = Position(app) { showPosition() }
@@ -43,14 +42,19 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private val statusBanner = app.row {
         gravity = Gravity.CENTER_VERTICAL
         pad(12, 10)
-        background = app.shape(R.color.mist, R.color.line_2, 12)
+        background = app.shape(R.color.glass_inner, R.color.glass_edge, 14)
         put(statusIcon, 18, 18)
         fill(place, start = 10)
     }
     private val button = SwipeAction(app, "Absen masuk") { next?.invoke() }
 
+    /** A reload that lands while the thumb is being slid waits, so the drag is never cut off. */
+    override val holdRedraw: Boolean
+        get() = button.dragging
+
     init {
         app.files.orphan = { sendPhoto(it) }
+        button.settled = { releaseRedraw() }
     }
 
     override fun onShow() {
@@ -81,8 +85,14 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         val dateTitle = home.text("title") ?: ""
         val shift = today?.optJSONObject("shift")
 
-        val liveClock = heroHeader(dateTitle, shift)
         action = null
+        today?.let { prepare(it) }
+        statusBanner.detachFromParent()
+        button.detachFromParent()
+        if (action != null) {
+            punchCard()
+        }
+        val liveClock = heroHeader(dateTitle, shift, top = if (action != null) 14 else 2)
         if (today != null) {
             clock(today, liveClock)
         } else {
@@ -120,8 +130,21 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         }
     }
 
+    /**
+     * The slide-to-punch control first thing on Beranda, in its own glass card with where the phone is under it, so
+     * checking in is the first thing in reach when the app opens.
+     */
+    private fun punchCard() {
+        content.put(app.column {
+            background = app.glass(24)
+            pad(10, 10)
+            put(button)
+            put(statusBanner, top = 10)
+        }, top = 2)
+    }
+
     /** Dynamic greeting, readable date headline, optional shift pill, and live ticking clock pill. */
-    private fun heroHeader(dateTitle: String, shift: JSONObject?): TextView {
+    private fun heroHeader(dateTitle: String, shift: JSONObject?, top: Int): TextView {
         val hour = LocalTime.now().hour
         val greeting = when (hour) {
             in 4..10 -> "Selamat pagi"
@@ -153,7 +176,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
                 }
             })
             put(clockPill, WRAP, start = 12)
-        }, top = 2)
+        }, top = top)
         return clockPill
     }
 
@@ -229,13 +252,12 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         }
     }
 
-    /** Executive Attendance Hero Card: status pill + duration, Masuk & Pulang cards, and embedded GPS/Swipe control. */
-    private fun clock(today: JSONObject, now: TextView) {
+    /** What the slider does next today, where it may be done, and whether check-in is closed. */
+    private fun prepare(today: JSONObject) {
         val day = today.getJSONObject("data")
         val checkIn = day.text("check_in")
         val checkOut = day.text("check_out")
-        val shift = today.optJSONObject("shift")
-        shiftEnds = shift?.text("ends")?.let { LocalTime.parse(it) }
+        shiftEnds = today.optJSONObject("shift")?.text("ends")?.let { LocalTime.parse(it) }
         sites = today.objects("work_sites")
         action = if (checkIn == null) "check-in" else if (checkOut == null) "check-out" else null
         val window = today.optJSONObject("check_in")
@@ -243,16 +265,19 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         if (action == "check-out") {
             sites = sites.filter { it.text("name") == day.text("site") }.ifEmpty { sites }
         }
+    }
+
+    /** Attendance hero card in glass: status pill + duration, and the Masuk & Pulang times side by side. */
+    private fun clock(today: JSONObject, now: TextView) {
+        val day = today.getJSONObject("data")
+        val checkIn = day.text("check_in")
+        val checkOut = day.text("check_out")
 
         val worked = app.label("--:--:--", 14.5f, Weight.SEMIBOLD, if (checkIn == null) R.color.status_idle else R.color.ink)
         val (statusTitle, statusTone) = heroStatusBadge(day, checkIn, checkOut)
 
-        statusBanner.detachFromParent()
-        button.detachFromParent()
-
         val card = app.column {
-            background = app.shape(R.color.surface, R.color.glass_edge, 20)
-            elevation = app.dp(3).toFloat()
+            background = app.glass(22)
             pad(16, 16)
 
             // Status pill + worked duration pill
@@ -265,7 +290,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
                 fill(View(app))
                 put(app.row {
                     gravity = Gravity.CENTER_VERTICAL
-                    background = app.shape(R.color.mist, R.color.line_2, PILL)
+                    background = app.glass(PILL, R.color.glass_inner, R.color.glass_inner)
                     pad(10, 5)
                     put(app.icon(R.drawable.ic_clock, R.color.fiber), 15, 15)
                     put(worked, WRAP, start = 6)
@@ -284,7 +309,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
                     val badgeBg = if (index == 0) R.color.ok_soft else R.color.fiber_soft
                     val badgeInk = if (index == 0) R.color.ok else R.color.fiber_dark
                     fill(app.column {
-                        background = app.shape(R.color.mist, R.color.line_2, 14)
+                        background = app.glass(14, R.color.glass_inner, R.color.glass_inner)
                         pad(12, 12)
                         put(app.row {
                             gravity = Gravity.CENTER_VERTICAL
@@ -312,12 +337,6 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
             remark(day)?.let { (text, tone) ->
                 put(app.notice(text, tone), top = 12)
-            }
-
-            if (action != null) {
-                put(View(app).apply { setBackgroundColor(app.getColor(R.color.line_2)) }, height = 1, top = 14)
-                put(statusBanner, top = 12)
-                put(button, top = 10)
             }
         }
         content.put(card, top = 10)
@@ -462,10 +481,9 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     }
 
     private fun styleBanner(tone: Tone?, iconRes: Int) {
-        val bg = tone?.background ?: R.color.mist
+        val bg = tone?.background ?: R.color.glass_inner
         val ink = tone?.ink ?: R.color.muted
-        val border = if (tone == null) R.color.line_2 else R.color.glass_edge
-        statusBanner.background = app.shape(bg, border, 12)
+        statusBanner.background = app.shape(bg, R.color.glass_edge, 14)
         statusIcon.setImageResource(iconRes)
         statusIcon.imageTintList = ColorStateList.valueOf(app.getColor(ink))
         place.setTextColor(app.getColor(if (tone == null) R.color.ink else ink))

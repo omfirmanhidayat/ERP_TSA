@@ -19,7 +19,7 @@
     <color name="ok">#4CC47C</color>
     <color name="ok_soft">#10301F</color>
     <color name="chrome">#0A0A0A</color>
-    <color name="chrome_tile">#B81E293A</color>
+    <color name="chrome_tile">#59303A4D</color>
     <color name="chrome_line">#2E3440</color>
     <color name="status_present">#8EB0F5</color>
     <color name="status_absent">#EF6B5E</color>
@@ -38,12 +38,24 @@
     <color name="navy_2">#C8D3E6</color>
     <color name="chrome_ink">#FFFFFF</color>
     <color name="chrome_muted">#9A9A9A</color>
-    <color name="glass">#DB0F0F0F</color>
-    <color name="glass_edge">#12FFFFFF</color>
-    <color name="pill">#1E293A</color>
+    <color name="glass">#8C15181F</color>
+    <color name="glass_edge">#24FFFFFF</color>
+    <color name="pill">#40303A4D</color>
     <color name="soft">#858585</color>
     <color name="sky_top">#8C254163</color>
     <color name="primary_fill">#FFFFFF</color>
     <color name="primary_ink">#0A0A0A</color>
     <color name="ripple">#338EB0F5</color>
+    <color name="glass_top">#A6262C38</color>
+    <color name="glass_inner">#12FFFFFF</color>
+    <color name="glass_shade">#80000000</color>
+    <color name="glass_dock">#D914171D</color>
+    <color name="canvas">#07080C</color>
+    <color name="aurora_1">#593B6FE0</color>
+    <color name="aurora_2">#407C3AED</color>
+    <color name="aurora_3">#2E0EA5E9</color>
+    <color name="swipe_start">#E62F5FC9</color>
+    <color name="swipe_end">#CC4A74E0</color>
+    <color name="swipe_rim">#33FFFFFF</color>
+    <color name="swipe_progress">#33FFFFFF</color>
 </resources>

@@ -408,7 +408,8 @@ class MainActivity : Activity() {
     private fun buildFrame() {
         // Header + full-bleed content behind the Instagram-style floating capsule dock & floating bottom-right Chat FAB.
         Fonts.context = applicationContext
-        header = row { setBackgroundColor(getColor(R.color.chrome)) }
+        // No fill: the header sits on the aurora like the rest of the glass design.
+        header = row()
         body = FrameLayout(this)
         root = column {
             put(header)
@@ -427,12 +428,9 @@ class MainActivity : Activity() {
         dockFrame = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
-            background = GradientDrawable().apply {
-                setColor(getColor(R.color.surface))
-                setStroke(dp(1), getColor(R.color.glass_edge))
-                cornerRadius = dp(31).toFloat()
-            }
-            elevation = dp(12).toFloat()
+            // A frosted capsule: more opaque than the cards so its labels stay readable over whatever scrolls under it.
+            background = glass(31, R.color.glass_dock)
+            elevation = dp(6).toFloat()
             setPadding(dp(6), dp(5), dp(6), dp(5))
             addView(dockIndicator, FrameLayout.LayoutParams(0, dp(52), Gravity.START or Gravity.CENTER_VERTICAL))
             addView(navigation, FrameLayout.LayoutParams(FULL, dp(52)))
@@ -506,7 +504,7 @@ class MainActivity : Activity() {
             // Beranda opens with who is signed in, as on the attendance card of the design.
             header.put(label(profile.name.trim().split(Regex("\\s+")).take(2).joinToString("") { it.take(1).uppercase() }, 15f, Weight.SEMIBOLD, R.color.chrome_ink).apply {
                 gravity = Gravity.CENTER
-                background = shape(R.color.chrome_tile, R.color.chrome_line, 22)
+                background = glass(22, R.color.chrome_tile)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, 44, 44, start = 16)
             header.fill(column {

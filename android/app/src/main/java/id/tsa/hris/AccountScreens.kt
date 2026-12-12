@@ -313,35 +313,74 @@ class PasswordScreen(app: MainActivity) : FormScreen(app, "Ganti password", "Sim
     )).text("message") ?: "Password diganti."
 }
 
-/** The same list as the bell on the web. Opening it marks everything read. */
+/**
+ * The same list as the bell on the web, one glass card per notification. Opening it marks everything read. A card
+ * is swiped left or right to delete it, and "Hapus semua" clears the whole list after asking.
+ */
 class NotificationsScreen(app: MainActivity) : Screen(app, "Notifikasi") {
+    private var left = 0
+
     override fun load() = fetch("/notifications") { data ->
         val items = data.objects("data")
-        content.put(app.panel {
-            if (items.isEmpty()) {
-                put(empty("Belum ada notifikasi."))
-            }
-            items.forEachIndexed { index, notice ->
-                if (index > 0) {
-                    line()
-                }
-                val tab = Notices.tab(notice.text("target"))
-                val dot = View(app).apply { background = app.shape(if (notice.optBoolean("read")) R.color.line else R.color.fiber, radius = 5) }
-                val open: (() -> Unit)? = if (notice.text("target") == AppUpdate.TARGET) {
-                    { AppUpdate.install(app) }
-                } else {
-                    tab?.let { next -> { app.visit(next) { app.screenFor(next) } } }
-                }
-                put(app.item(notice.text("title") ?: "", listOfNotNull(notice.text("body"), notice.text("when")).joinToString("\n"), lead = android.widget.FrameLayout(app).apply {
-                    addView(dot, android.widget.FrameLayout.LayoutParams(app.dp(9), app.dp(9), Gravity.CENTER))
-                    minimumWidth = app.dp(12)
-                }, action = open))
-            }
-        })
+        left = items.size
+        if (items.isEmpty()) {
+            content.put(app.panel { put(empty("Belum ada notifikasi.")) })
+        } else {
+            content.put(app.row {
+                setPadding(app.dp(2), 0, 0, 0)
+                fill(app.label("Geser ke kanan atau kiri untuk menghapus satu notifikasi.", 12.5f, color = R.color.muted))
+                put(app.button("Hapus semua", icon = R.drawable.ic_trash) { clearAll() }, WRAP, start = 10)
+            })
+        }
+        items.forEach { notice ->
+            content.put(SwipeToDismiss(app, card(notice), CARD) { delete(notice) }, top = 10)
+        }
         if (data.optInt("unread") > 0) {
             app.background({ app.api.post("/notifications/read") }) {
                 app.markAllRead()
                 app.refreshProfile()
+            }
+        }
+    }
+
+    private fun card(notice: JSONObject): View {
+        val dot = View(app).apply { background = app.shape(if (notice.optBoolean("read")) R.color.line else R.color.fiber, radius = 5) }
+        val open: (() -> Unit)? = if (notice.text("target") == AppUpdate.TARGET) {
+            { AppUpdate.install(app) }
+        } else {
+            Notices.tab(notice.text("target"))?.let { next -> { app.visit(next) { app.screenFor(next) } } }
+        }
+        return app.item(notice.text("title") ?: "", listOfNotNull(notice.text("body"), notice.text("when")).joinToString("\n"), lead = android.widget.FrameLayout(app).apply {
+            addView(dot, android.widget.FrameLayout.LayoutParams(app.dp(9), app.dp(9), Gravity.CENTER))
+            minimumWidth = app.dp(12)
+        }, action = open).apply {
+            pad(16, 12)
+            background = if (open == null) app.glass(CARD) else app.pressable(app.glass(CARD), app.shape(R.color.white, radius = CARD))
+        }
+    }
+
+    /** The card has already slid away; tell the server, and bring it back with the reason if that fails. */
+    private fun delete(notice: JSONObject) {
+        left -= 1
+        app.background({ app.api.delete("/notifications/${notice.getString("id")}") }) { result ->
+            result.onSuccess {
+                app.refreshProfile()
+                if (left <= 0) {
+                    load()
+                }
+            }.onFailure {
+                app.toast(it.message ?: "Notifikasi gagal dihapus.")
+                load()
+            }
+        }
+    }
+
+    private fun clearAll() {
+        confirm("Hapus semua notifikasi?", "Semua $left notifikasi akan dihapus dan tidak bisa dikembalikan.", "Hapus semua") {
+            app.background({ app.api.delete("/notifications") }) { result ->
+                app.toast(result.fold({ it.text("message") ?: "Semua notifikasi dihapus." }, { it.message ?: "" }))
+                app.refreshProfile()
+                load()
             }
         }
     }
