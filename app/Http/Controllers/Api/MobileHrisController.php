@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Http\Controllers\HrisEmployeeController;
+use App\Http\Controllers\MyAttendanceController;
 use App\Http\Controllers\PayrollController;
 use App\Models\Asset;
 use App\Models\AssetItem;
@@ -171,12 +171,12 @@ class MobileHrisController extends Controller
         return response()->json(['message' => 'Absen pulang tercatat pukul '.$record->check_out_at->format('H:i').'.', 'data' => $this->record($record)]);
     }
 
-    /** One month of the employee's own days, newest first. */
+    /** One 21st-to-20th payroll period of the employee's own days, newest first. */
     public function attendance(Request $request, AttendanceCorrections $corrections): JsonResponse
     {
         $employee = $this->employee($request);
-        $month = HrisEmployeeController::month($request);
-        $days = $this->board->build(collect([$employee]), $month, $month->endOfMonth()->startOfDay())[$employee->id];
+        [$month, $from, $to, $latest, $periodLabel] = MyAttendanceController::period21To20($request);
+        $days = $this->board->build(collect([$employee]), $from, $to)[$employee->id];
         $totals = $this->board->totals($days);
         $pending = AttendanceCorrection::where('employee_id', $employee->id)->where('status', 'pending')->get()->map(fn (AttendanceCorrection $row) => $row->work_date->toDateString())->all();
         $earliest = $corrections->earliest($employee);
@@ -184,7 +184,11 @@ class MobileHrisController extends Controller
         $shown = array_filter($days, fn (AttendanceDay $day) => $day->date->lte($today) && $day->status !== null);
 
         return response()->json([
-            'month' => $month->format('Y-m'), 'title' => $month->translatedFormat('F Y'), 'is_current' => $month->isSameMonth($today),
+            'month' => $month->format('Y-m'),
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+            'title' => $periodLabel,
+            'is_current' => $month->isSameMonth($latest),
             'correctable_from' => $earliest->toDateString(), 'correction_rule' => $corrections->rule(),
             'totals' => ['present' => $totals['present'] + $totals['late'], 'late' => $totals['late'], 'away' => $totals['leave'] + $totals['permit'], 'absent' => $totals['absent']],
             'data' => array_values(array_map(fn (AttendanceDay $day) => $this->day($day) + [

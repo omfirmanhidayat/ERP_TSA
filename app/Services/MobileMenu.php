@@ -82,7 +82,7 @@ class MobileMenu
                     ['Overview', 'home', route('inventory.index', absolute: false), $invView && InventoryAccess::can($user, 'inventory.reports.view')],
                     ['Permintaan Barang', 'box', route('inventory.requests.index', absolute: false), InventoryAccess::can($user, 'inventory.requests.view') || InventoryAccess::can($user, 'inventory.requests.create'), 'material_requests'],
                     ['Purchase Order', 'receipt', route('inventory.purchase-orders.index', absolute: false), InventoryAccess::can($user, 'inventory.requests.approve') || InventoryAccess::can($user, 'inventory.transactions.view')],
-                    ['Alur proses', 'flow', route('inventory.guide', absolute: false), InventoryAccess::can($user, 'inventory.master.view') || InventoryAccess::can($user, 'inventory.transactions.view') || InventoryAccess::can($user, 'inventory.requests.approve')],
+                    ['Alur proses', 'flow', route('inventory.guide', absolute: false), InventoryAccess::can($user, 'inventory.transactions.view') || InventoryAccess::can($user, 'inventory.master.manage') || InventoryAccess::can($user, 'inventory.requests.approve')],
                 ],
                 'Master & Transaksi' => [
                     ['Barang / Item', 'box', route('inventory.master.items', absolute: false), InventoryAccess::can($user, 'inventory.master.view')],
@@ -158,7 +158,7 @@ class MobileMenu
     {
         foreach ($groups as $group) {
             foreach ($group['items'] as $item) {
-                if (! in_array($item['native'], ['approvals', 'material_requests'], true)) {
+                if (! in_array($item['native'], ['approvals', 'material_requests', 'barcode_scanner'], true)) {
                     return true;
                 }
             }

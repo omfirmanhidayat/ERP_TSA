@@ -251,6 +251,7 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
             listOfNotNull(
                 MenuTile("Kehadiran", R.drawable.ic_calendar, "Kehadiran saya") { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } },
                 MenuTile("Slip gaji", R.drawable.ic_receipt) { app.visit(Tab.PAYSLIPS) { PayslipsScreen(app) } },
+                MenuTile("Scanner Barcode", R.drawable.ic_camera, badge = profile.pendingScanApprovals) { app.visit(Tab.SCANNER) { BarcodeScannerScreen(app) } }.takeIf { (profile.canScanBarcode || profile.canApproveScan) && Tab.SCANNER !in profile.tabs },
                 MenuTile("Aset saya", R.drawable.ic_tag) { app.show(MyAssetsScreen(app)) }.takeIf { profile.seesOwnAssets && Tab.ASSETS !in profile.tabs },
             )
         content.put(app.panel {
@@ -440,7 +441,9 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
 
 /** One month of the employee's own days. */
 class AttendanceScreen(app: MainActivity) : Screen(app, "Kehadiran saya") {
-    private var month = YearMonth.now()
+    private var month = LocalDate.now().let {
+        if (it.dayOfMonth >= 21) YearMonth.from(it).plusMonths(1) else YearMonth.from(it)
+    }
 
     override fun load() = fetch("/attendance?month=$month") { draw(it) }
 
@@ -463,7 +466,7 @@ class AttendanceScreen(app: MainActivity) : Screen(app, "Kehadiran saya") {
         }, top = 12)
         content.put(app.panel {
             if (days.isEmpty()) {
-                put(empty("Belum ada catatan pada bulan ini."))
+                put(empty("Belum ada catatan pada periode ini."))
             }
             days.forEachIndexed { index, day ->
                 if (index > 0) {

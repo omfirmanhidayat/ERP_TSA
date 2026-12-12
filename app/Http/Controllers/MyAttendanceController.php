@@ -18,14 +18,18 @@ class MyAttendanceController extends Controller
     public function index(Request $request, AttendanceBoard $board, AttendanceCorrections $corrections): View
     {
         $employee = $this->employee($request);
-        $month = HrisEmployeeController::month($request);
-        $days = $board->build(collect([$employee]), $month, $month->endOfMonth()->startOfDay())[$employee->id];
+        [$month, $from, $to, $latest, $periodLabel] = self::period21To20($request);
+        $days = $board->build(collect([$employee]), $from, $to)[$employee->id];
 
         return view('hris::attendance.me', [
             'employee' => $employee,
             'today' => $board->day($employee, CarbonImmutable::today()),
             'sites' => $employee->currentSites()->orderBy('name')->get(),
             'month' => $month,
+            'from' => $from,
+            'to' => $to,
+            'latest' => $latest,
+            'periodLabel' => $periodLabel,
             'days' => array_reverse(array_filter($days, fn ($day) => $day->date->lte(CarbonImmutable::today()))),
             'totals' => $board->totals($days),
             'corrections' => AttendanceCorrection::where('employee_id', $employee->id)->with('reviewer')->latest()->limit(6)->get(),
@@ -35,6 +39,26 @@ class MyAttendanceController extends Controller
             'correctionRule' => $corrections->rule(),
             'checkIn' => app(AttendanceRecorder::class)->checkInState($employee),
         ]);
+    }
+
+    /**
+     * Resolve the 21st-to-20th payroll attendance period named after the ending month.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable, 2: CarbonImmutable, 3: CarbonImmutable, 4: string}
+     */
+    public static function period21To20(Request $request): array
+    {
+        $today = CarbonImmutable::today();
+        $latest = $today->day >= 21 ? $today->startOfMonth()->addMonth() : $today->startOfMonth();
+        $value = (string) $request->query('month');
+        $month = preg_match('/^20\d{2}-(0[1-9]|1[0-2])$/', $value) ? CarbonImmutable::parse($value.'-01')->min($latest) : $latest;
+        $from = $month->subMonth()->setDay(21);
+        $to = $month->setDay(20);
+        $label = $from->year === $to->year
+            ? $from->translatedFormat('j M').' – '.$to->translatedFormat('j M Y')
+            : $from->translatedFormat('j M Y').' – '.$to->translatedFormat('j M Y');
+
+        return [$month, $from, $to, $latest, $label];
     }
 
     public function checkIn(Request $request, AttendanceRecorder $recorder): RedirectResponse

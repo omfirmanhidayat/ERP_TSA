@@ -46,6 +46,13 @@ class MobileMenuTest extends TestCase
         $this->assertArrayNotHasKey('system', $hr);
 
         $this->assertSame([], $this->labels('karyawan.demo'));
+
+        $scanner = User::factory()->create(['username' => 'scanner.only', 'password' => DemoSeeder::PASSWORD]);
+        $scanner->assignRole('Scanner Gudang');
+        $me = $this->api('scanner.only', 'GET', '/me')->assertOk()->json('data');
+        $this->assertTrue($me['can_scan_barcode']);
+        $this->assertFalse($me['can_approve_scan']);
+        $this->assertSame([], $me['modules']);
     }
 
     public function test_a_one_time_link_opens_the_web_page_inside_the_app(): void

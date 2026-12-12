@@ -98,8 +98,17 @@ class Profile(private val data: JSONObject) {
     /** Modules, settings and reports beyond self-service, from the account's permissions. Empty for most employees. */
     val modules: List<JSONObject> = data.objects("modules")
 
-    /** The tab bar holds Beranda, Menu and Akun only. Everything else opens from Menu. */
-    val tabs: List<Tab> = listOfNotNull(Tab.HOME.takeIf { hasEmployee || seesTeam }, Tab.MENU, Tab.ACCOUNT)
+    /** Floating dock holds Beranda, Scan (if scanner role/permitted), Menu and Akun only. */
+    val tabs: List<Tab> = if (!hasEmployee && !seesTeam && (canScanBarcode || canApproveScan)) {
+        listOf(Tab.SCANNER, Tab.MENU, Tab.ACCOUNT)
+    } else {
+        listOfNotNull(
+            Tab.HOME.takeIf { hasEmployee || seesTeam },
+            Tab.SCANNER.takeIf { canScanBarcode || canApproveScan },
+            Tab.MENU,
+            Tab.ACCOUNT,
+        )
+    }
 
     /** Places reached from Menu that the app draws itself, in the order they are listed there. */
     val shortcuts: List<Tab> = listOfNotNull(
@@ -107,14 +116,16 @@ class Profile(private val data: JSONObject) {
         Tab.REQUESTS.takeIf { hasEmployee },
         Tab.PAYSLIPS.takeIf { hasEmployee },
         Tab.TEAM.takeIf { seesTeam },
-        Tab.APPROVALS.takeIf { approvesDirectly || seesTeam || modules.isNotEmpty() || waiting > 0 },
+        Tab.APPROVALS.takeIf { approvesDirectly || seesTeam || waiting > 0 },
         Tab.ASSETS.takeIf { seesAssets },
         Tab.MATERIAL_REQUESTS.takeIf { seesInventoryRequests || createsInventoryRequests },
+        Tab.SCANNER.takeIf { canScanBarcode || canApproveScan },
     )
 }
 
 enum class Tab(val label: String, val icon: Int) {
     HOME("Beranda", R.drawable.ic_home),
+    SCANNER("Scan", R.drawable.ic_camera),
     ATTENDANCE("Kehadiran", R.drawable.ic_calendar),
     REQUESTS("Pengajuan", R.drawable.ic_edit),
     PAYSLIPS("Slip gaji", R.drawable.ic_receipt),

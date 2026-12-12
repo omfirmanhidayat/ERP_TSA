@@ -46,8 +46,14 @@ class MobileApiTest extends TestCase
     {
         $this->api('karyawan.demo', 'GET', '/attendance/today')->assertOk()->assertJsonPath('data.status', 'waiting')->assertJsonPath('shift.starts', '08:00')->assertJsonPath('work_sites.0.radius', 200);
         $month = $this->api('karyawan.demo', 'GET', '/attendance?month=2026-11')->assertOk()->json();
-        $this->assertSame('November 2026', $month['title']);
-        $this->assertCount(30, $month['data']);
+        $this->assertSame('2026-10-21', $month['from']);
+        $this->assertSame('2026-11-20', $month['to']);
+        $this->assertSame('21 Okt – 20 Nov 2026', $month['title']);
+        $this->assertCount(31, $month['data']);
+        $this->actingAs(User::where('username', 'karyawan.demo')->firstOrFail())
+            ->get(route('hris.me', ['month' => '2026-11']))
+            ->assertOk()
+            ->assertSee('Periode 21–20: 21 Okt – 20 Nov 2026');
         $this->api('admin.demo', 'GET', '/attendance/today')->assertForbidden();
     }
 

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.view.View
+import android.view.animation.OvershootInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -63,7 +65,12 @@ class MainActivity : Activity() {
     private lateinit var bubbles: FrameLayout
     private lateinit var header: LinearLayout
     private lateinit var body: FrameLayout
+    private lateinit var dockContainer: LinearLayout
+    private lateinit var dockFrame: FrameLayout
+    private lateinit var dockIndicator: View
     private lateinit var navigation: LinearLayout
+    private lateinit var chatFab: FrameLayout
+    private var lastAnimatedTab: Tab? = null
 
     override fun attachBaseContext(base: Context) {
         java.util.Locale.setDefault(INDONESIAN)
@@ -245,6 +252,7 @@ class MainActivity : Activity() {
 
     fun screenFor(next: Tab): Screen = when (next) {
         Tab.HOME -> HomeScreen(this)
+        Tab.SCANNER -> BarcodeScannerScreen(this)
         Tab.ATTENDANCE -> AttendanceScreen(this)
         Tab.REQUESTS -> RequestsScreen(this)
         Tab.PAYSLIPS -> PayslipsScreen(this)
@@ -318,7 +326,7 @@ class MainActivity : Activity() {
             val incoming = data.objects("incoming").filter { it.optInt("conversation_id") != Chats.open }
             incoming.lastOrNull()?.let { showBubble(it) }
             if (before != chatUnread) {
-                screens.lastOrNull()?.let { drawHeader(it) }
+                drawChatFab()
             }
         }
     }
@@ -376,6 +384,10 @@ class MainActivity : Activity() {
     private fun display(screen: Screen) {
         body.removeAllViews()
         body.addView(screen.view, FrameLayout.LayoutParams(FULL, FULL))
+        (screen.view as? RubberBandScrollView)?.apply {
+            clipToPadding = false
+            setPadding(0, 0, 0, if (screen.hidesNavigation) 0 else dp(94))
+        }
         drawHeader(screen)
         drawNavigation()
         if (resumed) {
@@ -395,20 +407,56 @@ class MainActivity : Activity() {
     }
 
     private fun buildFrame() {
-        // Header: glass over the sky. The tab bar below is glass too, with a hairline; the sky of the window shows behind.
+        // Header + full-bleed content behind the Instagram-style floating capsule dock & floating bottom-right Chat FAB.
         Fonts.context = applicationContext
         header = row { setBackgroundColor(getColor(R.color.chrome)) }
         body = FrameLayout(this)
-        navigation = row { setBackgroundColor(getColor(R.color.glass)) }
         root = column {
             put(header)
             put(body, height = 0, weight = 1f)
-            put(View(context).apply { setBackgroundColor(context.getColor(R.color.line_2)) }, height = 1)
-            put(navigation)
+        }
+        dockIndicator = View(this).apply {
+            background = GradientDrawable().apply {
+                setColor(getColor(R.color.fiber_soft))
+                cornerRadius = dp(24).toFloat()
+            }
+        }
+        navigation = row {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+        }
+        dockFrame = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            background = GradientDrawable().apply {
+                setColor(getColor(R.color.surface))
+                setStroke(dp(1), getColor(R.color.glass_edge))
+                cornerRadius = dp(31).toFloat()
+            }
+            elevation = dp(12).toFloat()
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+            addView(dockIndicator, FrameLayout.LayoutParams(0, dp(52), Gravity.START or Gravity.CENTER_VERTICAL))
+            addView(navigation, FrameLayout.LayoutParams(FULL, dp(52)))
+        }
+        chatFab = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        dockContainer = row {
+            gravity = Gravity.CENTER_VERTICAL
+            clipChildren = false
+            clipToPadding = false
+            addView(dockFrame, LinearLayout.LayoutParams(0, dp(62), 1f))
+            addView(chatFab, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(10) })
         }
         bubbles = FrameLayout(this).apply { clipChildren = false }
         setContentView(FrameLayout(this).apply {
+            clipChildren = false
             addView(root, FrameLayout.LayoutParams(FULL, FULL))
+            addView(dockContainer, FrameLayout.LayoutParams(FULL, WRAP, Gravity.BOTTOM).apply {
+                leftMargin = dp(14)
+                rightMargin = dp(14)
+            })
             addView(bubbles, FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP))
         })
 
@@ -428,14 +476,20 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Keep clear of the system bars, and let the keyboard take the place of the navigation. */
+    /** Keep clear of the system bars, float the dock cleanly above the gesture bar, and hide it under the keyboard. */
     private fun fit() {
         val typing = keyboard > bars.bottom
         header.setPadding(bars.left, bars.top, bars.right, 0)
-        navigation.setPadding(bars.left + dp(6), dp(4), bars.right + dp(6), bars.bottom + dp(4))
         val covered = tabs.isEmpty() || screens.lastOrNull()?.hidesNavigation == true
-        navigation.visibility = if (covered || typing) View.GONE else View.VISIBLE
-        root.setPadding(0, 0, 0, if (typing) keyboard else if (covered) bars.bottom else 0)
+        val showDock = !covered && !typing
+        dockContainer.visibility = if (showDock) View.VISIBLE else View.GONE
+        (dockContainer.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.leftMargin = bars.left + dp(14)
+            lp.rightMargin = bars.right + dp(14)
+            lp.bottomMargin = bars.bottom + dp(12)
+            dockContainer.layoutParams = lp
+        }
+        root.setPadding(0, 0, 0, if (typing) keyboard else 0)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
         WindowCompat.getInsetsController(window, root).apply {
             isAppearanceLightStatusBars = !night
@@ -479,23 +533,6 @@ class MainActivity : Activity() {
                 height = dp(48)
             }, start = if (screens.size > 1) 4 else 12)
         }
-        if (screens.size == 1 && tabs.isNotEmpty()) {
-            header.put(FrameLayout(this).apply {
-                addView(iconButton(R.drawable.ic_chat, if (chatUnread > 0) "Chat, $chatUnread belum dibaca" else "Chat", R.color.chrome_muted) { show(ChatsScreen(this@MainActivity)) }, FrameLayout.LayoutParams(dp(48), dp(48)))
-                if (chatUnread > 0) {
-                    addView(label(if (chatUnread > 99) "99+" else chatUnread.toString(), 10f, Weight.BOLD, R.color.white).apply {
-                        background = shape(R.color.wa_badge, radius = 8)
-                        gravity = Gravity.CENTER
-                        setPadding(dp(4), 0, dp(4), 0)
-                        minWidth = dp(16)
-                        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    }, FrameLayout.LayoutParams(WRAP, dp(16), Gravity.TOP or Gravity.END).apply {
-                        topMargin = dp(8)
-                        marginEnd = dp(6)
-                    })
-                }
-            }, 48, 48)
-        }
         if (screens.size == 1 && tabs.isNotEmpty() && screen !is NotificationsScreen) {
             header.put(FrameLayout(this).apply {
                 addView(iconButton(R.drawable.ic_bell, if (unread > 0) "Notifikasi, $unread belum dibaca" else "Notifikasi", R.color.chrome_ink) { show(NotificationsScreen(this@MainActivity)) }, FrameLayout.LayoutParams(dp(48), dp(48)))
@@ -522,40 +559,113 @@ class MainActivity : Activity() {
         header.put(View(this), 4, 1)
     }
 
+    private fun drawChatFab() {
+        chatFab.removeAllViews()
+        if (tabs.isEmpty()) return
+
+        val fab = FrameLayout(this).apply {
+            background = pressable(shape(R.color.primary_fill, radius = 28), shape(R.color.white, radius = 28), onDark = true)
+            elevation = dp(10).toFloat()
+            contentDescription = if (chatUnread > 0) "Buka Chat, $chatUnread belum dibaca" else "Buka Chat"
+            addView(icon(R.drawable.ic_chat, R.color.white), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            pressScale()
+            onTap {
+                if (screens.lastOrNull() !is ChatsScreen) {
+                    show(ChatsScreen(this@MainActivity))
+                }
+            }
+        }
+        chatFab.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+
+        if (chatUnread > 0) {
+            chatFab.addView(label(if (chatUnread > 99) "99+" else chatUnread.toString(), 10f, Weight.BOLD, R.color.white).apply {
+                background = shape(R.color.wa_badge, radius = 9)
+                gravity = Gravity.CENTER
+                setPadding(dp(5), 0, dp(5), 0)
+                minWidth = dp(18)
+                elevation = dp(12).toFloat()
+            }, FrameLayout.LayoutParams(WRAP, dp(18), Gravity.TOP or Gravity.END))
+        }
+    }
+
     private fun drawNavigation() {
         fit()
+        drawChatFab()
         navigation.removeAllViews()
+        if (tabs.isEmpty()) return
+
+        val activeIndex = tabs.indexOf(tab).coerceAtLeast(0)
+        val shouldAnimateMove = lastAnimatedTab != null && lastAnimatedTab != tab
+        lastAnimatedTab = tab
+
         tabs.forEach { item ->
             val active = item == tab
             val ink = if (active) R.color.fiber_dark else R.color.muted
+            val badgeCount = when (item) {
+                Tab.MENU -> waiting
+                Tab.SCANNER -> session.profile?.pendingScanApprovals ?: 0
+                else -> 0
+            }
+            val iconView = icon(item.icon, ink)
             navigation.fill(FrameLayout(this).apply {
                 isSelected = active
+                background = pressable(null, shape(R.color.white, radius = 24))
+                pressScale()
                 addView(column {
                     gravity = Gravity.CENTER
-                    put(icon(item.icon, ink), 22, 22)
-                    put(label(item.label, 11f, if (active) Weight.SEMIBOLD else Weight.REGULAR, ink).apply {
+                    put(iconView, 21, 21)
+                    put(label(item.label, 10.5f, if (active) Weight.SEMIBOLD else Weight.REGULAR, ink).apply {
                         maxLines = 1
                         gravity = Gravity.CENTER
-                    }, top = 3)
-                }, FrameLayout.LayoutParams(FULL, dp(50)))
-                if (item == Tab.MENU && waiting > 0) {
-                    addView(label(waiting.toString(), 10.5f, Weight.BOLD, R.color.navy).apply {
+                    }, top = 2)
+                }, FrameLayout.LayoutParams(FULL, FULL))
+                if (badgeCount > 0) {
+                    addView(label(badgeCount.toString(), 9.5f, Weight.BOLD, R.color.navy).apply {
                         background = shape(R.color.amber, radius = 8)
                         gravity = Gravity.CENTER
-                        setPadding(dp(5), 0, dp(5), 0)
-                        minWidth = dp(16)
+                        setPadding(dp(4), 0, dp(4), 0)
+                        minWidth = dp(15)
                     }, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                        topMargin = dp(3)
-                        marginStart = dp(28)
+                        topMargin = dp(4)
+                        marginStart = dp(24)
                     })
                 }
-                contentDescription = item.label + if (item == Tab.MENU && waiting > 0) ", $waiting menunggu" else ""
+                contentDescription = item.label + if (badgeCount > 0) ", $badgeCount menunggu" else ""
                 onTap {
                     if (!active || screens.size > 1) {
                         open(item)
                     }
                 }
+                if (active && shouldAnimateMove) {
+                    iconView.scaleX = 0.84f
+                    iconView.scaleY = 0.84f
+                    iconView.animate().scaleX(1.16f).scaleY(1.16f).setDuration(140)
+                        .withEndAction {
+                            iconView.animate().scaleX(1f).scaleY(1f).setDuration(170).setInterpolator(OvershootInterpolator(1.6f)).start()
+                        }
+                        .start()
+                }
             })
+        }
+
+        dockFrame.post {
+            val w = navigation.width
+            if (w <= 0 || tabs.isEmpty()) return@post
+            val slotW = w.toFloat() / tabs.size
+            val targetX = activeIndex * slotW
+            dockIndicator.layoutParams = (dockIndicator.layoutParams as FrameLayout.LayoutParams).apply {
+                width = slotW.toInt()
+            }
+            if (shouldAnimateMove) {
+                dockIndicator.animate()
+                    .translationX(targetX)
+                    .setDuration(260)
+                    .setInterpolator(OvershootInterpolator(1.05f))
+                    .start()
+            } else {
+                dockIndicator.animate().cancel()
+                dockIndicator.translationX = targetX
+            }
         }
     }
 }

@@ -44,7 +44,13 @@
 
     <div class="mt-3 grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <section class="panel min-w-0">
-            <div class="panel-head"><h2 class="panel-title">Riwayat</h2><x-month-nav :month="$month" route="hris.me" /></div>
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Riwayat Kehadiran</h2>
+                    <p class="num text-xs text-muted">Periode 21–20: {{ $periodLabel }}</p>
+                </div>
+                <x-month-nav :month="$month" route="hris.me" :max="$latest" />
+            </div>
             <x-month-totals :totals="$totals" class="border-b border-line-2 px-4 py-3" />
             <x-attendance-days :days="$days" :employee="$employee" :correctable-from="$correctableFrom" :pending-dates="$pendingDates" />
         </section>

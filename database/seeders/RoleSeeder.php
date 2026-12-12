@@ -82,7 +82,7 @@ class RoleSeeder extends Seeder
                 'Atasan' => ['inventory.view', 'inventory.master.view', 'inventory.requests.view', 'inventory.requests.create', 'inventory.requests.approve', 'inventory.reports.view'],
                 'HR Admin' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
                 'Karyawan' => ['inventory.view', 'inventory.requests.view', 'inventory.requests.create'],
-                'Scanner Gudang' => ['inventory.view', 'inventory.master.view', 'inventory.scanner.use', 'inventory.requests.view', 'inventory.requests.create'],
+                'Scanner Gudang' => ['inventory.view', 'inventory.scanner.use'],
                 default => [],
             };
             $permissions = array_values(array_unique([...$permissions, ...$inventoryPerms]));

@@ -100,12 +100,15 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
                 content.put(personalPanel, bottom = 14)
             }
 
-            // 2. Role-specific operational shortcuts (Atasan / HR / Warehouse / Finance / Management)
+            // 2. Role-specific operational shortcuts (Scanner / Atasan / HR / Warehouse / Finance / Management)
+            val isScannerOnly = (profile.canScanBarcode || profile.canApproveScan) &&
+                !profile.seesTeam && !profile.seesAssets && !profile.approvesDirectly && modules.isEmpty()
+
             val roleTiles = buildList {
                 if (profile.seesTeam) {
                     add(MenuTile("Tim Saya", R.drawable.ic_users) { app.show(TeamScreen(app)) })
                 }
-                if (profile.approvesDirectly || profile.seesTeam || modules.isNotEmpty() || profile.waiting > 0) {
+                if (profile.approvesDirectly || profile.seesTeam || profile.waiting > 0) {
                     add(MenuTile("Persetujuan", R.drawable.ic_inbox, badge = profile.waiting) { app.show(ApprovalsScreen(app)) })
                 }
                 if (profile.seesAssets) {
@@ -115,12 +118,12 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
                     add(MenuTile("Permintaan Barang", R.drawable.ic_box, badge = profile.pendingInventoryApprovals) { app.show(MaterialRequestsScreen(app)) })
                 }
                 if (profile.canScanBarcode || profile.canApproveScan) {
-                    add(MenuTile("Scanner Barcode", R.drawable.ic_camera, badge = profile.pendingScanApprovals) { app.show(BarcodeScannerScreen(app)) })
+                    add(MenuTile("Scanner Barcode", R.drawable.ic_camera, badge = profile.pendingScanApprovals) { app.visit(Tab.SCANNER) { BarcodeScannerScreen(app) } })
                 }
             }
             if (roleTiles.isNotEmpty()) {
                 val rolePanel = app.panel {
-                    head("Tim & Operasional", profile.role)
+                    head(if (isScannerOnly) "Scanner Gudang" else "Tim & Operasional", profile.role)
                     put(app.menuGrid(roleTiles, animate = shouldAnimate))
                 }
                 if (shouldAnimate) rolePanel.enterStagger(cardIndex++)
@@ -131,7 +134,12 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
                 if (!profile.hasEmployee && roleTiles.isEmpty()) {
                     content.put(empty("Tidak ada menu tambahan untuk akun ini."))
                 }
-                content.put(app.label("Tarik ke bawah saat mentok untuk merasakan efek pantulan, atau tekan Beranda / Akun di bawah.", 12f, color = R.color.muted), top = 4, bottom = 24)
+                val hint = if (isScannerOnly) {
+                    "Role Anda berfokus pada Scanner Barcode Gudang. Gunakan tab Scan di dock bawah untuk mulai memindai barang."
+                } else {
+                    "Tarik ke bawah saat mentok untuk merasakan efek pantulan, atau tekan Beranda / Akun di dock bawah."
+                }
+                content.put(app.label(hint, 12f, color = R.color.muted), top = 4, bottom = 24)
                 return@redraw
             }
 
@@ -191,10 +199,7 @@ class MenuScreen(app: MainActivity) : Screen(app, "Menu") {
             "approvals" -> Tab.APPROVALS
             "assets" -> Tab.ASSETS
             "material_requests" -> Tab.MATERIAL_REQUESTS
-            "barcode_scanner" -> {
-                app.show(BarcodeScannerScreen(app))
-                return
-            }
+            "barcode_scanner" -> Tab.SCANNER
             else -> null
         }
         if (tab != null) {

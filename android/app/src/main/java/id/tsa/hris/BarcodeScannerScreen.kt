@@ -89,6 +89,8 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     private var previewView: TextureView? = null
     private var cameraActive = false
     private var torchEnabled = false
+    private var hasFlash = false
+    private var flashBtn: ActionButton? = null
     private var showManualInput = false
     private val scanArmed = AtomicBoolean(false)
     private var cameraDevice: CameraDevice? = null
@@ -263,14 +265,17 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
                     color = R.color.muted,
                 ))
                 if (cameraActive) {
-                    put(app.button(if (torchEnabled) "Flash On" else "Flash", if (torchEnabled) ButtonKind.PRIMARY else ButtonKind.PLAIN, R.drawable.ic_sun) {
+                    val fBtn = app.button(if (torchEnabled) "Flash On" else "Flash", ButtonKind.PLAIN, R.drawable.ic_sun) {
                         toggleTorch()
-                        render()
-                    }, WRAP, start = 6)
+                    }
+                    flashBtn = fBtn
+                    put(fBtn, WRAP, start = 6)
                     put(app.button("Tutup", ButtonKind.PLAIN, R.drawable.ic_x) {
                         stopCamera()
                         render()
                     }, WRAP, start = 6)
+                } else {
+                    flashBtn = null
                 }
             }, bottom = 10)
 
@@ -712,6 +717,7 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         } ?: manager.cameraIdList.firstOrNull() ?: return
 
         val chars = manager.getCameraCharacteristics(cameraId)
+        hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
         val streamMap = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
         val previewSize = chooseSize(streamMap?.getOutputSizes(SurfaceTexture::class.java), 1280, 720)
         val analyzeSize = chooseScanSize(streamMap?.getOutputSizes(ImageFormat.YUV_420_888))
@@ -830,15 +836,25 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
     }
 
     private fun toggleTorch() {
+        if (!hasFlash) {
+            app.toast("Perangkat ini tidak memiliki lampu flash.")
+            return
+        }
+        val session = captureSession
+        val builder = previewRequestBuilder
+        val handler = cameraHandler
+        if (session == null || builder == null || handler == null) {
+            app.toast("Kamera masih dibuka, tunggu sebentar…")
+            return
+        }
         torchEnabled = !torchEnabled
-        val session = captureSession ?: return
-        val builder = previewRequestBuilder ?: return
-        val handler = cameraHandler ?: return
+        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
         builder.set(
             CaptureRequest.FLASH_MODE,
             if (torchEnabled) CaptureRequest.FLASH_MODE_TORCH else CaptureRequest.FLASH_MODE_OFF,
         )
         runCatching { session.setRepeatingRequest(builder.build(), null, handler) }
+        flashBtn?.rename(if (torchEnabled) "Flash On" else "Flash", R.drawable.ic_sun)
     }
 
     private fun triggerAutoFocus() {
@@ -930,6 +946,8 @@ class BarcodeScannerScreen(app: MainActivity) : Screen(app, "Scanner Barcode Gud
         scanArmed.set(false)
         cameraActive = false
         torchEnabled = false
+        hasFlash = false
+        flashBtn?.rename("Flash", R.drawable.ic_sun)
         previewRequestBuilder = null
         runCatching { captureSession?.close() }
         captureSession = null
