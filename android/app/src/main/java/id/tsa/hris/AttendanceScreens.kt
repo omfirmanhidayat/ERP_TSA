@@ -36,21 +36,23 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private var next: (() -> Unit)? = null
 
     private val statusIcon = app.icon(R.drawable.ic_pin, R.color.muted)
-    private val place = app.label("", 13.5f, color = R.color.ink).apply {
-        maxLines = 2
-    }
+    private val place = app.label("", 13.5f, color = R.color.ink)
+    private val statusGo = app.icon(R.drawable.ic_right, R.color.muted).apply { visibility = View.GONE }
     private val statusBanner = app.row {
         gravity = Gravity.CENTER_VERTICAL
         pad(12, 8)
         background = app.shape(R.color.glass_inner, R.color.glass_edge, 14)
         put(statusIcon, 18, 18)
         fill(place, start = 10)
+        put(statusGo, 18, 18, start = 8)
     }
     private val button = SwipeAction(app, "Absen masuk") { next?.invoke() }
 
     /** Where the phone is and the slider, kept across reloads so a redraw never cuts off a slide. */
     private val punchPanel = app.column {
         background = app.glass(24, R.color.glass_bar)
+        // Taps on the panel stop here instead of reaching the page underneath.
+        isClickable = true
         elevation = app.dp(6).toFloat()
         pad(10, 10)
         put(statusBanner)
@@ -471,6 +473,9 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         val bg = tone?.background ?: R.color.glass_inner
         val ink = tone?.ink ?: R.color.muted
         statusBanner.background = app.shape(bg, R.color.glass_edge, 14)
+        statusBanner.setOnClickListener(null)
+        statusBanner.isClickable = false
+        statusGo.visibility = View.GONE
         statusIcon.setImageResource(iconRes)
         statusIcon.imageTintList = ColorStateList.valueOf(app.getColor(ink))
         place.setTextColor(app.getColor(if (tone == null) R.color.ink else ink))
@@ -485,6 +490,9 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         closedMessage?.let {
             styleBanner(Tone.WARNING, R.drawable.ic_warn)
             place.text = it
+            statusGo.visibility = View.VISIBLE
+            statusGo.imageTintList = ColorStateList.valueOf(app.getColor(Tone.WARNING.ink))
+            statusBanner.onTap { app.show(CorrectionForm(app, LocalDate.now(), null, null)) }
             control.visibility = View.GONE
             next = null
             return
