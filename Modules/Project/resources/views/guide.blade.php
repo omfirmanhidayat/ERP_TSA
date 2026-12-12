@@ -100,6 +100,12 @@
                 ],
                 [
                     'lane' => 'project',
+                    'title' => 'Susun area & pekerjaan',
+                    'text' => 'Bagi lokasi menjadi area atau cluster, lalu isi pekerjaan dengan volume target dan target produksi harian atau mingguan di tab Pekerjaan.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'project',
                     'title' => 'Susun Milestone & Timeline',
                     'text' => 'Tambahkan milestone serta tugas dan tandai selesai untuk hitung progres.',
                     'link' => ['Daftar Project', route('project.projects')],
@@ -125,7 +131,7 @@
             ],
         ],
         'operations' => [
-            'title' => 'Tim, Aset & Bonus WO',
+            'title' => 'Lapangan, Tim & Bonus WO',
             'summary' => 'Koordinasi penugasan karyawan, alokasi peralatan lapangan, hingga perhitungan Bonus WO di penggajian HRIS.',
             'lanes' => ['project' => 'Project', 'hris' => 'HRIS & Payroll', 'asset' => 'Gudang & Aset'],
             'steps' => [
@@ -154,9 +160,15 @@
                     'link' => $link($canAssets, 'Daftar Aset', 'asset.assets.index'),
                 ],
                 [
+                    'lane' => 'project',
+                    'title' => 'Jalankan WO & lapor progres',
+                    'text' => 'Buat Work Order untuk regu atau teknisi, laporkan volume harian dengan foto dan lokasi, dan catat kendala di tab Lapangan.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
                     'lane' => 'hris',
                     'title' => 'Catat Bonus WO Project',
-                    'text' => 'Buka Bonus WO pada Periode Gaji untuk atur skema, tim kerja, dan unit WO.',
+                    'text' => 'Buka Bonus WO pada Periode Gaji, atur skema, lalu isi jumlah WO dari WO Project yang selesai.',
                     'link' => $link($canPayroll, 'Periode Gaji', 'hris.payroll.index'),
                 ],
                 [
@@ -183,7 +195,7 @@
                 [
                     'lane' => 'project',
                     'title' => 'Cek persediaan & keuangan',
-                    'text' => 'Tinjau mutasi material, beban aktual, kas keluar, dan pagu di detail Project.',
+                    'text' => 'Tinjau pemakaian material dari Inventory terhadap BOQ, beban aktual, kas keluar, dan pagu di detail Project.',
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [

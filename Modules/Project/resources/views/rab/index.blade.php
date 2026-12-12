@@ -49,7 +49,7 @@
             @php
                 $saved = $items->map(fn ($row) => [
                     'category' => $row->category, 'description' => $row->description, 'unit' => $row->unit,
-                    'account_id' => $row->account_id, 'quantity' => rtrim(rtrim(number_format($row->quantity_milli / 1000, 3, ',', ''), '0'), ','),
+                    'account_id' => $row->account_id, 'inventory_item_id' => $row->inventory_item_id, 'quantity' => rtrim(rtrim(number_format($row->quantity_milli / 1000, 3, ',', ''), '0'), ','),
                     'unit_price' => $row->unit_price,
                 ])->all();
                 $oldRows = old('items', $saved);

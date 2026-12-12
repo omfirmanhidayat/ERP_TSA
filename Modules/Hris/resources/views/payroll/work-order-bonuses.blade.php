@@ -210,7 +210,12 @@
                         <x-icon name="search" class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
                         <input type="search" class="input pl-9" data-filter-list="wo-project-roster" aria-label="Cari karyawan di halaman ini" placeholder="Cari nama atau NIP…">
                     </div>
-                    <span class="text-xs text-muted" data-wo-dirty-note>Tekan Enter untuk pindah ke baris berikutnya.</span>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-xs text-muted" data-wo-dirty-note>Tekan Enter untuk pindah ke baris berikutnya.</span>
+                        @if ($fieldCounts->isNotEmpty())
+                            <button type="button" class="btn" data-wo-fill-project title="Isi jumlah WO dari Work Order Project yang selesai pada periode gaji ini"><x-icon name="flow" class="size-4" />Isi dari WO Project</button>
+                        @endif
+                    </div>
                 </div>
                 @error('counts')<p class="error px-5 pb-2">{{ $message }}</p>@enderror
                 @error('scheme_version')<p class="error px-5 pb-2">{{ $message }}</p>@enderror
@@ -241,9 +246,10 @@
                                         <span data-wo-state class="ml-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] {{ $saved ? 'bg-ok-soft text-ok' : 'hidden' }}">{{ $saved ? 'Tersimpan' : '' }}</span>
                                     </td>
                                     <td>
-                                        <input class="input input-sm num w-28" data-wo-count data-wo-original="{{ $saved?->wo_count }}"
+                                        <input class="input input-sm num w-28" data-wo-count data-wo-original="{{ $saved?->wo_count }}" data-wo-project="{{ $fieldCounts->get($member->id) }}"
                                                data-wo-saved="{{ json_encode($numbers, JSON_THROW_ON_ERROR) }}" type="number" name="counts[{{ $member->id }}]"
                                                min="0" max="100000" step="1" placeholder="—" value="{{ is_scalar($quantity) ? $quantity : '' }}" aria-label="Jumlah WO {{ $member->full_name }}">
+                                        @if ($fieldCounts->has($member->id))<span class="mt-0.5 block text-[11px] text-muted">WO Project selesai: <span class="num font-semibold">{{ $fieldCounts->get($member->id) }}</span></span>@endif
                                         @error('counts.'.$member->id)<p class="error">{{ $message }}</p>@enderror
                                     </td>
                                     <td class="whitespace-nowrap" data-wo-result="tier">{{ isset($numbers['tier']) && $numbers['tier'] !== null ? 'Tier '.$numbers['tier'] : '—' }}</td>

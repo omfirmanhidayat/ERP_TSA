@@ -1523,3 +1523,40 @@ document.querySelectorAll('form[data-inv-batch]').forEach((form) => {
         });
     });
 });
+
+/* Laporan progres project: ambil koordinat dari GPS HP lewat browser. */
+document.querySelectorAll('[data-geo]').forEach((box) => {
+    const button = box.querySelector('[data-geo-button]');
+    const status = box.querySelector('[data-geo-status]');
+    button?.addEventListener('click', () => {
+        if (!navigator.geolocation) {
+            status.textContent = 'Browser ini tidak mendukung lokasi.';
+            return;
+        }
+        status.textContent = 'Mengambil lokasi…';
+        button.disabled = true;
+        navigator.geolocation.getCurrentPosition((position) => {
+            const { latitude, longitude, accuracy } = position.coords;
+            box.querySelector('[data-geo-lat]').value = latitude.toFixed(7);
+            box.querySelector('[data-geo-lng]').value = longitude.toFixed(7);
+            status.textContent = `${latitude.toFixed(5)}, ${longitude.toFixed(5)} (±${Math.round(accuracy)} m)`;
+            button.disabled = false;
+        }, () => {
+            status.textContent = 'Lokasi tidak bisa diambil. Izinkan akses lokasi lalu coba lagi.';
+            button.disabled = false;
+        }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+    });
+});
+
+/* RAB: memilih barang Inventory mengisi uraian dan satuan yang masih kosong. */
+document.addEventListener('change', (event) => {
+    const select = event.target.closest?.('[data-rab-field="inventory_item_id"]');
+    if (!select) return;
+    const option = select.selectedOptions[0];
+    const row = select.closest('[data-rab-row]');
+    if (!option?.value || !row) return;
+    const description = row.querySelector('[data-rab-field="description"]');
+    const unit = row.querySelector('[data-rab-field="unit"]');
+    if (description && !description.value) description.value = option.dataset.name || '';
+    if (unit && !unit.value) unit.value = option.dataset.unit || '';
+});

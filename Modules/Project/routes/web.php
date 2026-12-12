@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
+use App\Http\Controllers\ProjectFieldController;
+use App\Http\Controllers\ProjectPlanController;
 use App\Http\Controllers\ProjectRabController;
 use App\Http\Controllers\ProjectSettingsController;
 use App\Http\Controllers\ProjectTeamController;
@@ -29,6 +31,14 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::post('/{project}/teams', [ProjectTeamController::class, 'store'])->whereNumber('project')->name('teams.store');
         Route::put('/{project}/teams/{team}', [ProjectTeamController::class, 'update'])->whereNumber(['project', 'team'])->name('teams.update');
         Route::delete('/{project}/teams/{team}', [ProjectTeamController::class, 'destroy'])->whereNumber(['project', 'team'])->name('teams.destroy');
+        Route::controller(ProjectPlanController::class)->group(function () {
+            Route::post('/{project}/areas', 'storeArea')->whereNumber('project')->name('areas.store');
+            Route::put('/{project}/areas/{area}', 'updateArea')->whereNumber(['project', 'area'])->name('areas.update');
+            Route::delete('/{project}/areas/{area}', 'destroyArea')->whereNumber(['project', 'area'])->name('areas.destroy');
+            Route::post('/{project}/work-items', 'storeItem')->whereNumber('project')->name('work-items.store');
+            Route::put('/{project}/work-items/{item}', 'updateItem')->whereNumber(['project', 'item'])->name('work-items.update');
+            Route::delete('/{project}/work-items/{item}', 'destroyItem')->whereNumber(['project', 'item'])->name('work-items.destroy');
+        });
         Route::get('/create', 'create')->name('create');
         Route::post('/projects', 'store')->name('store');
         Route::get('/{project}/edit', 'edit')->whereNumber('project')->name('edit');
@@ -39,6 +49,18 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::put('/{project}/schedule/{milestone}', 'updateMilestone')->whereNumber(['project', 'milestone'])->name('milestones.update');
     });
 
+    Route::get('/{project}/progress/{report}/photo', [ProjectFieldController::class, 'photo'])->whereNumber(['project', 'report'])->name('progress.photo');
+    Route::middleware('can:project.field.manage')->controller(ProjectFieldController::class)->group(function () {
+        Route::post('/{project}/progress', 'storeReport')->whereNumber('project')->name('progress.store');
+        Route::delete('/{project}/progress/{report}', 'destroyReport')->whereNumber(['project', 'report'])->name('progress.destroy');
+        Route::post('/{project}/field-orders', 'storeOrder')->whereNumber('project')->name('field-orders.store');
+        Route::put('/{project}/field-orders/{order}', 'updateOrder')->whereNumber(['project', 'order'])->name('field-orders.update');
+        Route::patch('/{project}/field-orders/{order}/complete', 'completeOrder')->whereNumber(['project', 'order'])->name('field-orders.complete');
+        Route::delete('/{project}/field-orders/{order}', 'destroyOrder')->whereNumber(['project', 'order'])->name('field-orders.destroy');
+        Route::post('/{project}/issues', 'storeIssue')->whereNumber('project')->name('issues.store');
+        Route::put('/{project}/issues/{issue}', 'updateIssue')->whereNumber(['project', 'issue'])->name('issues.update');
+        Route::delete('/{project}/issues/{issue}', 'destroyIssue')->whereNumber(['project', 'issue'])->name('issues.destroy');
+    });
     Route::post('/{project}/employees', 'assignEmployee')->middleware('can:hris.employee.manage')->whereNumber('project')->name('employees.assign');
     Route::delete('/{project}/employees/{employee}', 'releaseEmployee')->middleware('can:hris.employee.manage')->whereNumber(['project', 'employee'])->name('employees.release');
     Route::post('/{project}/assets', 'assignAsset')->middleware('can:asset.projects.manage')->whereNumber('project')->name('assets.assign');

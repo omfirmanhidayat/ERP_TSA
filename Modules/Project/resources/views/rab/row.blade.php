@@ -28,5 +28,15 @@
         <x-field :name="'items['.$index.'][unit_price]'" label="Harga satuan" class="lg:col-span-2">
             <x-money :name="'items['.$index.'][unit_price]'" :value="$value('unit_price')" maxlength="14" required data-rab-field="unit_price" />
         </x-field>
+        @if ($inventoryItems->isNotEmpty())
+            <x-field :name="'items['.$index.'][inventory_item_id]'" label="Barang Inventory" optional class="sm:col-span-2 lg:col-span-6" hint="Tautkan baris material ke barang agar pemakaian bisa dibandingkan dengan BOQ. Volume diisi dalam satuan dasar barang.">
+                <select name="items[{{ $index }}][inventory_item_id]" id="items[{{ $index }}][inventory_item_id]" class="input" data-rab-field="inventory_item_id">
+                    <option value="">Tidak ditautkan</option>
+                    @foreach ($inventoryItems as $inventoryItem)
+                        <option value="{{ $inventoryItem->id }}" data-name="{{ $inventoryItem->name }}" data-unit="{{ $inventoryItem->unit }}" @selected((string) $value('inventory_item_id') === (string) $inventoryItem->id)>{{ $inventoryItem->code }} · {{ $inventoryItem->name }}</option>
+                    @endforeach
+                </select>
+            </x-field>
+        @endif
     </div>
 </fieldset>

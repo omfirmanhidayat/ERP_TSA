@@ -72,7 +72,8 @@ class AccessController extends Controller
         'Project' => [
             'project.view' => ['Lihat Project', 'Daftar, milestone, dan pilihan project pada modul terkait. Rincian sumber mengikuti izin tiap modul.'],
             'project.manage' => ['Kelola Project', 'Kelola project, jadwal, Client, dan Jenis Project. Unggah SPK dengan izin lihat SPK.'],
-            'project.documents.view' => ['Lihat SPK Project', 'Baca daftar dan unduh berkas SPK yang tersimpan.'],
+            'project.documents.view' => ['Lihat Kontrak & SPK Project', 'Baca kontrak, addendum, termin, dan SPK, serta unduh berkasnya.'],
+            'project.field.manage' => ['Catat Lapangan Project', 'Catat progres harian, Work Order, dan kendala lapangan pada project yang bisa dilihat.'],
         ],
         'Accounting: overview & laporan' => AccountingAccess::OVERVIEW,
         'Accounting: buku besar' => AccountingAccess::LEDGER,

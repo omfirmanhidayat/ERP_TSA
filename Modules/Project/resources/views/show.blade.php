@@ -37,25 +37,11 @@
         @include('project::assignments')
     @elseif ($tab === 'finance')
         @include('project::finance')
+    @elseif ($tab === 'work')
+        @include('project::work')
+    @elseif ($tab === 'field')
+        @include('project::field')
     @elseif ($tab === 'inventory')
-        <section class="panel">
-            <div class="panel-head">
-                <h2 class="panel-title">Mutasi nilai persediaan</h2>
-                @can('accounting.adjustments.edit')
-                    <a class="btn btn-primary" href="{{ route('accounting.section', ['inventory', 'project_id' => $project->id]) }}"><x-icon name="plus" class="size-4" />Catat Persediaan</a>
-                @endcan
-            </div>
-            <div class="table-wrap"><table class="table">
-                <thead><tr><th>Tanggal</th><th>Transaksi</th><th>Akun persediaan</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th></tr></thead>
-                <tbody>
-                    @forelse ($movements as $movement)
-                        <tr><td class="whitespace-nowrap">{{ $movement->date }}</td><td>{{ $movement->description }}</td><td>{{ $movement->code }} · {{ $movement->name }}</td><td class="num text-right">{{ $money($movement->debit) }}</td><td class="num text-right">{{ $money($movement->credit) }}</td></tr>
-                    @empty
-                        <tr><td colspan="5" class="text-muted">Belum ada mutasi persediaan yang diposting ke project ini.</td></tr>
-                    @endforelse
-                </tbody>
-            </table></div>
-            @if ($movements->hasPages())<div class="p-4">{{ $movements->links() }}</div>@endif
-        </section>
+        @include('project::material')
     @endif
 </x-layouts.app>

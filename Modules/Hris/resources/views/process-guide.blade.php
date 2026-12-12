@@ -60,7 +60,7 @@
             'steps' => [
                 ['lane' => 'hr', 'title' => 'Buat periode', 'text' => 'Satu periode untuk satu bulan.', 'link' => $hr('Periode gaji', 'hris.payroll.index')],
                 ['lane' => 'hr', 'title' => 'Bereskan data', 'text' => 'Koreksi, pengajuan, dan gaji yang belum diatur.', 'link' => $openPeriod ? [$openPeriod->title(), route('hris.payroll.show', $openPeriod)] : null],
-                ['lane' => 'hr', 'title' => 'Atur skema dan catat WO', 'text' => 'Simpan skema Bonus WO per project. Isi jumlah WO karyawan project pada periode gaji dan simpan sekaligus.', 'link' => $openPeriod ? ['Bonus WO', route('hris.payroll.wo-bonuses.index', $openPeriod)] : null],
+                ['lane' => 'hr', 'title' => 'Atur skema dan catat WO', 'text' => 'Simpan skema Bonus WO per project. Isi jumlah WO karyawan project, atau tekan Isi dari WO Project untuk memakai WO yang selesai di Modul Project, lalu simpan sekaligus.', 'link' => $openPeriod ? ['Bonus WO', route('hris.payroll.wo-bonuses.index', $openPeriod)] : null],
                 ['lane' => 'system', 'title' => 'Hitung', 'text' => 'Hitung hari dibayar, lembur, komponen Bonus WO yang berlaku, BPJS, PPh 21, serta angsuran kasbon.', 'link' => $settings ? ['Tarif yang dipakai', route('hris.payroll-rules.index')] : null],
                 ['lane' => 'hr', 'title' => 'Periksa', 'text' => 'Buka slip yang punya catatan. Bila ada yang berubah, hitung ulang.'],
                 ['lane' => 'finance', 'title' => 'Setujui', 'text' => 'Angka dikunci. Bisa dibuka kembali selama belum dibayar.'],

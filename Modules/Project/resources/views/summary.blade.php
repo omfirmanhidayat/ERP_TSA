@@ -7,6 +7,14 @@
     <x-stat label="Progres milestone" icon="check" suffix="%" :value="$progress" :href="$page('milestones')">
         {{ $done }} dari {{ $milestoneCount }} milestone
     </x-stat>
+    @if ($fieldSummary['items'] > 0)
+        <x-stat label="Progres fisik" icon="flow" suffix="%" :value="$fieldSummary['physical'] ?? 0" :href="$page('work')" :order="1">{{ $fieldSummary['items'] }} pekerjaan · volume terpasang</x-stat>
+    @endif
+    @if ($fieldSummary['open_orders'] + $fieldSummary['done_orders'] + $fieldSummary['open_issues'] > 0)
+        <x-stat label="WO berjalan" icon="list" :value="$fieldSummary['open_orders']" :href="route('project.show', [$project, 'tab' => 'field', 'section' => 'orders'])" :order="1" :alert="$fieldSummary['high_issues'] > 0">
+            {{ $fieldSummary['done_orders'] }} selesai · {{ $fieldSummary['open_issues'] }} kendala terbuka
+        </x-stat>
+    @endif
     @if ($access['employees'])
         <x-stat label="Karyawan aktif" icon="users" :value="$teamCount" :href="$page('employees')" :order="1">Penugasan project</x-stat>
     @endif

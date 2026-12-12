@@ -8,8 +8,10 @@ use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\ProjectType;
 use App\Models\WorkSite;
+use App\Services\InventoryAccess;
 use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
+use App\Services\ProjectFieldWork;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectTemplates;
 use Illuminate\Database\Query\Builder;
@@ -99,19 +101,22 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
-        $tabs = ['overview' => 'Overview', 'milestones' => 'Milestone', 'timeline' => 'Timeline', 'gantt' => 'Gantt Chart', 'calendar' => 'Kalender'];
+        $tabs = ['overview' => 'Overview', 'milestones' => 'Milestone', 'timeline' => 'Timeline', 'gantt' => 'Gantt Chart', 'calendar' => 'Kalender', 'work' => 'Pekerjaan', 'field' => 'Lapangan'];
         if ($access['employees']) {
             $tabs['employees'] = 'Tim';
         }
         if ($access['assets']) {
             $tabs['assets'] = 'Aset';
         }
+        if ($access['materials'] || $access['finance']) {
+            $tabs['inventory'] = 'Material';
+        }
         if ($access['finance']) {
-            $tabs += ['inventory' => 'Persediaan', 'finance' => 'Keuangan'];
+            $tabs['finance'] = 'Keuangan';
         }
         if ($request->user()->can('project.documents.view')) {
             $tabs['contract'] = 'Kontrak & SPK';
@@ -194,6 +199,7 @@ class ProjectController extends Controller
         if ($tab === 'overview' && $access['employees']) {
             $data['teamSummary'] = $this->teams($project);
         }
+        $data += $field->tabData($request, $project, $tab, $access);
 
         return view('project::show', $data);
     }
@@ -229,6 +235,7 @@ class ProjectController extends Controller
             'employees' => $request->user()->can('hris.employee.view') && $connections->linked('hris', 'project'),
             'assets' => $request->user()->can('asset.view') && $connections->linked('asset', 'project'),
             'finance' => $request->user()->can('accounting.view') && $connections->linked('accounting', 'project'),
+            'materials' => InventoryAccess::can($request->user(), 'inventory.view') && $connections->linked('inventory', 'project'),
         ];
     }
 

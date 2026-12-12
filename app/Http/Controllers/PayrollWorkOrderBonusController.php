@@ -7,6 +7,7 @@ use App\Models\PayrollPeriod;
 use App\Models\Project;
 use App\Services\PayrollProjectWorkOrders;
 use App\Services\PayrollWorkOrderBonuses;
+use App\Services\ProjectFieldWork;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +35,7 @@ class PayrollWorkOrderBonusController extends Controller
         $canEdit = $period->isOpen() && $request->user()->can('hris.settings.manage');
         $members = $scheme && $tab === 'entry' && $canEdit ? $workOrders->members($project, $period)->orderBy('full_name')->orderBy('employees.id')
             ->simplePaginate(PayrollProjectWorkOrders::PAGE_SIZE, ['employees.id', 'full_name', 'employee_number'])->withQueryString() : null;
+        $fieldCounts = $members ? app(ProjectFieldWork::class)->completedOrderCounts($project, $period->starts_on->toDateString(), $period->ends_on->toDateString()) : collect();
         $archivedEntries = $members && $entries->isNotEmpty()
             ? $entries->except($workOrders->members($project, $period)->whereIn('employees.id', $entries->keys())->pluck('employees.id')->all())
             : collect();
@@ -43,7 +45,7 @@ class PayrollWorkOrderBonusController extends Controller
 
         return view('hris::payroll.work-order-bonuses', [
             'period' => $period, 'project' => $project, 'projects' => $projects, 'scheme' => $scheme, 'tab' => $tab,
-            'members' => $members, 'entries' => $entries, 'archivedEntries' => $archivedEntries, 'canEdit' => $canEdit,
+            'members' => $members, 'entries' => $entries, 'fieldCounts' => $fieldCounts, 'archivedEntries' => $archivedEntries, 'canEdit' => $canEdit,
             'summary' => $summary, 'projectSummaries' => $projectSummaries,
             'projectsAvailable' => Project::available($request->user(), 'hris'),
             'hasHistory' => $summary['individual_count'] > 0 || $summary['legacy_count'] > 0,

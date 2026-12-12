@@ -91,7 +91,7 @@
     </div>
 
     @if ($canCreate)
-        <dialog id="inv-request" class="box max-w-2xl" aria-label="Ajukan Permintaan Barang" @if ($errors->any()) data-autoopen @endif>
+        <dialog id="inv-request" class="box max-w-2xl" aria-label="Ajukan Permintaan Barang" @if ($errors->any() || request()->filled('project_id')) data-autoopen @endif>
             <form method="POST" action="{{ route('inventory.requests.store') }}" class="p-5">
                 @csrf
                 <h2 class="text-base font-bold">Ajukan permintaan barang</h2>
@@ -122,7 +122,7 @@
                             <select id="project_id" name="project_id" class="input">
                                 <option value="">— Opsional —</option>
                                 @foreach ($projects as $project)
-                                    <option value="{{ $project->id }}" @selected(old('project_id') == $project->id)>{{ $project->code }} — {{ $project->name }}</option>
+                                    <option value="{{ $project->id }}" @selected(old('project_id', request('project_id')) == $project->id)>{{ $project->code }} — {{ $project->name }}</option>
                                 @endforeach
                             </select>
                         </x-field>

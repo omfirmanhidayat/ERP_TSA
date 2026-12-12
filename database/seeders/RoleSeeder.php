@@ -34,7 +34,7 @@ class RoleSeeder extends Seeder
         $report = ['report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view'];
         $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
         $accountingViewOnly = ['accounting.view', ...AccountingAccess::VIEW_PERMISSIONS];
-        $projects = ['project.view', 'project.manage', 'project.documents.view'];
+        $projects = ['project.view', 'project.manage', 'project.documents.view', 'project.field.manage'];
         $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$inventory, ...$report, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
         $added = [];
@@ -72,6 +72,7 @@ class RoleSeeder extends Seeder
             }
             if (in_array($name, ['CEO', 'CTO'], true)) {
                 $permissions[] = 'project.manage';
+                $permissions[] = 'project.field.manage';
             }
             if (in_array($name, ['CEO', 'CTO', 'CFO', 'Finance'], true)) {
                 $permissions[] = 'project.documents.view';

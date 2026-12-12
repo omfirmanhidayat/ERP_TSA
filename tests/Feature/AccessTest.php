@@ -86,7 +86,7 @@ class AccessTest extends TestCase
         $this->actingAs($this->user('admin.demo'));
         $finance = Role::findByName('Finance');
         $this->get(route('access.index', ['module' => 'project']))->assertOk()
-            ->assertSee('Lihat SPK Project')->assertDontSee('Kelola seluruh Accounting');
+            ->assertSee('Lihat Kontrak &amp; SPK Project', false)->assertDontSee('Kelola seluruh Accounting');
         $this->get(route('access.index', ['module' => 'accounting']))->assertOk()
             ->assertSee('Kelola Petty Cash')->assertSee('Lihat Financial Reports')->assertSee('Kelola seluruh Accounting');
 

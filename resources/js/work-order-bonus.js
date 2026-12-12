@@ -183,6 +183,12 @@ if (batch) {
         event.preventDefault();
         inputs.slice(inputs.indexOf(event.target) + 1).find((input) => !input.closest('[data-wo-row]').hidden)?.focus();
     });
+    batch.querySelector('[data-wo-fill-project]')?.addEventListener('click', () => {
+        for (const input of inputs) {
+            if (input.dataset.woProject !== undefined && input.dataset.woProject !== '') input.value = input.dataset.woProject;
+        }
+        updateTotals();
+    });
     batch.addEventListener('formdata', (event) => {
         for (const input of inputs) {
             if (input.value === '' || (!refresh?.checked && unchanged(input))) event.formData.delete(input.name);

@@ -51,7 +51,7 @@ class ProjectRab
 
             DB::table('project_rab_items')->where('project_id', $project->id)->delete();
             DB::table('project_rab_items')->insert(array_map(fn (array $row) => [
-                'project_id' => $project->id, 'account_id' => $row['account_id'] ?? null, 'category' => $row['category'],
+                'project_id' => $project->id, 'account_id' => $row['account_id'] ?? null, 'inventory_item_id' => $row['inventory_item_id'] ?? null, 'category' => $row['category'],
                 'description' => $row['description'], 'unit' => $row['unit'], 'quantity_milli' => $row['quantity_milli'], 'unit_price' => $row['unit_price'],
             ], $rows));
             $locked->increment('rab_revision');
