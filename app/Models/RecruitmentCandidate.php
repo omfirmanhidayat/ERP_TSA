@@ -58,10 +58,7 @@ class RecruitmentCandidate extends Model
      */
     public function employeeDefaults(): array
     {
-        $phone = preg_replace('/\D+/', '', (string) $this->phone) ?: null;
-        if ($phone !== null && str_starts_with($phone, '62')) {
-            $phone = '0'.substr($phone, 2);
-        }
+        $phone = $this->localPhone();
         $gender = mb_strtolower((string) $this->gender);
 
         return array_filter([
@@ -73,6 +70,14 @@ class RecruitmentCandidate extends Model
             'email' => $this->email ? mb_strtolower($this->email) : null,
             'address' => $this->address,
         ], fn (mixed $value): bool => $value !== null && $value !== '');
+    }
+
+    /** The phone number as digits starting with 0 (62… becomes 0…), or null. */
+    public function localPhone(): ?string
+    {
+        $phone = preg_replace('/\D+/', '', (string) $this->phone) ?: null;
+
+        return $phone !== null && str_starts_with($phone, '62') ? '0'.substr($phone, 2) : $phone;
     }
 
     /**

@@ -99,7 +99,7 @@ class RecruitmentCandidateTest extends TestCase
         $this->assertNull($candidate->document('ktp'));
 
         $this->actingAs($this->hr)->get(route('hris.recruitment.show', $candidate))->assertOk()
-            ->assertSee(route('hris.recruitment.document', [$candidate, 'cv']))->assertSee('<iframe', false)->assertSee('Belum dikirim dari Rekrutmen.');
+            ->assertSee(route('hris.recruitment.document', [$candidate, 'cv']))->assertSee('<iframe', false)->assertSee('KTP belum dikirim dari Rekrutmen.');
         $this->get(route('hris.recruitment.document', [$candidate, 'cv']))->assertOk()
             ->assertHeader('Content-Type', 'application/pdf')->assertHeader('Content-Disposition', 'inline; filename=rina-marlina-CV_REC.pdf');
         $this->get(route('hris.recruitment.document', [$candidate, 'ktp']))->assertNotFound();
