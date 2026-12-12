@@ -93,6 +93,16 @@
                             @endforeach
                         </select>
                     </x-field>
+                    @if ($projectAreas->isNotEmpty())
+                        <x-field name="project_area_id" label="Area / segmen ODN" optional hint="Isi untuk kabel dan material yang dipasang di cluster atau segmen tertentu.">
+                            <select id="project_area_id" name="project_area_id" class="input" data-project-areas>
+                                <option value="">— Opsional —</option>
+                                @foreach ($projectAreas as $area)
+                                    <option value="{{ $area->id }}" data-project="{{ $area->project_id }}" @selected(old('project_area_id') == $area->id)>{{ $area->code }} — {{ $area->name }}</option>
+                                @endforeach
+                            </select>
+                        </x-field>
+                    @endif
                     @endif
                     <x-field name="employee_id" label="Teknisi / Karyawan" optional>
                         <select id="employee_id" name="employee_id" class="input">

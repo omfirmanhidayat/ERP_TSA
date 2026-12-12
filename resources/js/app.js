@@ -1560,3 +1560,16 @@ document.addEventListener('change', (event) => {
     if (description && !description.value) description.value = option.dataset.name || '';
     if (unit && !unit.value) unit.value = option.dataset.unit || '';
 });
+
+/* Barang keluar Inventory: area/segmen hanya menampilkan area dari project yang dipilih. */
+document.querySelectorAll('[data-project-areas]').forEach((select) => {
+    const project = select.form?.querySelector('[name="project_id"]');
+    const sync = () => {
+        select.querySelectorAll('option[data-project]').forEach((option) => {
+            option.hidden = option.disabled = option.dataset.project !== project?.value;
+        });
+        if (select.selectedOptions[0]?.disabled) select.value = '';
+    };
+    project?.addEventListener('change', sync);
+    sync();
+});

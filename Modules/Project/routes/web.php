@@ -5,6 +5,7 @@ use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ProjectFieldController;
 use App\Http\Controllers\ProjectFinanceController;
+use App\Http\Controllers\ProjectNetworkController;
 use App\Http\Controllers\ProjectPlanController;
 use App\Http\Controllers\ProjectQualityController;
 use App\Http\Controllers\ProjectRabController;
@@ -83,6 +84,13 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::post('/{project}/qc', 'storeCheck')->whereNumber('project')->name('qc.store');
         Route::patch('/{project}/qc/{check}/rework', 'completeRework')->whereNumber(['project', 'check'])->name('qc.rework');
         Route::delete('/{project}/qc/{check}', 'destroyCheck')->whereNumber(['project', 'check'])->name('qc.destroy');
+    });
+    Route::controller(ProjectNetworkController::class)->group(function () {
+        Route::get('/{project}/network.kml', 'kml')->whereNumber('project')->name('network.kml');
+        Route::put('/{project}/clusters/{area}', 'updateCluster')->middleware('can:project.manage')->whereNumber(['project', 'area'])->name('clusters.update');
+        Route::post('/{project}/network', 'storePoint')->middleware('can:project.field.manage')->whereNumber('project')->name('network.store');
+        Route::put('/{project}/network/{point}', 'updatePoint')->middleware('can:project.field.manage')->whereNumber(['project', 'point'])->name('network.update');
+        Route::delete('/{project}/network/{point}', 'destroyPoint')->middleware('can:project.manage')->whereNumber(['project', 'point'])->name('network.destroy');
     });
     Route::controller(ProjectFinanceController::class)->group(function () {
         Route::post('/{project}/funds', 'storeFund')->middleware('can:project.field.manage')->whereNumber('project')->name('funds.store');

@@ -13,11 +13,11 @@ class ProjectType extends Model
     /** Kinds of work a project type belongs to. */
     public const CATEGORIES = ['deployment' => 'Deployment', 'maintenance' => 'Maintenance', 'dismantle' => 'Dismantle', 'other' => 'Lainnya'];
 
-    protected $fillable = ['code', 'name', 'category', 'is_active'];
+    protected $fillable = ['code', 'name', 'category', 'is_ftth', 'is_active'];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return ['is_ftth' => 'boolean', 'is_active' => 'boolean'];
     }
 
     public function projects(): HasMany

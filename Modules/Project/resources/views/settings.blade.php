@@ -33,7 +33,7 @@
                                     @endif
                                 </td>
                                 @if ($section === 'types')
-                                    <td>{{ \App\Models\ProjectType::CATEGORIES[$item->category] ?? '—' }}</td>
+                                    <td>{{ \App\Models\ProjectType::CATEGORIES[$item->category] ?? '—' }}@if ($item->is_ftth)<span class="ml-1.5 rounded-full bg-fiber-soft px-1.5 text-[11px] font-semibold text-fiber-ink">FTTH</span>@endif</td>
                                     <td><a class="link whitespace-nowrap" href="{{ route('project.settings.template', $item) }}">{{ (int) ($templateCounts[$item->id] ?? 0) }} baris · Atur</a></td>
                                 @endif
                                 <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $item->is_active, 'bg-mist text-muted' => ! $item->is_active])>{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
@@ -65,6 +65,9 @@
                 @if ($section === 'types')
                     <x-field name="category" label="Kategori" optional hint="Deployment, maintenance, atau dismantle. Dipakai untuk rekap WO dan laporan.">
                         <x-select name="category" :options="\App\Models\ProjectType::CATEGORIES" :value="$record->category" empty="Pilih kategori" />
+                    </x-field>
+                    <x-field name="is_ftth" label="Jaringan FTTH" hint="Project berjenis ini menampilkan tab FTTH: homepass per cluster, ODC/ODP, dan peta jaringan.">
+                        <x-select name="is_ftth" :options="[0 => 'Bukan FTTH', 1 => 'Project FTTH']" :value="(int) $record->is_ftth" required />
                     </x-field>
                 @endif
                 <x-field name="is_active" label="Status" hint="Data nonaktif tetap tampil pada Project yang sudah menggunakannya.">

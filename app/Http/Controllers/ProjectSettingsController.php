@@ -148,6 +148,7 @@ class ProjectSettingsController extends Controller
             $rules['name'][] = Rule::unique('project_clients', 'name')->ignore($record);
         } else {
             $rules['category'] = ['nullable', Rule::in(array_keys(ProjectType::CATEGORIES))];
+            $rules['is_ftth'] = ['sometimes', 'boolean'];
         }
 
         return $request->validate($rules, [], ['category' => 'Kategori']);

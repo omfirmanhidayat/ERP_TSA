@@ -27,7 +27,7 @@ class InventoryMovement extends Model
     protected $fillable = [
         'document_number', 'transaction_type', 'receipt_source', 'movement_date', 'item_id', 'warehouse_id', 'location_id',
         'uom_id', 'input_qty', 'conversion_factor', 'direction', 'base_qty', 'signed_qty', 'balance_after',
-        'unit_cost', 'total_cost', 'project_id', 'employee_id', 'project_client_id', 'supplier_id',
+        'unit_cost', 'total_cost', 'project_id', 'project_area_id', 'employee_id', 'project_client_id', 'supplier_id',
         'reference_type', 'reference_id', 'notes', 'created_by',
     ];
 

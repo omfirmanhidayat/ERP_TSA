@@ -13,6 +13,7 @@ use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectFieldWork;
 use App\Services\ProjectFinance;
+use App\Services\ProjectFtth;
 use App\Services\ProjectQuality;
 use App\Services\ProjectReports;
 use App\Services\ProjectSchedule;
@@ -108,7 +109,7 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance, ProjectReports $reports): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance, ProjectReports $reports, ProjectFtth $ftth): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
@@ -127,6 +128,9 @@ class ProjectController extends Controller
         }
         if ($request->user()->can('project.documents.view')) {
             $tabs['contract'] = 'Kontrak & SPK';
+        }
+        if ($ftth->applies($project)) {
+            $tabs['ftth'] = 'FTTH';
         }
         $tabs['funds'] = 'Dana';
         $tabs['report'] = 'Laporan';
@@ -212,6 +216,7 @@ class ProjectController extends Controller
         $data += $quality->tabData($request, $project, $tab, $access);
         $data += $finance->tabData($request, $project, $tab, $access);
         $data += $reports->tabData($request, $project, $tab, $access);
+        $data += $ftth->tabData($project, $tab, $access);
 
         return view('project::show', $data);
     }

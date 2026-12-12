@@ -235,6 +235,52 @@
                 'Opname yang sudah disetujui tidak bisa dihapus.',
             ],
         ],
+        'ftth' => [
+            'title' => 'Jaringan FTTH',
+            'summary' => 'Homepass dan homeconnected per cluster, titik ODC/ODP/tiang dengan peta, rekap WO, dan kabel per segmen ODN.',
+            'lanes' => ['setup' => 'Pengaturan', 'field' => 'Lapangan', 'warehouse' => 'Inventory'],
+            'steps' => [
+                [
+                    'lane' => 'setup',
+                    'title' => 'Tandai jenis FTTH',
+                    'text' => 'Pilih Project FTTH pada Jenis Project agar tab FTTH muncul di project berjenis itu.',
+                    'link' => $canManage ? ['Jenis Project', route('project.settings', 'types')] : null,
+                ],
+                [
+                    'lane' => 'setup',
+                    'title' => 'Susun cluster & target homepass',
+                    'text' => 'Buat cluster atau segmen di tab Pekerjaan, lalu isi target homepass di tab FTTH.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'field',
+                    'title' => 'Petakan titik jaringan',
+                    'text' => 'Catat OLT, ODC, closure, ODP, dan tiang dengan koordinat GPS dan pemakaian port.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'warehouse',
+                    'title' => 'Keluarkan kabel per segmen',
+                    'text' => 'Saat mencatat barang keluar ke project, pilih area/segmen ODN agar pemakaian kabel terbaca per segmen.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'field',
+                    'title' => 'Selesaikan WO pasang baru',
+                    'text' => 'WO pasang baru yang selesai di sebuah cluster menambah homeconnected cluster itu.',
+                    'link' => null,
+                ],
+                [
+                    'lane' => 'setup',
+                    'title' => 'Update homepass & RFS',
+                    'text' => 'Perbarui homepass tercapai dan tanggal RFS, lalu unduh KML untuk Google Earth atau My Maps.',
+                    'link' => null,
+                ],
+            ],
+            'notes' => [
+                'Peta di tab FTTH adalah sketsa posisi relatif; klik titik untuk membuka lokasinya di Google Maps.',
+            ],
+        ],
         'finance' => [
             'title' => 'Keuangan & Evaluasi',
             'summary' => 'Pencatatan biaya, material, dan pendapatan per Project hingga pembandingan RAB vs Aktual dan Laporan Project.',

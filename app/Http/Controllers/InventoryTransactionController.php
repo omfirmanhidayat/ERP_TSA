@@ -214,6 +214,7 @@ class InventoryTransactionController extends Controller
     public function issue(): View
     {
         return view('inventory::transactions.issue', [
+            'projectAreas' => DB::table('project_areas')->whereIn('project_id', Project::linkedList('inventory')->pluck('id'))->orderBy('code')->get(['id', 'project_id', 'code', 'name']),
             'movements' => InventoryMovement::with(['item.baseUom', 'warehouse', 'location', 'uom', 'project', 'employee', 'client', 'creator'])
                 ->where('transaction_type', 'issue')
                 ->latest('movement_date')
@@ -231,6 +232,7 @@ class InventoryTransactionController extends Controller
                 'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
                 'location_id' => ['nullable', 'exists:inventory_locations,id'],
                 'project_id' => Project::linkedRules('inventory'),
+                'project_area_id' => ['nullable', 'integer', Rule::exists('project_areas', 'id')->where('project_id', (int) $request->input('project_id'))],
                 'employee_id' => ['nullable', 'exists:employees,id'],
                 'project_client_id' => ['nullable', 'exists:project_clients,id'],
                 'notes' => ['nullable', 'string', 'max:500'],
@@ -252,6 +254,7 @@ class InventoryTransactionController extends Controller
                 'quantity' => ['required', 'numeric', 'gt:0'],
                 'serial_number' => ['nullable', 'string', 'max:120'],
                 'project_id' => Project::linkedRules('inventory'),
+                'project_area_id' => ['nullable', 'integer', Rule::exists('project_areas', 'id')->where('project_id', (int) $request->input('project_id'))],
                 'employee_id' => ['nullable', 'exists:employees,id'],
                 'project_client_id' => ['nullable', 'exists:project_clients,id'],
                 'notes' => ['nullable', 'string', 'max:500'],
@@ -279,6 +282,7 @@ class InventoryTransactionController extends Controller
                     'date' => $data['movement_date'],
                     'transaction_type' => 'issue',
                     'project_id' => $data['project_id'] ?? null,
+                    'project_area_id' => $data['project_area_id'] ?? null,
                     'employee_id' => $data['employee_id'] ?? null,
                     'project_client_id' => $data['project_client_id'] ?? null,
                     'notes' => $data['notes'] ?? null,

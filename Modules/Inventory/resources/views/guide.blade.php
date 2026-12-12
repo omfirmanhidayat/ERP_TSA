@@ -38,7 +38,7 @@
                 [
                     'lane' => 'warehouse',
                     'title' => 'Serahkan barang keluar',
-                    'text' => 'Gudang menyerahkan material dan otomatis mencatat Barang Keluar ke project.',
+                    'text' => 'Gudang menyerahkan material dan otomatis mencatat Barang Keluar ke project. Pilih area/segmen ODN agar kabel terbaca per segmen di tab FTTH.',
                     'link' => $link($canTx, 'Barang keluar', 'inventory.transactions.issue'),
                     'count' => $counts['approved_mr'] ?? 0,
                 ],
