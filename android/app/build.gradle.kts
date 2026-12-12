@@ -5,8 +5,11 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// -PapiBaseUrl overrides both. Without it, debug talks to this computer from the emulator
+// and release talks to the production server, so a release can never ship pointing at 10.0.2.2.
 val mobileApiBaseUrl = providers.gradleProperty("apiBaseUrl")
-    .orElse("http://10.0.2.2:8000/api/mobile")
+val debugApiBaseUrl = mobileApiBaseUrl.orElse("http://10.0.2.2:8000/api/mobile")
+val releaseApiBaseUrl = mobileApiBaseUrl.orElse("https://trivohub.tigasinergyabadi.net/api/mobile")
 val mobileAppName = providers.gradleProperty("appName")
     .orElse("trivo")
 
@@ -24,11 +27,10 @@ android {
         applicationId = "id.tsa.hris"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.10.5"
+        versionCode = 27
+        versionName = "0.10.6"
         resValue("string", "app_name", mobileAppName.get())
         buildConfigField("String", "APP_DISPLAY_NAME", "\"${mobileAppName.get().replace("\"", "\\\"")}\"")
-        buildConfigField("String", "API_BASE_URL", "\"${mobileApiBaseUrl.get()}\"")
     }
     signingConfigs {
         if (keystorePropertiesFile.exists()) {
@@ -45,10 +47,12 @@ android {
             // Plain HTTP and the demo accounts exist only in the test build.
             manifestPlaceholders["cleartext"] = "true"
             buildConfigField("String", "DEMO_PASSWORD", "\"LocalDemo!2026\"")
+            buildConfigField("String", "API_BASE_URL", "\"${debugApiBaseUrl.get()}\"")
         }
         release {
             manifestPlaceholders["cleartext"] = "false"
             buildConfigField("String", "DEMO_PASSWORD", "\"\"")
+            buildConfigField("String", "API_BASE_URL", "\"${releaseApiBaseUrl.get()}\"")
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -62,6 +66,17 @@ android {
 }
 
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
+
+// A release refuses plain HTTP, so an http:// address would build an app that never reaches the server.
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    val releaseUrl = releaseApiBaseUrl
+    doFirst {
+        val url = releaseUrl.get()
+        if (!url.startsWith("https://")) {
+            throw GradleException("Release apiBaseUrl must use https://, got $url")
+        }
+    }
+}
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")

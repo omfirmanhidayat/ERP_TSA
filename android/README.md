@@ -22,14 +22,14 @@ Hasilnya di `app/build/outputs/apk/debug/app-debug.apk`. Pasang dengan:
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-Tanpa `-PapiBaseUrl`, aplikasi memakai `http://10.0.2.2:8000/api/mobile`, yaitu komputer ini dilihat dari emulator. Alamat `127.0.0.1` di HP membutuhkan `adb reverse tcp:8000 tcp:8000`; langkah lengkapnya ada di [AKSES-LOKAL.md](../AKSES-LOKAL.md).
+Tanpa `-PapiBaseUrl`, build debug memakai `http://10.0.2.2:8000/api/mobile`, yaitu komputer ini dilihat dari emulator, sedangkan build release (`assembleRelease`) memakai server produksi `https://trivohub.tigasinergyabadi.net/api/mobile`. Build release gagal bila `-PapiBaseUrl` bukan `https://`. Alamat `127.0.0.1` di HP membutuhkan `adb reverse tcp:8000 tcp:8000`; langkah lengkapnya ada di [AKSES-LOKAL.md](../AKSES-LOKAL.md).
 
 ## Debug dan release
 
 | | Debug | Release |
 | --- | --- | --- |
 | Akun demo di halaman masuk | Ada | Tidak ada |
-| Alamat server | Bisa diganti di halaman masuk | Tetap, dari `-PapiBaseUrl` |
+| Alamat server | Bisa diganti di halaman masuk | Tetap: `-PapiBaseUrl`, atau server produksi bila kosong |
 | HTTP tanpa enkripsi | Boleh | Ditolak, wajib HTTPS |
 
-Build release belum punya kunci penandatanganan. Siapkan kunci dan server HTTPS sebelum membagikan aplikasi ke karyawan.
+Build release ditandatangani dengan kunci di `keystore.properties`. Pakai kunci yang sama untuk setiap versi supaya aplikasi bisa diperbarui tanpa dihapus dulu.
