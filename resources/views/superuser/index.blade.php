@@ -31,12 +31,13 @@
                     ['megaphone', 'Teks & pengumuman', 'Keterangan halaman masuk, daftar keunggulan, dan pengumuman untuk semua pengguna.', route('superuser.texts')],
                     ['chat', 'Latar chat', 'Gambar di belakang pesan chat, untuk layar lebar dan ponsel termasuk aplikasi Android.', route('superuser.chat-background')],
                     ['lock', 'Latar halaman masuk', 'Gambar di samping formulir masuk. Pakai gambar bawaan, unggah sendiri, atau tanpa gambar.', route('superuser.login-background')],
-                    ['grid', 'Modul', 'Pilih modul yang aktif. Modul baru di folder Modules muncul dengan sendirinya.', route('superuser.modules')],
+                    ['grid', 'Modul', 'Pilih modul yang aktif, lalu atur tiap modul berjalan standalone atau terhubung ke modul lain.', route('superuser.modules')],
                     ['camera', 'Foto absen', 'Hapus otomatis foto absen yang lebih dari 30, 60, 90 hari atau lebih.', route('superuser.attendance-photos')],
                     ['phone', 'Aplikasi mobile', 'Unggah APK Android terbaru dan bagikan tautan unduhannya ke karyawan.', route('superuser.mobile-app')],
                     ['key', 'Role & akses', 'Atur hak akses setiap role dan akun pengguna.', route('access.index')],
                     ['database', 'Database', 'Lihat isi setiap tabel, hapus baris, kosongkan tabel, atau bersihkan data lama.', route('superuser.database.index')],
                     ['download', 'Backup database', 'Atur jadwal pencadangan dan unduh salinan database.', route('superuser.database-backups')],
+                    ['box', 'Arsip data', 'Pindahkan absensi, log, dan notifikasi lama (1, 3 bulan, atau berapa bulan) ke file ZIP.', route('superuser.data-archive')],
                     ['sparkle', 'Data dummy', 'Lihat dan hapus data simulasi per modul.', route('superuser.demo-data')],
                 ] as [$icon, $name, $detail, $href])
                     <a href="{{ $href }}" class="group flex gap-3.5 bg-surface p-5 hover:bg-mist/60">

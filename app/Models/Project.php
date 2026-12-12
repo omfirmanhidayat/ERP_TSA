@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -85,22 +87,24 @@ class Project extends Model
         return $this->code.' · '.$this->name.($this->is_demo ? ' (Simulasi)' : '');
     }
 
-    public static function available(?User $user): bool
+    /** True when [user] may see projects; with [from], also only while that module is connected to Project. */
+    public static function available(?User $user, ?string $from = null): bool
     {
-        return $user?->can('project.view') && app(ModuleRegistry::class)->isActive('project');
+        return $user?->can('project.view') && app(ModuleRegistry::class)->isActive('project')
+            && ($from === null || app(ModuleConnections::class)->linked($from, 'project'));
     }
 
-    public static function references(?User $user, bool $openOnly = true): array
+    public static function references(?User $user, bool $openOnly = true, ?string $from = null): array
     {
-        return self::available($user)
+        return self::available($user, $from)
             ? self::query()->when($openOnly, fn (Builder $projects) => $projects->open())
                 ->orderBy('code')->get(['id', 'code', 'name', 'is_demo'])->pluck('label', 'id')->all()
             : [];
     }
 
-    public static function referenceRules(?User $user, bool $openOnly = true): array
+    public static function referenceRules(?User $user, bool $openOnly = true, ?string $from = null): array
     {
-        if (! self::available($user)) {
+        if (! self::available($user, $from)) {
             return ['prohibited'];
         }
 
@@ -108,6 +112,27 @@ class Project extends Model
             'nullable', 'integer',
             $openOnly ? Rule::exists('projects', 'id')->whereIn('status', self::OPEN) : Rule::exists('projects', 'id'),
         ];
+    }
+
+    /**
+     * Validation for a project picked in a module that has no project permission check of its own, such as Inventory:
+     * the field must stay empty while that module is not connected to Project.
+     */
+    public static function linkedRules(string $from): array
+    {
+        return app(ModuleConnections::class)->linked($from, 'project') ? ['nullable', 'exists:projects,id'] : ['prohibited'];
+    }
+
+    /**
+     * Projects to pick from in [from], none while that module is not connected to Project.
+     *
+     * @return Collection<int, self>
+     */
+    public static function linkedList(string $from, bool $openOnly = false): Collection
+    {
+        return app(ModuleConnections::class)->linked($from, 'project')
+            ? self::query()->when($openOnly, fn (Builder $projects) => $projects->open())->orderBy('name')->get()
+            : new Collection;
     }
 
     public static function lockOpen(int $id): self

@@ -11,11 +11,12 @@ use Illuminate\Validation\ValidationException;
 
 class AccountingAssetBridge
 {
-    public function __construct(private readonly AccountingLedger $ledger, private readonly ModuleRegistry $modules) {}
+    public function __construct(private readonly AccountingLedger $ledger, private readonly ModuleConnections $connections) {}
 
+    /** True while Accounting and Aset are both on and connected to each other in the portal. */
     public function enabled(): bool
     {
-        return (bool) ($this->modules->find('asset')['active'] ?? false);
+        return $this->connections->linked('accounting', 'asset');
     }
 
     public function page(string $from, string $to, string $tab, ?string $search): array

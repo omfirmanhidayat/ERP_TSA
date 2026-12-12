@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\ProjectType;
 use App\Models\WorkSite;
+use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectSchedule;
 use Illuminate\Database\Query\Builder;
@@ -189,12 +190,12 @@ class ProjectController extends Controller
 
     private function sourceAccess(Request $request): array
     {
-        $modules = app(ModuleRegistry::class);
+        $connections = app(ModuleConnections::class);
 
         return [
-            'employees' => $request->user()->can('hris.employee.view') && $modules->isActive('hris'),
-            'assets' => $request->user()->can('asset.view') && $modules->isActive('asset'),
-            'finance' => $request->user()->can('accounting.view') && $modules->isActive('accounting'),
+            'employees' => $request->user()->can('hris.employee.view') && $connections->linked('hris', 'project'),
+            'assets' => $request->user()->can('asset.view') && $connections->linked('asset', 'project'),
+            'finance' => $request->user()->can('accounting.view') && $connections->linked('accounting', 'project'),
         ];
     }
 

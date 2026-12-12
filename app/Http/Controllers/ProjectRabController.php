@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
-use App\Services\ModuleRegistry;
+use App\Services\ModuleConnections;
 use App\Services\ProjectRab;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,9 +12,9 @@ use Illuminate\View\View;
 
 class ProjectRabController extends Controller
 {
-    public function index(Request $request, ProjectRab $rab, ModuleRegistry $modules): View
+    public function index(Request $request, ProjectRab $rab, ModuleConnections $connections): View
     {
-        abort_unless($modules->isActive('accounting'), 403);
+        abort_unless($connections->linked('accounting', 'project'), 403);
         $filters = $request->validate([
             'project_id' => Project::referenceRules($request->user(), openOnly: false),
             'tab' => ['nullable', Rule::in(['estimate', 'comparison'])],
@@ -33,9 +33,9 @@ class ProjectRabController extends Controller
         return view('project::rab.index', compact('project', 'tab', 'asOf', 'items', 'canEdit', 'choices', 'defaults', 'comparison'));
     }
 
-    public function update(Request $request, Project $project, ProjectRab $rab, ModuleRegistry $modules): RedirectResponse
+    public function update(Request $request, Project $project, ProjectRab $rab, ModuleConnections $connections): RedirectResponse
     {
-        abort_unless($modules->isActive('accounting') && $request->user()->canAny(['project.manage', 'accounting.budget.manage']), 403);
+        abort_unless($connections->linked('accounting', 'project') && $request->user()->canAny(['project.manage', 'accounting.budget.manage']), 403);
         $rows = $request->input('items');
         if (is_array($rows) && count($rows) <= ProjectRab::MAX_ROWS) {
             foreach ($rows as &$item) {

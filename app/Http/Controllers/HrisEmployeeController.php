@@ -11,6 +11,7 @@ use App\Models\PayrollComponent;
 use App\Models\PayrollItem;
 use App\Models\Position;
 use App\Models\Project;
+use App\Models\RecruitmentCandidate;
 use App\Models\TaxOpeningBalance;
 use App\Models\WorkShift;
 use App\Models\WorkSite;
@@ -59,14 +60,17 @@ class HrisEmployeeController extends Controller
         ]);
     }
 
-    public function create(): View
+    /** With ?candidate=, the form starts with the details of an applicant accepted in the recruitment web app. */
+    public function create(Request $request): View
     {
         Gate::authorize('create', Employee::class);
+        $candidate = $request->filled('candidate') ? RecruitmentCandidate::where('status', 'new')->find($request->integer('candidate')) : null;
 
         return view('hris::employees.form', $this->formData(new Employee([
             'employee_number' => Employee::nextNumber(), 'employment_type' => 'contract',
             'employment_status' => 'active', 'join_date' => today(),
-        ])));
+            ...($candidate?->employeeDefaults() ?? []),
+        ])) + ['candidate' => $candidate]);
     }
 
     /** A new employee gets a login right away: username and password are the NIP. */
@@ -74,6 +78,9 @@ class HrisEmployeeController extends Controller
     {
         [$employee, $account] = DB::transaction(function () use ($request, $accounts) {
             $employee = Employee::create($request->employeeData());
+            if ($candidate = $request->validated('recruitment_candidate_id')) {
+                RecruitmentCandidate::whereKey($candidate)->where('status', 'new')->update(['status' => 'hired', 'employee_id' => $employee->id]);
+            }
             $this->assignSites($employee, $request->siteIds());
             if ($project = $request->validated('project_id')) {
                 Project::lockOpen((int) $project)->employees()->syncWithoutDetaching([$employee->id]);
@@ -110,7 +117,7 @@ class HrisEmployeeController extends Controller
         $tab = array_key_exists($request->query('tab', 'profile'), $tabs) ? $request->query('tab', 'profile') : 'profile';
 
         $data = ['employee' => $employee->load(['unit', 'position', 'manager', 'shift', 'currentSites', 'subordinates', 'user.roles']), 'tabs' => $tabs, 'tab' => $tab];
-        if (Project::available($request->user())) {
+        if (Project::available($request->user(), 'hris')) {
             $employee->load('projects');
         }
         if ($tab === 'attendance') {
@@ -253,7 +260,7 @@ class HrisEmployeeController extends Controller
     private function filtered(Request $request): Builder
     {
         $search = trim((string) $request->query('q'));
-        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false)])['project_id'] ?? null;
+        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false, from: 'hris')])['project_id'] ?? null;
         $query = Employee::visibleTo($request->user())
             ->when($project, fn (Builder $query, $id) => $query->whereHas('projects', fn (Builder $projects) => $projects->whereKey($id)))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner

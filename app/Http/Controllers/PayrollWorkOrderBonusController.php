@@ -23,7 +23,7 @@ class PayrollWorkOrderBonusController extends Controller
         }
 
         $data = $request->validate(['project' => ['nullable', 'integer'], 'tab' => ['nullable', 'in:entry,settings']]);
-        $projects = Project::references($request->user(), openOnly: false);
+        $projects = Project::references($request->user(), openOnly: false, from: 'hris');
         $project = isset($data['project']) && isset($projects[$data['project']]) ? Project::findOrFail($data['project']) : null;
         $scheme = $project ? $workOrders->scheme($project) : null;
         $tab = $data['tab'] ?? 'entry';
@@ -45,14 +45,14 @@ class PayrollWorkOrderBonusController extends Controller
             'period' => $period, 'project' => $project, 'projects' => $projects, 'scheme' => $scheme, 'tab' => $tab,
             'members' => $members, 'entries' => $entries, 'archivedEntries' => $archivedEntries, 'canEdit' => $canEdit,
             'summary' => $summary, 'projectSummaries' => $projectSummaries,
-            'projectsAvailable' => Project::available($request->user()),
+            'projectsAvailable' => Project::available($request->user(), 'hris'),
             'hasHistory' => $summary['individual_count'] > 0 || $summary['legacy_count'] > 0,
         ]);
     }
 
     public function saveScheme(Request $request, PayrollPeriod $period, Project $project, PayrollProjectWorkOrders $workOrders): RedirectResponse
     {
-        abort_unless(Project::available($request->user()), 403);
+        abort_unless(Project::available($request->user(), 'hris'), 403);
         $version = $request->validate(['scheme_version' => ['required', 'integer', 'min:0']])['scheme_version'];
         $workOrders->saveScheme($period, $project, $this->schemeData($request), (int) $version);
 
@@ -62,7 +62,7 @@ class PayrollWorkOrderBonusController extends Controller
 
     public function saveCounts(Request $request, PayrollPeriod $period, Project $project, PayrollProjectWorkOrders $workOrders): RedirectResponse
     {
-        abort_unless(Project::available($request->user()), 403);
+        abort_unless(Project::available($request->user(), 'hris'), 403);
         $data = $request->validate([
             'scheme_version' => ['required', 'integer', 'min:1'], 'page' => ['nullable', 'integer', 'min:1'],
             'refresh_scheme' => ['nullable', 'boolean'],
@@ -77,7 +77,7 @@ class PayrollWorkOrderBonusController extends Controller
 
     public function removeCount(Request $request, PayrollPeriod $period, Project $project, int $employee, PayrollProjectWorkOrders $workOrders): RedirectResponse
     {
-        abort_unless(Project::available($request->user()), 403);
+        abort_unless(Project::available($request->user(), 'hris'), 403);
         $workOrders->remove($period, $project, $employee);
 
         return redirect()->route('hris.payroll.wo-bonuses.index', ['period' => $period, 'project' => $project])->with('status', 'Catatan WO karyawan dihapus.');
@@ -96,7 +96,7 @@ class PayrollWorkOrderBonusController extends Controller
 
         return view('hris::payroll.work-order-history', [
             'period' => $period, 'canEdit' => $canEdit, 'entries' => $entries, 'entry' => $entry, 'preset' => $entry ?? $preset,
-            'summary' => $summary, 'projectsAvailable' => Project::available($request->user()),
+            'summary' => $summary, 'projectsAvailable' => Project::available($request->user(), 'hris'),
             'employees' => $canEdit ? Employee::employedDuring($period->starts_on, $period->ends_on)->orderBy('full_name')
                 ->get(['id', 'full_name', 'employee_number'])->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->full_name.' ('.$employee->employee_number.')']) : collect(),
             'teams' => $bonuses->teams($period),

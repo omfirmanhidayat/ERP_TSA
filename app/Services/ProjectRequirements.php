@@ -15,11 +15,22 @@ class ProjectRequirements
         'accounting_budget' => ['Accounting', 'Anggaran per akun atau divisi'],
     ];
 
-    public function __construct(private readonly Branding $brand, private readonly ModuleRegistry $modules) {}
+    /** The module each form belongs to; its project field follows that module's link to Project. */
+    public const FORM_MODULES = [
+        'employee' => 'hris',
+        'asset_transaction' => 'asset',
+        'accounting_document' => 'accounting',
+        'accounting_entry' => 'accounting',
+        'accounting_budget' => 'accounting',
+    ];
 
-    public function active(): bool
+    public function __construct(private readonly Branding $brand, private readonly ModuleRegistry $modules, private readonly ModuleConnections $connections) {}
+
+    /** True when Project is on and, for a form, its module is connected to Project. */
+    public function active(?string $form = null): bool
     {
-        return $this->modules->isActive('project');
+        return $this->modules->isActive('project')
+            && ($form === null || ! isset(self::FORM_MODULES[$form]) || $this->connections->linked(self::FORM_MODULES[$form], 'project'));
     }
 
     public function mode(string $form): string
@@ -29,19 +40,19 @@ class ProjectRequirements
 
     public function required(string $form): bool
     {
-        return $this->active() && $this->mode($form) === 'required';
+        return $this->active($form) && $this->mode($form) === 'required';
     }
 
     public function rules(string $form): array
     {
-        return $this->active()
+        return $this->active($form)
             ? [$this->required($form) ? 'required' : 'nullable', 'integer', Rule::exists('projects', 'id')->whereIn('status', Project::OPEN)]
             : ['prohibited'];
     }
 
-    public function options(): array
+    public function options(?string $form = null): array
     {
-        return $this->active() ? Project::open()->orderBy('code')->get(['id', 'code', 'name', 'is_demo'])->pluck('label', 'id')->all() : [];
+        return $this->active($form) ? Project::open()->orderBy('code')->get(['id', 'code', 'name', 'is_demo'])->pluck('label', 'id')->all() : [];
     }
 
     public function save(array $modes): void

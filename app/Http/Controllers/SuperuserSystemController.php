@@ -7,6 +7,7 @@ use App\Services\Branding;
 use App\Services\DatabaseBrowser;
 use App\Services\ImageCompressor;
 use App\Services\MobileAppRelease;
+use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectRequirements;
 use Illuminate\Http\JsonResponse;
@@ -21,9 +22,22 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** Portal superuser: modules that can be switched on, attendance photo retention, and the Android app download. */
 class SuperuserSystemController extends Controller
 {
-    public function modules(ModuleRegistry $modules): View
+    public function modules(ModuleRegistry $modules, ModuleConnections $connections): View
     {
-        return view('superuser.modules', ['modules' => $modules->all()]);
+        return view('superuser.modules', ['modules' => $modules->all(), 'connections' => $connections]);
+    }
+
+    public function updateModuleLinks(Request $request, ModuleConnections $connections): RedirectResponse
+    {
+        $data = $request->validate([
+            'mode' => ['array:'.implode(',', $connections->connectable())],
+            'mode.*' => ['string', Rule::in(['linked', 'standalone'])],
+            'links' => ['array'],
+            'links.*' => ['string', Rule::in(array_keys(ModuleConnections::LINKS))],
+        ]);
+        $connections->save(array_keys($data['mode'] ?? [], 'standalone', true), $data['links'] ?? []);
+
+        return back()->with('status', 'Hubungan antar modul disimpan.');
     }
 
     public function projectOptions(ProjectRequirements $settings): View

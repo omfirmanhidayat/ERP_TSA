@@ -67,7 +67,7 @@
                 <x-field name="search" label="Cari invoice"><x-input name="search" type="search" :value="$search" maxlength="100" placeholder="Nomor, mitra, atau keterangan" /></x-field>
             @endif
             @if ($section !== 'fixed-assets')
-                <x-project-field :value="$selectedProject" all empty="Semua project" />
+                <x-project-field :value="$selectedProject" all module="accounting" empty="Semua project" />
             @endif
             <button class="btn">Tampilkan</button>
         </form>
@@ -77,7 +77,7 @@
         @if (in_array($section, ['payables', 'receivables'], true))
             <form method="GET" class="panel mb-4 flex flex-wrap items-end gap-3 p-4">
                 <x-field name="search" label="Cari dokumen"><x-input name="search" type="search" :value="$search" maxlength="100" placeholder="Nomor, mitra, atau keterangan" /></x-field>
-                <x-project-field :value="$selectedProject" all empty="Semua project" />
+                <x-project-field :value="$selectedProject" all module="accounting" empty="Semua project" />
                 <button class="btn">Tampilkan</button>
             </form>
         @endif

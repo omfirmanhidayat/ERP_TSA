@@ -1,8 +1,8 @@
-@props(['name' => 'project_id', 'value' => null, 'all' => false, 'empty' => 'Tanpa proyek', 'hint' => null, 'inputId' => null, 'flow' => null])
+@props(['name' => 'project_id', 'value' => null, 'all' => false, 'empty' => 'Tanpa proyek', 'hint' => null, 'inputId' => null, 'flow' => null, 'module' => null])
 @php
     $requirements = app(\App\Services\ProjectRequirements::class);
     $required = $flow && $requirements->required($flow);
-    $projectOptions = $flow ? $requirements->options() : \App\Models\Project::references(auth()->user(), ! $all);
+    $projectOptions = $flow ? $requirements->options($flow) : \App\Models\Project::references(auth()->user(), ! $all, $module);
     $placeholder = $required ? ($projectOptions ? 'Pilih project' : 'Belum ada project yang terbuka') : $empty;
 @endphp
 @if ($projectOptions || $required)

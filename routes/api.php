@@ -6,11 +6,14 @@ use App\Http\Controllers\Api\MobileAuthController;
 use App\Http\Controllers\Api\MobileHrisController;
 use App\Http\Controllers\Api\MobileInventoryController;
 use App\Http\Controllers\Api\MobileTeamController;
+use App\Http\Controllers\Api\RecruitmentCandidateController;
 use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\MobileWebController;
 use App\Http\Controllers\PersonalProfileController;
 use App\Http\Controllers\SuperuserSystemController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/recruitment/candidates', [RecruitmentCandidateController::class, 'store'])->middleware('throttle:60,1,recruitment')->name('api.recruitment.candidates');
 
 Route::prefix('mobile')->group(function () {
     Route::get('/branding', [SuperuserSystemController::class, 'mobileBranding'])->middleware('throttle:60,1,mobile-branding');

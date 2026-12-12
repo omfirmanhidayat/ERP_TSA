@@ -43,7 +43,7 @@ class InventoryRequestController extends Controller
             'warehouses' => InventoryWarehouse::with('locations')->where('is_active', true)->orderBy('name')->get(),
             'locations' => InventoryLocation::with('warehouse')->where('is_active', true)->orderBy('code')->get(),
             'uoms' => InventoryUom::where('is_active', true)->orderBy('code')->get(),
-            'projects' => Project::orderBy('name')->get(),
+            'projects' => Project::linkedList('inventory'),
             'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(),
             'suppliers' => InventorySupplier::where('is_active', true)->orderBy('name')->get(),
         ]);
@@ -56,7 +56,7 @@ class InventoryRequestController extends Controller
             'request_date' => ['required', 'date'],
             'needed_date' => ['nullable', 'date'],
             'warehouse_id' => ['nullable', 'exists:inventory_warehouses,id'],
-            'project_id' => ['nullable', 'exists:projects,id'],
+            'project_id' => Project::linkedRules('inventory'),
             'employee_id' => ['nullable', 'exists:employees,id'],
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
@@ -121,7 +121,7 @@ class InventoryRequestController extends Controller
             'warehouses' => InventoryWarehouse::where('is_active', true)->orderBy('name')->get(),
             'items' => InventoryItem::with('baseUom')->where('is_active', true)->orderBy('code')->get(),
             'uoms' => InventoryUom::where('is_active', true)->orderBy('code')->get(),
-            'projects' => Project::orderBy('name')->get(),
+            'projects' => Project::linkedList('inventory'),
         ]);
     }
 
@@ -133,7 +133,7 @@ class InventoryRequestController extends Controller
             'expected_date' => ['nullable', 'date'],
             'supplier_id' => ['required', 'exists:inventory_suppliers,id'],
             'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
-            'project_id' => ['nullable', 'exists:projects,id'],
+            'project_id' => Project::linkedRules('inventory'),
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:inventory_items,id'],

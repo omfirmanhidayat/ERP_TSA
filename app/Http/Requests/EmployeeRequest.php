@@ -69,6 +69,7 @@ class EmployeeRequest extends FormRequest
             'work_site_ids' => [$requiredOnCreate, 'array', ...($employee ? [] : ['min:1'])],
             'work_site_ids.*' => ['integer', Rule::exists(WorkSite::class, 'id')->where('is_active', true)],
             'project_id' => app(ProjectRequirements::class)->rules('employee'),
+            'recruitment_candidate_id' => [$employee ? 'prohibited' : 'nullable', 'integer', Rule::exists('recruitment_candidates', 'id')->where('status', 'new')],
             'employment_type' => ['required', Rule::in(array_keys(Employee::TYPES))],
             'employment_status' => ['required', Rule::in(array_keys(Employee::STATUSES))],
             'join_date' => ['required', 'date'],
@@ -224,7 +225,7 @@ class EmployeeRequest extends FormRequest
     public function employeeData(): array
     {
         $validated = $this->validated();
-        $data = Arr::except($validated, ['work_site_ids', 'project_id', 'photo', ...array_map(fn (string $part) => 'address_'.$part, Employee::ADDRESS_PARTS)]);
+        $data = Arr::except($validated, ['work_site_ids', 'project_id', 'recruitment_candidate_id', 'photo', ...array_map(fn (string $part) => 'address_'.$part, Employee::ADDRESS_PARTS)]);
         if (! $this->keepsImportedAddress()) {
             $data['address'] = Employee::composeAddress(collect(Employee::ADDRESS_PARTS)->mapWithKeys(fn (string $part) => [$part => $validated['address_'.$part] ?? null])->all());
         }

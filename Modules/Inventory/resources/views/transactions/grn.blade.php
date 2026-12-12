@@ -201,6 +201,7 @@
                             </select>
                         </x-field>
                         <div data-grn-project-wrap>
+                            @if ($projects->isNotEmpty())
                             <x-field name="project_id" label="Project terkait" optional>
                                 <select id="project_id" name="project_id" class="input">
                                     <option value="">— Pilih Project —</option>
@@ -209,6 +210,7 @@
                                     @endforeach
                                 </select>
                             </x-field>
+                            @endif
                         </div>
                     </div>
                     <div class="mt-3" data-grn-borrow-wrap @if (old('receipt_source') !== 'borrow') hidden @endif>

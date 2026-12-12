@@ -31,7 +31,7 @@
                 <div class="panel-head"><h2 class="panel-title">Posisi sekarang</h2><x-asset-status :status="$asset->status" class="text-[13px] font-semibold" /></div>
                 <dl class="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2 px-4 py-3 text-[13px]">
                     <dt class="text-muted">Cabang</dt><dd>{{ $asset->branch->name }}</dd>
-                    @if (\App\Models\Project::available(auth()->user()) && $asset->project)
+                    @if (\App\Models\Project::available(auth()->user(), 'asset') && $asset->project)
                         <dt class="text-muted">Project</dt><dd><a class="link" href="{{ route('project.show', $asset->project) }}">{{ $asset->project->label }}</a></dd>
                     @endif
                     @if ($asset->destination)<dt class="text-muted">Tujuan mutasi</dt><dd>{{ $asset->destination->name }}</dd>@endif

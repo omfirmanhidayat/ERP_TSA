@@ -24,7 +24,7 @@
                 <option value="">Semua status</option>
                 @foreach ($statusOptions as $key => $label)<option value="{{ $key }}" @selected(request('status') === $key)>{{ $label }}</option>@endforeach
             </select>
-            @php($projectOptions = \App\Models\Project::references(auth()->user(), false))
+            @php($projectOptions = \App\Models\Project::references(auth()->user(), false, 'asset'))
             @if ($projectOptions)
                 <x-select name="project_id" :options="$projectOptions" :value="request('project_id')" empty="Semua project" aria-label="Project" class="input-sm w-auto max-w-full" />
             @endif

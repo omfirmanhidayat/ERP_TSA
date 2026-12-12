@@ -102,6 +102,7 @@
                                 @endforeach
                             </select>
                         </x-field>
+                        @if ($projects->isNotEmpty())
                         <x-field name="project_id" label="Project" optional>
                             <select id="project_id" name="project_id" class="input">
                                 <option value="">— Pilih —</option>
@@ -110,6 +111,7 @@
                                 @endforeach
                             </select>
                         </x-field>
+                        @endif
                         <x-field name="employee_id" label="Teknisi" optional>
                             <select id="employee_id" name="employee_id" class="input">
                                 <option value="">— Pilih —</option>

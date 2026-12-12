@@ -3,12 +3,14 @@
 
     <section class="panel">
         <form method="GET" data-filter class="flex flex-wrap items-center gap-2 border-b border-line-2 px-4 py-3">
+            @if ($projects->isNotEmpty())
             <select name="project_id" aria-label="Project" class="input input-sm w-44">
                 <option value="">Semua Project</option>
                 @foreach ($projects as $project)
                     <option value="{{ $project->id }}" @selected($projectId === $project->id)>{{ $project->name }}</option>
                 @endforeach
             </select>
+            @endif
             <select name="employee_id" aria-label="Teknisi" class="input input-sm w-44">
                 <option value="">Semua Teknisi</option>
                 @foreach ($employees as $emp)

@@ -20,6 +20,15 @@
     <form method="POST" action="{{ $isNew ? route('hris.employees.store') : route('hris.employees.update', $employee) }}" enctype="multipart/form-data" data-employee-form class="max-w-4xl">
         @csrf
         @unless ($isNew) @method('PUT') @endunless
+        @if ($candidate = $candidate ?? null)
+            <input type="hidden" name="recruitment_candidate_id" value="{{ $candidate->id }}">
+            <div class="panel mb-3 flex flex-wrap items-center gap-3 px-5 py-4 text-sm">
+                <x-icon name="user" class="size-5 text-fiber-ink" />
+                <span class="min-w-0 flex-1">Data diisi dari rekrutmen <span class="font-medium">{{ $candidate->application_id }}</span>{{ $candidate->vacancy ? ' · '.$candidate->vacancy : '' }}{{ $candidate->placement ? ' · '.$candidate->placement : '' }}. Periksa kembali, lalu lengkapi jabatan, unit, shift, dan lokasi kerja.</span>
+                <a href="{{ route('hris.recruitment.show', $candidate) }}" class="btn">Lihat lamaran</a>
+            </div>
+        @endif
+        @error('recruitment_candidate_id')<p class="error mb-3">Calon karyawan ini sudah didata atau tidak dilanjutkan.</p>@enderror
 
         <div class="panel divide-y divide-line">
             <section class="form-section">

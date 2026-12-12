@@ -117,6 +117,7 @@
                         </x-field>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-2">
+                        @if ($projects->isNotEmpty())
                         <x-field name="project_id" label="Project" optional>
                             <select id="project_id" name="project_id" class="input">
                                 <option value="">— Opsional —</option>
@@ -125,6 +126,7 @@
                                 @endforeach
                             </select>
                         </x-field>
+                        @endif
                         <x-field name="employee_id" label="Teknisi / Pemohon" optional>
                             <select id="employee_id" name="employee_id" class="input">
                                 <option value="">Akun sendiri</option>

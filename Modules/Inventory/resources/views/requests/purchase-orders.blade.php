@@ -105,6 +105,7 @@
                             </select>
                         </x-field>
                     </div>
+                    @if ($projects->isNotEmpty())
                     <x-field name="project_id" label="Project terkait" optional>
                         <select id="project_id" name="project_id" class="input">
                             <option value="">— Umum —</option>
@@ -113,6 +114,7 @@
                             @endforeach
                         </select>
                     </x-field>
+                    @endif
                     <div class="grid gap-2">
                         <div class="flex items-center justify-between">
                             <span class="text-sm font-semibold">Item pembelian</span>

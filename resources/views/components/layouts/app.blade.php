@@ -8,6 +8,7 @@
     $employeeArea = $user->can('viewAny', App\Models\Employee::class);
     $boardArea = $user->can('hris.attendance.view') || $user->can('hris.team.view');
     $settings = $user->can('hris.settings.manage');
+    $newCandidates = $user->can('hris.employee.manage') ? \App\Models\RecruitmentCandidate::where('status', 'new')->count() : 0;
 
     $menu = [
         '' => [
@@ -15,6 +16,7 @@
             ['Absensi saya', 'clock', route('hris.me'), $is('hris.me'), (bool) $user->employee],
             ['Slip gaji saya', 'receipt', route('hris.me.payslips'), $is('hris.me.payslips'), (bool) $user->employee],
             [$user->can('hris.employee.view') ? 'Karyawan' : 'Tim saya', 'users', route('hris.employees.index'), $is('hris.employees.*'), $employeeArea],
+            ['Calon karyawan', 'user', route('hris.recruitment.index'), $is('hris.recruitment.*'), $user->can('hris.employee.manage'), $newCandidates],
             ['Alur proses', 'flow', route('hris.guide'), $is('hris.guide'), true],
         ],
         'Kehadiran' => [
@@ -155,7 +157,7 @@
             ],
             'Manajemen project' => [
                 ['Daftar Project', 'list', route('project.projects'), $is('project.projects', 'project.show', 'project.edit', 'project.create', 'project.milestones.edit'), true],
-                ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && app(App\Services\ModuleRegistry::class)->isActive('accounting')],
+                ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && app(App\Services\ModuleConnections::class)->linked('accounting', 'project')],
                 ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), true],
             ],
             'Pengaturan' => [
@@ -210,6 +212,7 @@
             'Data' => [
                 ['Database', 'database', route('superuser.database.index'), $is('superuser.database.*'), true],
                 ['Backup database', 'download', route('superuser.database-backups'), $is('superuser.database-backups*'), true],
+                ['Arsip data', 'box', route('superuser.data-archive'), $is('superuser.data-archive*'), true],
                 ['Data dummy', 'sparkle', route('superuser.demo-data'), $is('superuser.demo-data*'), true],
                 ['Diagram database', 'flow', route('superuser.diagram'), $is('superuser.diagram'), true],
                 ['Log aktivitas', 'activity', route('superuser.activity'), $is('superuser.activity'), true],

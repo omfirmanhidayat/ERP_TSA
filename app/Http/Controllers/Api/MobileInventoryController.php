@@ -74,9 +74,7 @@ class MobileInventoryController extends Controller
                 'warehouses' => InventoryWarehouse::where('is_active', true)
                     ->orderBy('name')
                     ->get(['id', 'code', 'name']),
-                'projects' => Project::whereIn('status', Project::OPEN)
-                    ->orderBy('name')
-                    ->get(['id', 'code', 'name']),
+                'projects' => Project::linkedList('inventory', openOnly: true)->map->only(['id', 'code', 'name'])->values(),
             ],
         ]);
     }
@@ -122,7 +120,7 @@ class MobileInventoryController extends Controller
         $data = $request->validate([
             'needed_date' => ['nullable', 'date'],
             'warehouse_id' => ['nullable', 'exists:inventory_warehouses,id'],
-            'project_id' => ['nullable', 'exists:projects,id'],
+            'project_id' => Project::linkedRules('inventory'),
             'notes' => ['nullable', 'string', 'max:500'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.item_id' => ['required', 'exists:inventory_items,id'],

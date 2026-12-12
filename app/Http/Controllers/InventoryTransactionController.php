@@ -16,6 +16,7 @@ use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Services\InventorySettingsService;
 use App\Services\InventoryStockService;
+use App\Services\ModuleConnections;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -60,7 +61,7 @@ class InventoryTransactionController extends Controller
                 'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
                 'location_id' => ['nullable', 'exists:inventory_locations,id'],
                 'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
-                'project_id' => ['nullable', 'exists:projects,id'],
+                'project_id' => Project::linkedRules('inventory'),
                 'borrow_from' => ['nullable', 'string', 'max:160'],
                 'notes' => ['nullable', 'string', 'max:500'],
                 'items' => ['required', 'array', 'min:1', 'max:50'],
@@ -84,7 +85,7 @@ class InventoryTransactionController extends Controller
                 'unit_cost' => ['nullable', 'numeric', 'min:0'],
                 'serial_number' => ['nullable', 'string', 'max:120'],
                 'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
-                'project_id' => ['nullable', 'exists:projects,id'],
+                'project_id' => Project::linkedRules('inventory'),
                 'borrow_from' => ['nullable', 'string', 'max:160'],
                 'notes' => ['nullable', 'string', 'max:500'],
             ]);
@@ -108,9 +109,9 @@ class InventoryTransactionController extends Controller
             && $data['receipt_source'] === 'project_supplier'
             && empty($data['project_id'])
             && empty($data['supplier_id'])) {
-            throw ValidationException::withMessages([
-                'project_id' => 'Pilih Project atau Supplier untuk barang masuk dari Supplier Project.',
-            ]);
+            throw ValidationException::withMessages(app(ModuleConnections::class)->linked('inventory', 'project')
+                ? ['project_id' => 'Pilih Project atau Supplier untuk barang masuk dari Supplier Project.']
+                : ['supplier_id' => 'Pilih Supplier untuk barang masuk dari Supplier Project.']);
         }
 
         $receiptSource = $data['receipt_source'] ?? 'project_supplier';
@@ -229,7 +230,7 @@ class InventoryTransactionController extends Controller
                 'movement_date' => ['required', 'date'],
                 'warehouse_id' => ['required', 'exists:inventory_warehouses,id'],
                 'location_id' => ['nullable', 'exists:inventory_locations,id'],
-                'project_id' => ['nullable', 'exists:projects,id'],
+                'project_id' => Project::linkedRules('inventory'),
                 'employee_id' => ['nullable', 'exists:employees,id'],
                 'project_client_id' => ['nullable', 'exists:project_clients,id'],
                 'notes' => ['nullable', 'string', 'max:500'],
@@ -250,7 +251,7 @@ class InventoryTransactionController extends Controller
                 'uom_id' => ['nullable', 'exists:inventory_uoms,id'],
                 'quantity' => ['required', 'numeric', 'gt:0'],
                 'serial_number' => ['nullable', 'string', 'max:120'],
-                'project_id' => ['nullable', 'exists:projects,id'],
+                'project_id' => Project::linkedRules('inventory'),
                 'employee_id' => ['nullable', 'exists:employees,id'],
                 'project_client_id' => ['nullable', 'exists:project_clients,id'],
                 'notes' => ['nullable', 'string', 'max:500'],
@@ -365,7 +366,7 @@ class InventoryTransactionController extends Controller
             'quantity' => ['required', 'numeric', 'gt:0'],
             'unit_cost' => ['nullable', 'numeric', 'min:0'],
             'supplier_id' => ['nullable', 'exists:inventory_suppliers,id'],
-            'project_id' => ['nullable', 'exists:projects,id'],
+            'project_id' => Project::linkedRules('inventory'),
             'employee_id' => ['nullable', 'exists:employees,id'],
             'project_client_id' => ['nullable', 'exists:project_clients,id'],
             'notes' => ['nullable', 'string', 'max:500'],
@@ -479,7 +480,7 @@ class InventoryTransactionController extends Controller
             'locations' => InventoryLocation::with('warehouse')->where('is_active', true)->orderBy('code')->get(),
             'uoms' => InventoryUom::where('is_active', true)->orderBy('code')->get(),
             'suppliers' => InventorySupplier::where('is_active', true)->orderBy('name')->get(),
-            'projects' => Project::orderBy('name')->get(),
+            'projects' => Project::linkedList('inventory'),
             'employees' => Employee::where('employment_status', 'active')->orderBy('full_name')->get(),
             'clients' => ProjectClient::orderBy('name')->get(),
         ];

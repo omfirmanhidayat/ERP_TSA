@@ -7,6 +7,7 @@ use App\Http\Controllers\CashAdvanceController;
 use App\Http\Controllers\HrisDashboardController;
 use App\Http\Controllers\HrisEmployeeAccountController;
 use App\Http\Controllers\HrisEmployeeController;
+use App\Http\Controllers\HrisRecruitmentController;
 use App\Http\Controllers\HrisWorkspaceController;
 use App\Http\Controllers\MyAttendanceController;
 use App\Http\Controllers\PayrollComponentController;
@@ -35,6 +36,14 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
         Route::post('/payslips/unlock', [PayrollController::class, 'unlock'])->middleware('throttle:20,1')->name('me.payslips.unlock');
         Route::get('/profile', [PersonalProfileController::class, 'edit'])->name('me.profile');
         Route::put('/profile', [PersonalProfileController::class, 'update'])->name('me.profile.update');
+    });
+
+    Route::prefix('recruitment')->name('recruitment.')->group(function () {
+        Route::get('/', [HrisRecruitmentController::class, 'index'])->name('index');
+        Route::post('/key', [HrisRecruitmentController::class, 'generateKey'])->name('key');
+        Route::get('/{candidate}', [HrisRecruitmentController::class, 'show'])->whereNumber('candidate')->name('show');
+        Route::post('/{candidate}/dismiss', [HrisRecruitmentController::class, 'dismiss'])->whereNumber('candidate')->name('dismiss');
+        Route::post('/{candidate}/restore', [HrisRecruitmentController::class, 'restore'])->whereNumber('candidate')->name('restore');
     });
 
     Route::prefix('employees')->name('employees.')->group(function () {

@@ -24,7 +24,7 @@
         'Jabatan' => $employee ? trim(($employee->job_title ?? '').($employee->unit ? ', '.$employee->unit->name : ''), ', ') : null,
         'Pihak lain' => $transaction->counterparty,
         'Referensi' => $transaction->reference,
-        'Project' => \App\Models\Project::available(auth()->user()) ? $transaction->project?->label : null,
+        'Project' => \App\Models\Project::available(auth()->user(), 'asset') ? $transaction->project?->label : null,
         'Dicatat oleh' => $transaction->author?->name,
     ]);
     $showValueChange = $key === 'adjustment.value';

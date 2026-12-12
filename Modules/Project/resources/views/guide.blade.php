@@ -1,9 +1,10 @@
 @php
     $user = auth()->user();
     $modules = app(\App\Services\ModuleRegistry::class);
-    $hrisActive = $modules->isActive('hris');
-    $assetActive = $modules->isActive('asset');
-    $accountingActive = $modules->isActive('accounting');
+    $connections = app(\App\Services\ModuleConnections::class);
+    $hrisActive = $connections->linked('hris', 'project');
+    $assetActive = $connections->linked('asset', 'project');
+    $accountingActive = $connections->linked('accounting', 'project');
     $reportActive = $modules->isActive('report');
 
     $canProjectManage = $user->can('project.manage');

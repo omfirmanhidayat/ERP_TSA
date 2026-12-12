@@ -73,7 +73,7 @@ class AssetController extends Controller
     /** @return Builder<Asset> */
     private function filtered(Request $request): Builder
     {
-        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false)])['project_id'] ?? null;
+        $project = $request->validate(['project_id' => Project::referenceRules($request->user(), openOnly: false, from: 'asset')])['project_id'] ?? null;
 
         return Asset::with(['item.category', 'branch', 'holder'])
             ->when($project, fn (Builder $query, $id) => $query->where('project_id', $id))

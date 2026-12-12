@@ -74,7 +74,7 @@ class AccountingController extends Controller
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:'.($request->input('from') ?: $defaultFrom)],
             'account' => ['nullable', 'integer', 'exists:accounting_accounts,id'],
-            'project_id' => Project::referenceRules($request->user(), openOnly: false),
+            'project_id' => Project::referenceRules($request->user(), openOnly: false, from: 'accounting'),
             'search' => ['nullable', 'string', 'max:100'],
         ]);
         $from = $period['from'] ?? $defaultFrom;
