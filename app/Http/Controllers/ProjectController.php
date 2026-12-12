@@ -15,6 +15,7 @@ use App\Services\ProjectFieldWork;
 use App\Services\ProjectFinance;
 use App\Services\ProjectFtth;
 use App\Services\ProjectQuality;
+use App\Services\ProjectRemoval;
 use App\Services\ProjectReports;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectStages;
@@ -344,6 +345,19 @@ class ProjectController extends Controller
         });
 
         return redirect()->route('project.show', $project)->with('status', 'Project diperbarui.');
+    }
+
+    public function destroy(Request $request, Project $project, ProjectRemoval $removal): RedirectResponse
+    {
+        $request->validate(['confirm_code' => ['required', Rule::in([$project->code])]], ['confirm_code.in' => 'Ketik kode project persis seperti tertulis untuk menghapus.'], ['confirm_code' => 'Kode project']);
+        if ($links = $removal->links($project)) {
+            throw ValidationException::withMessages(['confirm_code' => 'Project masih dipakai modul lain: '
+                .collect($links)->map(fn (int $count, string $label) => $count.' '.$label)->implode(', ')
+                .'. Ubah statusnya menjadi Dibatalkan, atau lepaskan dulu tautannya di modul tersebut.']);
+        }
+        $removal->delete($project);
+
+        return redirect()->route('project.projects')->with('status', 'Project '.$project->code.' dihapus beserta seluruh datanya.');
     }
 
     /** @return array{0: array<string, mixed>, 1: list<int>} */

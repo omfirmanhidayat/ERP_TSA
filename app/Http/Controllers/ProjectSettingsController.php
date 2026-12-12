@@ -53,6 +53,21 @@ class ProjectSettingsController extends Controller
         return redirect()->route('project.settings', $section)->with('status', $label.' disimpan.');
     }
 
+    public function destroy(string $section, int $record): RedirectResponse
+    {
+        [$label, $model] = self::SECTIONS[$section];
+        $item = $model::withCount('projects')->findOrFail($record);
+        $stock = $section === 'clients' ? DB::table('inventory_movements')->where('project_client_id', $item->id)->count() : 0;
+        if ($item->projects_count > 0 || $stock > 0) {
+            throw ValidationException::withMessages(['delete' => $label.' '.$item->name.' masih dipakai '
+                .collect([$item->projects_count ? $item->projects_count.' project' : null, $stock ? $stock.' transaksi stok Inventory' : null])->filter()->implode(' dan ')
+                .'. Nonaktifkan saja agar tidak bisa dipilih lagi.']);
+        }
+        $item->delete();
+
+        return redirect()->route('project.settings', $section)->with('status', $label.' '.$item->name.' dihapus.');
+    }
+
     public function template(ProjectType $type, ProjectTemplates $templates): View
     {
         return view('project::template', ['type' => $type, 'rows' => $templates->rows($type->id)]);
@@ -114,6 +129,18 @@ class ProjectSettingsController extends Controller
         DB::table('project_qc_templates')->where('id', $template)->update($this->validatedQcTemplate($request, $template) + ['updated_at' => now()]);
 
         return redirect()->route('project.settings.qc')->with('status', 'Checklist QC disimpan.');
+    }
+
+    public function destroyQcTemplate(int $template): RedirectResponse
+    {
+        $row = DB::table('project_qc_templates')->find($template);
+        abort_unless($row, 404);
+        if ($used = DB::table('project_qc_checks')->where('project_qc_template_id', $template)->count()) {
+            throw ValidationException::withMessages(['delete' => 'Checklist '.$row->name.' sudah dipakai '.$used.' catatan QC. Nonaktifkan saja agar tidak bisa dipilih lagi.']);
+        }
+        DB::table('project_qc_templates')->where('id', $template)->delete();
+
+        return redirect()->route('project.settings.qc')->with('status', 'Checklist QC '.$row->name.' dihapus.');
     }
 
     /** @return array{name: string, items: string, is_active: bool} */

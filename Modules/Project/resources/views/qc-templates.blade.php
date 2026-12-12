@@ -2,6 +2,7 @@
     use App\Http\Controllers\ProjectSettingsController;
 
     $editing = $record !== null;
+    $formErrors = $errors->any() && ! $errors->has('delete');
     $items = $editing ? implode("\n", json_decode($record->items, true) ?: []) : '';
 @endphp
 <x-layouts.app title="Pengaturan Project">
@@ -31,7 +32,7 @@
                             <td class="text-xs text-muted">{{ count($rows) }} butir · {{ \Illuminate\Support\Str::limit(implode(', ', $rows), 90) }}</td>
                             <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $template->is_active, 'bg-mist text-muted' => ! $template->is_active])>{{ $template->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
                             <td class="num text-right">{{ $template->checks_count }}</td>
-                            <td class="text-right"><button type="button" class="btn-icon" aria-label="Ubah {{ $template->name }}" data-open="qc-dialog" data-action="{{ route('project.settings.qc.update', $template->id) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'record_id' => $template->id, 'name' => $template->name, 'items' => implode("\n", $rows), 'is_active' => (int) $template->is_active, 'heading' => 'Ubah '.$template->name]) }}"><x-icon name="edit" class="size-4" /></button></td>
+                            <td class="text-right"><button type="button" class="btn-icon" aria-label="Ubah {{ $template->name }}" data-open="qc-dialog" data-action="{{ route('project.settings.qc.update', $template->id) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'record_id' => $template->id, 'name' => $template->name, 'items' => implode("\n", $rows), 'is_active' => (int) $template->is_active, 'heading' => 'Ubah '.$template->name]) }}"><x-icon name="edit" class="size-4" /></button>@if ((int) $template->checks_count === 0)<form method="POST" action="{{ route('project.settings.qc.destroy', $template->id) }}" class="inline" data-confirm="Hapus checklist {{ $template->name }}? Data yang dihapus tidak bisa dikembalikan.">@csrf @method('DELETE')<button class="btn-icon" aria-label="Hapus {{ $template->name }}"><x-icon name="trash" class="size-4" /></button></form>@endif</td>
                         </tr>
                     @empty
                         <tr><td colspan="5" class="py-8! text-center text-muted">Belum ada checklist. Contoh: "Instalasi ODP" berisi butir redaman, label, grounding, dan kerapian kabel.</td></tr>
@@ -40,8 +41,8 @@
             </table></div>
         </section>
 
-    @php($recordId = $errors->any() ? old('record_id') : $record?->id)
-    <dialog id="qc-dialog" class="box max-w-lg" aria-label="Checklist QC" @if ($errors->any() || $editing) data-autoopen @endif>
+    @php($recordId = $formErrors ? old('record_id') : $record?->id)
+    <dialog id="qc-dialog" class="box max-w-lg" aria-label="Checklist QC" @if ($formErrors || $editing) data-autoopen @endif>
         <form method="POST" action="{{ $recordId ? route('project.settings.qc.update', (int) $recordId) : route('project.settings.qc.store') }}" class="p-4">
             @csrf
             <input type="hidden" name="_method" value="{{ $recordId ? 'PUT' : 'POST' }}">

@@ -18,8 +18,9 @@
 
     @php
         $blank = ['_method' => 'POST', 'record_id' => '', 'code' => '', 'name' => '', 'category' => '', 'is_ftth' => '0', 'is_active' => '1', 'heading' => 'Tambah '.$label];
-        $reopen = $errors->any() || $editing;
-        $recordId = $errors->any() ? old('record_id') : ($editing ? $record->id : null);
+        $formErrors = $errors->any() && ! $errors->has('delete');
+        $reopen = $formErrors || $editing;
+        $recordId = $formErrors ? old('record_id') : ($editing ? $record->id : null);
     @endphp
     <section class="panel min-w-0">
         <div class="panel-head">
@@ -47,6 +48,12 @@
                             <td class="text-right">
                                 <button type="button" class="btn-icon" aria-label="Ubah {{ $item->name }}" data-open="setting-dialog" data-action="{{ route('project.settings.update', [$section, $item->id]) }}"
                                     data-fill="{{ json_encode(['_method' => 'PUT', 'record_id' => $item->id, 'code' => $item->code, 'name' => $item->name, 'category' => $item->category ?? '', 'is_ftth' => (int) $item->is_ftth, 'is_active' => (int) $item->is_active, 'heading' => 'Ubah '.$item->name]) }}"><x-icon name="edit" class="size-4" /></button>
+                                @if ($item->projects_count === 0)
+                                    <form method="POST" action="{{ route('project.settings.destroy', [$section, $item->id]) }}" class="inline" data-confirm="Hapus {{ $label }} {{ $item->name }}? Data yang dihapus tidak bisa dikembalikan.">
+                                        @csrf @method('DELETE')
+                                        <button class="btn-icon" aria-label="Hapus {{ $item->name }}"><x-icon name="trash" class="size-4" /></button>
+                                    </form>
+                                @endif
                             </td>
                         </tr>
                     @empty

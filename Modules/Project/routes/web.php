@@ -28,9 +28,11 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::get('/settings/qc', [ProjectSettingsController::class, 'qcTemplates'])->name('settings.qc');
         Route::post('/settings/qc', [ProjectSettingsController::class, 'storeQcTemplate'])->name('settings.qc.store');
         Route::put('/settings/qc/{template}', [ProjectSettingsController::class, 'updateQcTemplate'])->whereNumber('template')->name('settings.qc.update');
+        Route::delete('/settings/qc/{template}', [ProjectSettingsController::class, 'destroyQcTemplate'])->whereNumber('template')->name('settings.qc.destroy');
         Route::get('/settings/{section?}', [ProjectSettingsController::class, 'index'])->whereIn('section', $settings)->name('settings');
         Route::post('/settings/{section}', [ProjectSettingsController::class, 'store'])->whereIn('section', $settings)->name('settings.store');
         Route::put('/settings/{section}/{record}', [ProjectSettingsController::class, 'update'])->whereIn('section', $settings)->whereNumber('record')->name('settings.update');
+        Route::delete('/settings/{section}/{record}', [ProjectSettingsController::class, 'destroy'])->whereIn('section', $settings)->whereNumber('record')->name('settings.destroy');
         Route::get('/settings/types/{type}/template', [ProjectSettingsController::class, 'template'])->whereNumber('type')->name('settings.template');
         Route::post('/settings/types/{type}/template', [ProjectSettingsController::class, 'storeTemplate'])->whereNumber('type')->name('settings.template.store');
         Route::delete('/settings/types/{type}/template/{row}', [ProjectSettingsController::class, 'destroyTemplate'])->whereNumber(['type', 'row'])->name('settings.template.destroy');
@@ -42,6 +44,7 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::get('/{project}/edit', 'edit')->whereNumber('project')->name('edit');
         Route::put('/{project}', 'update')->whereNumber('project')->name('update');
     });
+    Route::delete('/{project}', 'destroy')->middleware('can:project.delete')->whereNumber('project')->name('destroy');
 
     Route::middleware('can:project.plan.manage')->group(function () {
         Route::post('/{project}/template', 'applyTemplate')->whereNumber('project')->name('template.apply');

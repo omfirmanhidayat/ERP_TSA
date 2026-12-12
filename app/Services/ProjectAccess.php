@@ -12,6 +12,7 @@ final class ProjectAccess
     public const GENERAL = [
         'project.view' => ['Lihat Project', 'Daftar, overview, milestone, dan pilihan project pada modul terkait. Rincian sumber mengikuti izin tiap modul.'],
         'project.manage' => ['Buat & ubah project', 'Daftarkan project, ubah data induk, PIC, status, dan jenis project (alur NRO, IKR, Maintenance, Dismantle).'],
+        'project.delete' => ['Hapus project', 'Hapus project yang belum dipakai Accounting, Aset, Inventory, atau Payroll, beserta seluruh datanya.'],
         'project.settings.manage' => ['Pengaturan Project', 'Client, Jenis Project beserta alurnya, template milestone, dan template QC.'],
         'project.reports.view' => ['Lihat laporan Project', 'Tab Laporan: kurva S, produktivitas regu, rekap WO, material, dan arus kas (nominal mengikuti izin nominal).'],
     ];
@@ -47,6 +48,7 @@ final class ProjectAccess
     /** New permissions and the existing ones whose holders receive them, so nobody loses what they could do. */
     public const GRANTED_WITH = [
         'project.settings.manage' => ['project.manage'],
+        'project.delete' => ['project.manage'],
         'project.reports.view' => ['project.view'],
         'project.contracts.manage' => ['project.manage'],
         'project.plan.manage' => ['project.manage'],
@@ -67,7 +69,7 @@ final class ProjectAccess
      */
     public const ROLES = [
         'Project Manager' => [
-            'project.view', 'project.manage', 'project.reports.view', 'project.documents.view', 'project.contracts.manage',
+            'project.view', 'project.manage', 'project.delete', 'project.reports.view', 'project.documents.view', 'project.contracts.manage',
             'project.plan.manage', 'project.field.manage', 'project.network.manage', 'project.qc.manage', 'project.opname.manage',
             'project.opname.approve', 'project.acceptance.manage', 'project.funds.view', 'project.funds.request', 'project.funds.approve',
             'project.amounts.view', 'hris.employee.view', 'asset.view', 'inventory.view', 'inventory.requests.view', 'inventory.requests.create',

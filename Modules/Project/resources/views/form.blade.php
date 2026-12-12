@@ -87,4 +87,25 @@
             </div>
         </section>
     </form>
+
+    @if ($editing && auth()->user()->can('project.delete'))
+        <section class="panel mt-3 border-danger/30" aria-label="Hapus project">
+            <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                <div>
+                    <h2 class="panel-title text-danger">Hapus project</h2>
+                    <p class="text-[13px] text-muted">Menghapus project beserta jadwal, kontrak, WO, progres, QC, opname, dana, dan dokumennya. Tidak bisa dibatalkan. Project yang sudah dipakai Accounting, Aset, Inventory, atau Payroll tidak bisa dihapus; ubah statusnya menjadi Dibatalkan.</p>
+                </div>
+                <button type="button" class="btn border-danger/40 text-danger" data-open="delete-project-dialog"><x-icon name="trash" class="size-4" />Hapus project</button>
+            </div>
+        </section>
+        <dialog id="delete-project-dialog" class="box max-w-md" aria-label="Hapus project" @error('confirm_code') data-autoopen @enderror>
+            <form method="POST" action="{{ route('project.destroy', $project) }}" class="p-4">
+                @csrf @method('DELETE')
+                <h2 class="text-base font-bold">Hapus {{ $project->code }}?</h2>
+                <p class="mt-1 text-[13px] text-muted">Seluruh data project ini ikut terhapus dan tidak bisa dikembalikan.</p>
+                <x-field name="confirm_code" class="mt-4" :label="'Ketik '.$project->code.' untuk menghapus'"><x-input name="confirm_code" autocomplete="off" required /></x-field>
+                <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-danger"><x-icon name="trash" class="size-4" />Hapus permanen</button></div>
+            </form>
+        </dialog>
+    @endif
 </x-layouts.app>
