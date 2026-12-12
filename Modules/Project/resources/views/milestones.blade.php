@@ -1,7 +1,7 @@
 @php
     use App\Services\ProjectSchedule;
     $isTimeline = $tab === 'timeline';
-    $canEdit = $tab !== 'overview' && auth()->user()->can('project.manage');
+    $canEdit = $tab !== 'overview' && auth()->user()->can('project.plan.manage');
     $title = $isTimeline ? 'Timeline project' : 'Milestone';
     $formatDate = fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value)->translatedFormat('j M Y') : '—';
 @endphp

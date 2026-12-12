@@ -6,6 +6,7 @@ use App\Models\InventoryRequest;
 use App\Models\Project;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -101,7 +102,7 @@ class ProjectFieldWork
         };
     }
 
-    /** @return array{physical: ?int, items: int, open_orders: int, done_orders: int, open_issues: int, high_issues: int, today_reports: int} */
+    /** @return array{physical: ?int, items: int, open_orders: int, done_orders: int, open_issues: int, high_issues: int, today_reports: int, overdue_orders: int, done_this_month: int, sla_met: ?int} */
     public function summary(Project $project): array
     {
         $items = $this->workItems($project);
@@ -113,7 +114,34 @@ class ProjectFieldWork
             'open_orders' => (int) ($orders['open'] ?? 0) + (int) ($orders['in_progress'] ?? 0), 'done_orders' => (int) ($orders['done'] ?? 0),
             'open_issues' => (int) $issues->sum(), 'high_issues' => (int) ($issues['high'] ?? 0),
             'today_reports' => DB::table('project_daily_reports')->where('project_id', $project->id)->where('report_date', today()->toDateString())->count(),
+            'overdue_orders' => $this->overdue(DB::table('project_field_orders')->where('project_id', $project->id))->count(),
+            'done_this_month' => DB::table('project_field_orders')->where('project_id', $project->id)->where('status', 'done')
+                ->whereBetween('completed_on', [today()->startOfMonth()->toDateString(), today()->toDateString()])->count(),
+            'sla_met' => $this->slaMet($project),
         ];
+    }
+
+    /**
+     * Orders still open past their SLA deadline, or past their scheduled day when they have none.
+     *
+     * @param  Builder  $query  orders, aliased or not
+     */
+    public function overdue(Builder $query, string $alias = ''): Builder
+    {
+        $column = fn (string $name) => $alias !== '' ? $alias.'.'.$name : $name;
+
+        return $query->whereIn($column('status'), ['open', 'in_progress'])->where(fn ($late) => $late
+            ->where(fn ($sla) => $sla->whereNotNull($column('due_at'))->where($column('due_at'), '<', now()->toDateTimeString()))
+            ->orWhere(fn ($plan) => $plan->whereNull($column('due_at'))->where($column('scheduled_on'), '<', today()->toDateString())));
+    }
+
+    /** Share of finished tickets closed within their SLA deadline, or null while none has a deadline. */
+    public function slaMet(Project $project): ?int
+    {
+        $closed = DB::table('project_field_orders')->where('project_id', $project->id)->where('status', 'done')->whereNotNull('due_at')->whereNotNull('completed_at');
+        $total = (clone $closed)->count();
+
+        return $total ? (int) round(100 * (clone $closed)->whereColumn('completed_at', '<=', 'due_at')->count() / $total) : null;
     }
 
     /** @return array<string, mixed> */
@@ -131,10 +159,12 @@ class ProjectFieldWork
     /** @return array<string, mixed> */
     private function fieldTab(Request $request, Project $project, bool $hris): array
     {
-        $section = $request->validate(['section' => ['nullable', Rule::in(['progress', 'orders', 'issues'])]])['section'] ?? 'progress';
+        $section = $request->validate(['section' => ['nullable', Rule::in(['progress', 'orders', 'issues'])]])['section'] ?? (ProjectWorkflow::ordersFirst(ProjectWorkflow::of($project)) ? 'orders' : 'progress');
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(array_keys(self::ORDER_STATUSES))],
             'type' => ['nullable', Rule::in(array_keys(self::ORDER_TYPES))],
+            'overdue' => ['nullable', 'boolean'],
+            'q' => ['nullable', 'string', 'max:60'],
         ]);
         $items = $this->workItems($project);
         $data = [
@@ -155,7 +185,11 @@ class ProjectFieldWork
                 ->leftJoin('employees as e', 'e.id', '=', 'o.employee_id')->where('o.project_id', $project->id)
                 ->when($filters['status'] ?? null, fn ($query, $status) => $query->where('o.status', $status))
                 ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('o.type', $type))
+                ->when($filters['overdue'] ?? false, fn ($query) => $this->overdue($query, 'o'))
+                ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(fn ($match) => $match->where('o.number', 'like', '%'.$term.'%')
+                    ->orWhere('o.title', 'like', '%'.$term.'%')->orWhere('o.customer', 'like', '%'.$term.'%')->orWhere('o.service_id', 'like', '%'.$term.'%')))
                 ->orderByRaw("CASE o.status WHEN 'in_progress' THEN 0 WHEN 'open' THEN 1 WHEN 'done' THEN 2 ELSE 3 END")
+                ->orderByRaw("CASE o.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END")->orderByRaw('o.due_at IS NULL')->orderBy('o.due_at')
                 ->orderByDesc('o.scheduled_on')->orderByDesc('o.id')
                 ->select('o.*', 'a.code as area_code', 't.name as team_name', 'e.full_name as technician_name')->paginate(20)->withQueryString()],
             'issues' => ['issues' => DB::table('project_issues as i')->leftJoin('project_areas as a', 'a.id', '=', 'i.project_area_id')

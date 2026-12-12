@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\ProjectWorkflow;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -10,8 +11,8 @@ class ProjectType extends Model
 {
     use HasFactory;
 
-    /** Kinds of work a project type belongs to. */
-    public const CATEGORIES = ['deployment' => 'Deployment', 'maintenance' => 'Maintenance', 'dismantle' => 'Dismantle', 'other' => 'Lainnya'];
+    /** The workflow a project of this type follows; see ProjectWorkflow. */
+    public const CATEGORIES = ProjectWorkflow::TYPES;
 
     protected $fillable = ['code', 'name', 'category', 'is_ftth', 'is_active'];
 

@@ -32,7 +32,7 @@ class ProjectFtthTest extends TestCase
         $plain = Project::factory()->create();
         $this->get(route('project.show', [$plain, 'tab' => 'ftth']))->assertOk()->assertDontSee('Homepass per cluster');
 
-        $this->post(route('project.settings.store', 'types'), ['code' => 'FTTH', 'name' => 'FTTH Deployment', 'category' => 'deployment', 'is_ftth' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->post(route('project.settings.store', 'types'), ['code' => 'FTTH', 'name' => 'FTTH Deployment', 'category' => 'nro', 'is_ftth' => 1, 'is_active' => 1])->assertSessionHasNoErrors();
         $project = Project::factory()->create(['project_type_id' => ProjectType::where('code', 'FTTH')->value('id')]);
         $this->post(route('project.areas.store', $project), ['code' => 'CL-01', 'name' => 'Cluster Melati'])->assertSessionHasNoErrors();
         $area = DB::table('project_areas')->where('project_id', $project->id)->value('id');

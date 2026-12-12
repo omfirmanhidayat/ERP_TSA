@@ -7,14 +7,14 @@
     $accountingActive = $connections->linked('accounting', 'project');
     $reportActive = $modules->isActive('report');
 
-    $canProjectManage = $user->can('project.manage');
+    $canProjectManage = $user->can('project.settings.manage');
     $canWorkSites = $hrisActive && $user->can('hris.work_sites.manage');
     $canHrisEmployees = $hrisActive && $user->can('hris.employee.view');
     $canPayroll = $hrisActive && $user->can('hris.payroll.view');
     $canAssets = $assetActive && $user->can('asset.view');
     $canAccounting = $accountingActive && $user->can('accounting.view');
     $canReport = $reportActive && $user->can('report.access');
-    $canManage = $user->can('project.manage');
+    $canManage = $user->can('project.settings.manage');
 
     $link = fn (bool $allowed, string $label, string $route, array $params = []) => $allowed ? [$label, route($route, $params)] : null;
 
@@ -27,14 +27,14 @@
                 [
                     'lane' => 'project',
                     'title' => 'Siapkan master data',
-                    'text' => 'Lengkapi Client, Jenis Project dengan kategori, tanda FTTH, dan template jadwal, serta checklist QC.',
+                    'text' => 'Lengkapi Client, Jenis Project beserta alurnya (NRO, IKR, Maintenance, Dismantle), tanda FTTH, template jadwal, dan checklist QC.',
                     'link' => $link($canProjectManage, 'Pengaturan Project', 'project.settings'),
                 ],
                 [
                     'lane' => 'project',
                     'title' => 'Daftarkan project',
                     'text' => 'Isi kode, Client, jenis, PIC, lokasi, dan tanggal. Template jadwal jenisnya ikut tersalin.',
-                    'link' => $link($canProjectManage, 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
+                    'link' => $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
@@ -350,6 +350,146 @@
         ],
     ];
 
+    $guide = fn (string $workflow, string $process) => route('project.guide', ['w' => $workflow, 'p' => $process]);
+    $step = fn (string $lane, string $title, string $text, ?array $link = null) => ['lane' => $lane, 'title' => $title, 'text' => $text, 'link' => $link];
+    $setup = fn (string $label) => $step('project', 'Siapkan master data', 'Buat Jenis Project dengan alur '.$label.', lalu Client, template jadwal, dan checklist QC.', $link($canProjectManage, 'Pengaturan Project', 'project.settings'));
+    $register = fn (string $text) => $step('project', 'Daftarkan project', $text, $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')]);
+    $roles = [
+        'title' => 'Role & Akses',
+        'summary' => 'Role bawaan Modul Project dan bagian pekerjaan masing-masing. Super Admin bisa mengubah centangnya di Role & Akses.',
+        'lanes' => ['office' => 'Kantor project', 'field' => 'Lapangan', 'finance' => 'Accounting'],
+        'steps' => [
+            $step('office', 'Admin Project', 'Pengaturan Project, kontrak, termin, SPK, dokumen, perencanaan, dan menyusun opname atau rekon.', $user->can('access.manage') ? ['Role & Akses', route('access.index')] : null),
+            $step('office', 'Project Manager', 'Seluruh tahap project: buat dan ubah project, setujui opname dan dana, berita acara, serta melihat nominal.'),
+            $step('field', 'Waspang', 'Mengawasi lapangan: progres, WO atau tiket, kendala, jaringan FTTH, QC, opname, dan pengajuan dana.'),
+            $step('field', 'Team Leader Lapangan', 'Menjalankan WO, order, atau tiket regunya, lapor progres dan kendala, serta mengajukan dana dan material.'),
+            $step('office', 'QC Project', 'Memeriksa hasil kerja dengan checklist QC, menindaklanjuti rework, dan membuat berita acara.'),
+            $step('finance', 'Finance', 'Mencairkan dana yang disetujui dan menagih termin; nominal hanya tampil untuk role dengan izin nominal.'),
+        ],
+        'notes' => [
+            'Izin Project dirinci per bagian: pengaturan, kontrak, perencanaan, lapangan, jaringan FTTH, QC, opname, persetujuan opname, berita acara, dana, laporan, dan nominal.',
+            'Role lama tetap memegang izin yang sama seperti sebelumnya; izin rinci diberikan otomatis kepada role yang sebelumnya memegang Kelola Project atau Catat Lapangan Project.',
+        ],
+    ];
+
+    $flows = [
+        'nro' => $processes + ['roles' => $roles],
+        'ikr' => [
+            'overview' => [
+                'title' => 'Tahapan Project',
+                'summary' => 'IKR memasang layanan di rumah pelanggan. Pekerjaan datang sebagai order per pelanggan dan ditagih lewat rekon bulanan.',
+                'lanes' => ['project' => 'Project', 'operations' => 'Lapangan & Gudang', 'finance' => 'Accounting'],
+                'steps' => [
+                    $setup('IKR'),
+                    $register('Satu project per wilayah atau periode kontrak, misalnya IKR Bandung Timur 2027.'),
+                    $step('project', '1 · Kontrak & PO', 'Catat kontrak induk atau PO, harga per SSL, dan termin bulanan.', ['Alur kontrak', $guide('ikr', 'contract')]),
+                    $step('project', '2 · Order & Jadwal', 'Terima order pasang baru dengan nama pelanggan, ID layanan, dan alamat, lalu jadwalkan regu atau teknisi.', ['Alur order', $guide('ikr', 'orders')]),
+                    $step('operations', '3 · Instalasi & Material', 'Teknisi memasang dan mengaktifkan layanan, mengambil drop cable dan ONT dari gudang, lalu menandai order selesai.'),
+                    $step('project', '4 · QC & Aktivasi', 'QC hasil pasang dengan checklist; yang gagal masuk rework sampai lulus.'),
+                    $step('finance', '5 · Rekon & Tagihan', 'Rekon order selesai tiap bulan sebagai opname, setujui client, cetak BA, lalu tagih termin.', ['Alur biaya', $guide('ikr', 'finance')]),
+                    $step('project', 'Laporan', 'Order selesai per bulan, produktivitas teknisi dan regu, serta material per order.', $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')]),
+                ],
+                'notes' => [
+                    'Tab Lapangan project IKR terbuka di daftar Order Pelanggan; cari order dengan nama pelanggan atau ID layanan.',
+                    'Order yang belum selesai melewati jadwal muncul di Perlu tindakan pada Overview Project.',
+                    'Order selesai ikut dihitung untuk Bonus WO di Payroll HRIS.',
+                ],
+            ],
+            'orders' => [
+                'title' => 'Order Pasang Baru',
+                'summary' => 'Satu order adalah satu pelanggan, dari diterima sampai aktif dan direkon.',
+                'lanes' => ['admin' => 'Admin Project', 'field' => 'Teknisi & regu', 'qc' => 'QC'],
+                'steps' => [
+                    $step('admin', 'Terima order', 'Buat order di tab Order Pelanggan: pelanggan, ID layanan, alamat, dan ODP.'),
+                    $step('admin', 'Jadwalkan', 'Pilih tanggal, regu, dan teknisi. Jadwal tampil di Kalender.'),
+                    $step('field', 'Ambil material', 'Ajukan permintaan barang ke gudang untuk drop cable, ONT, dan aksesori.'),
+                    $step('field', 'Pasang & aktivasi', 'Lapor progres dengan foto dan lokasi GPS, lalu tandai order Selesai.'),
+                    $step('qc', 'QC hasil pasang', 'Periksa dengan checklist QC; yang tidak sesuai masuk rework.'),
+                    $step('admin', 'Rekon bulanan', 'Order selesai dalam periode disusun sebagai opname atau rekon untuk ditagih.'),
+                ],
+                'notes' => ['Order dengan kendala, misalnya ODP penuh atau pelanggan tidak di tempat, dicatat di Kendala agar terlihat di overview.'],
+            ],
+            'contract' => $processes['contract'],
+            'finance' => $processes['finance'],
+            'ftth' => $processes['ftth'],
+            'roles' => $roles,
+        ],
+        'maintenance' => [
+            'overview' => [
+                'title' => 'Tahapan Project',
+                'summary' => 'Maintenance dan troubleshoot menangani gangguan sebagai tiket dengan prioritas dan batas waktu SLA, ditagih per bulan.',
+                'lanes' => ['project' => 'Project', 'operations' => 'Regu siaga', 'finance' => 'Accounting'],
+                'steps' => [
+                    $setup('Maintenance'),
+                    $register('Satu project per kontrak pemeliharaan, misalnya Maintenance FTTH Cimahi 2027.'),
+                    $step('project', '1 · Kontrak & SLA', 'Catat kontrak, termin bulanan, dan target SLA. Batas SLA tiket: Kritis 4 jam, Tinggi 8 jam, Sedang 24 jam, Rendah 72 jam.', ['Alur kontrak', $guide('maintenance', 'contract')]),
+                    $step('project', '2 · Tiket & Penanganan', 'Catat tiket gangguan dengan prioritas dan waktu lapor; batas SLA dihitung otomatis.', ['Alur tiket', $guide('maintenance', 'tickets')]),
+                    $step('operations', '3 · Tim & Material', 'Bentuk regu siaga, tugaskan aset kerja, dan siapkan material cadangan dari gudang.'),
+                    $step('project', '4 · Verifikasi & BA', 'Verifikasi tiket yang ditutup dengan checklist, lalu buat BA pemeliharaan.'),
+                    $step('finance', '5 · Biaya & Tagihan', 'Ajukan dana operasional dan tagih termin bulanan; capaian SLA menjadi dasar perhitungan denda bila ada.', ['Alur biaya', $guide('maintenance', 'finance')]),
+                    $step('project', 'Laporan', 'Capaian SLA, tiket per penyebab, dan produktivitas regu.', $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')]),
+                ],
+                'notes' => [
+                    'Tiket yang masih terbuka setelah batas SLA ditandai Lewat SLA dan muncul di Perlu tindakan.',
+                    'Isi penyebab dan tindakan saat menutup tiket agar gangguan berulang bisa dianalisis.',
+                ],
+            ],
+            'tickets' => [
+                'title' => 'Tiket Gangguan',
+                'summary' => 'Dari laporan pelanggan atau NOC sampai tiket ditutup dan diverifikasi.',
+                'lanes' => ['admin' => 'Admin / Helpdesk', 'field' => 'Regu siaga', 'qc' => 'Verifikasi'],
+                'steps' => [
+                    $step('admin', 'Terima laporan', 'Buat tiket: keluhan, pelanggan, ID layanan, lokasi, dan waktu lapor.'),
+                    $step('admin', 'Tentukan prioritas', 'Prioritas menentukan batas SLA; tiket diurutkan dari yang paling mendesak.'),
+                    $step('field', 'Tangani di lokasi', 'Regu atau teknisi yang ditugaskan memperbaiki dan melaporkan progres dengan foto.'),
+                    $step('field', 'Tutup tiket', 'Tandai Selesai dan isi penyebab serta tindakan. Waktu selesai dibandingkan dengan batas SLA.'),
+                    $step('qc', 'Verifikasi', 'Periksa hasil perbaikan dengan checklist; buka rework bila gangguan belum hilang.'),
+                ],
+                'notes' => [],
+            ],
+            'contract' => $processes['contract'],
+            'finance' => $processes['finance'],
+            'roles' => $roles,
+        ],
+        'dismantle' => [
+            'overview' => [
+                'title' => 'Tahapan Project',
+                'summary' => 'Dismantle membongkar jaringan atau perangkat, mengembalikan material ke gudang, dan ditutup dengan BA dismantle.',
+                'lanes' => ['project' => 'Project', 'operations' => 'Lapangan & Gudang', 'finance' => 'Accounting'],
+                'steps' => [
+                    $setup('Dismantle'),
+                    $register('Satu project per paket bongkar, misalnya Dismantle Kabel Udara Ruas A.'),
+                    $step('project', '1 · Kontrak & Izin', 'Catat kontrak atau SPK bongkar dan unggah izin di dokumen kategori Perizinan.', ['Alur kontrak', $guide('dismantle', 'contract')]),
+                    $step('project', '2 · Survei & Daftar Bongkar', 'Survei lokasi, buat area, dan susun daftar yang dibongkar dengan volume (meter kabel, unit tiang, ODP).'),
+                    $step('operations', '3 · Pembongkaran', 'Jalankan WO bongkar per lokasi dan lapor volume terbongkar setiap hari.'),
+                    $step('operations', '4 · Pengembalian Material', 'Gudang mencatat material bongkaran sebagai Retur dari Lapangan ke project ini.', ['Alur pengembalian', $guide('dismantle', 'recovery')]),
+                    $step('project', '5 · BA Dismantle', 'Periksa lokasi bersih dengan checklist, lalu cetak BA dismantle.'),
+                    $step('finance', '6 · Biaya & Tagihan', 'Ajukan dana operasional dan tagih termin sesuai BA.', ['Alur biaya', $guide('dismantle', 'finance')]),
+                ],
+                'notes' => ['Progres dismantle dihitung dari volume terbongkar terhadap daftar bongkar di tab Daftar Bongkar.'],
+            ],
+            'recovery' => [
+                'title' => 'Pengembalian Material',
+                'summary' => 'Material hasil bongkar kembali ke gudang dan tercatat per project, tanpa dicatat dua kali.',
+                'lanes' => ['field' => 'Lapangan', 'warehouse' => 'Gudang (Inventory)', 'project' => 'Project'],
+                'steps' => [
+                    $step('field', 'Kumpulkan & data', 'Pisahkan material yang masih layak dan yang rusak per lokasi bongkar.'),
+                    $step('warehouse', 'Retur dari Lapangan', 'Gudang mencatat penerimaan di Inventory dengan jenis Retur dari Lapangan dan memilih project ini.'),
+                    $step('project', 'Pantau Material Kembali', 'Tab Material Kembali membaca jumlah yang sudah diterima gudang dari Inventory.'),
+                    $step('project', 'Lampirkan ke BA', 'Jumlah material kembali menjadi lampiran BA dismantle.'),
+                ],
+                'notes' => ['Data material tetap milik Inventory; Modul Project hanya membacanya saat Inventory terhubung.'],
+            ],
+            'contract' => $processes['contract'],
+            'finance' => $processes['finance'],
+            'roles' => $roles,
+        ],
+    ];
+
+    $workflow = request()->query('w');
+    $workflow = is_string($workflow) && isset($flows[$workflow]) ? $workflow : 'nro';
+    $processes = $flows[$workflow];
+
     $requested = request()->query('p');
     $active = is_string($requested) && isset($processes[$requested]) ? $requested : 'overview';
     $process = $processes[$active];
@@ -357,11 +497,19 @@
 <x-layouts.app title="Alur proses Project">
     <x-page-head title="Alur proses Project" meta="Panduan alur kerja Modul Project dan integrasinya dengan HRIS, Aset, Accounting, dan Laporan." />
     <div class="panel">
-        <nav class="tabs" aria-label="Alur proses Project">
-            @foreach ($processes as $key => $tab)
-                <a class="tab" href="{{ route('project.guide', ['p' => $key]) }}" @if ($key === $active) aria-current="true" @endif>{{ $tab['title'] }}</a>
+        <nav class="tabs" aria-label="Jenis project">
+            @foreach (\App\Services\ProjectWorkflow::TYPES as $key => $label)
+                <a class="tab" href="{{ route('project.guide', ['w' => $key]) }}" @if ($key === $workflow) aria-current="true" @endif>{{ $label }}</a>
             @endforeach
         </nav>
+        <div class="border-b border-line-2 bg-mist/50 px-4 py-2.5">
+            <p class="text-[13px] text-muted">{{ \App\Services\ProjectWorkflow::DESCRIPTIONS[$workflow] }}</p>
+            <nav class="mt-2 flex flex-wrap gap-1.5" aria-label="Alur proses Project">
+                @foreach ($processes as $key => $tab)
+                    <a @class(['rounded-full px-3 py-1 text-[13px] font-medium', 'bg-surface text-fiber-ink shadow-sm ring-1 ring-fiber/20' => $key === $active, 'text-muted hover:bg-surface hover:text-ink' => $key !== $active]) href="{{ route('project.guide', ['w' => $workflow, 'p' => $key]) }}" @if ($key === $active) aria-current="true" @endif>{{ $tab['title'] }}</a>
+                @endforeach
+            </nav>
+        </div>
         <div class="border-b border-line-2 px-4 py-3.5">
             <h2 class="panel-title">{{ $process['title'] }}</h2>
             <p class="text-[13px] text-muted">{{ $process['summary'] }}</p>

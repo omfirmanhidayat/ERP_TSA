@@ -108,9 +108,9 @@ class ProjectContractTeamTest extends TestCase
     {
         $this->actingAs(User::factory()->create()->assignRole('CTO'));
         $type = ProjectType::where('code', 'IKR')->firstOrFail();
-        $this->put(route('project.settings.update', ['types', $type->id]), ['code' => 'IKR', 'name' => $type->name, 'category' => 'deployment', 'is_active' => 1])
+        $this->put(route('project.settings.update', ['types', $type->id]), ['code' => 'IKR', 'name' => $type->name, 'category' => 'ikr', 'is_active' => 1])
             ->assertSessionHasNoErrors();
-        $this->assertSame('deployment', $type->fresh()->category);
+        $this->assertSame('ikr', $type->fresh()->category);
 
         $this->post(route('project.settings.template.store', $type), ['name' => 'Survei', 'kind' => 'task', 'start_day' => 0])->assertSessionHasErrors('duration_days');
         $this->post(route('project.settings.template.store', $type), ['name' => 'Survei', 'kind' => 'task', 'start_day' => 0, 'duration_days' => 3])->assertSessionHasNoErrors();

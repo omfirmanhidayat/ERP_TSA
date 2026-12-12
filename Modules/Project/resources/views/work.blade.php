@@ -1,7 +1,7 @@
 @php
     use App\Services\ProjectFieldWork;
 
-    $canPlan = auth()->user()->can('project.manage');
+    $canPlan = auth()->user()->can('project.plan.manage');
     $qty = fn ($milli) => ProjectFieldWork::quantity($milli);
     $openForm = $errors->any() ? old('_form') : null;
     $blankArea = ['_method' => 'POST', 'area_id' => '', 'code' => '', 'name' => '', 'notes' => '', 'heading' => 'Tambah area / cluster'];

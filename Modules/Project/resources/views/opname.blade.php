@@ -4,10 +4,10 @@
 
     $qty = fn ($milli) => $milli === null ? '—' : ProjectFieldWork::quantity($milli);
     $formatDate = fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value)->translatedFormat('j F Y') : '—';
-    $canManage = auth()->user()->can('project.manage');
-    $step = ! $canManage ? null : match ($opname->status) {
-        'draft' => 'verify',
-        'verified' => 'approve',
+    $canManage = auth()->user()->can('project.acceptance.manage');
+    $step = match ($opname->status) {
+        'draft' => auth()->user()->can('project.opname.manage') ? 'verify' : null,
+        'verified' => auth()->user()->can('project.opname.approve') ? 'approve' : null,
         default => null,
     };
     $column = $step === 'verify' ? 'verified_milli' : 'approved_milli';

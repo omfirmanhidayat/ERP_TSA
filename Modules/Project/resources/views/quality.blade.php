@@ -2,8 +2,9 @@
     use App\Services\ProjectQuality;
 
     $open = in_array($project->status, \App\Models\Project::OPEN, true);
-    $canManage = auth()->user()->can('project.manage');
-    $canQc = auth()->user()->can('project.field.manage');
+    $canOpname = auth()->user()->can('project.opname.manage');
+    $canMinutes = auth()->user()->can('project.acceptance.manage');
+    $canQc = auth()->user()->can('project.qc.manage');
     $formatDate = fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value)->translatedFormat('j M Y') : '—';
     $openForm = $errors->any() ? old('_form') : null;
     $sectionLink = fn (string $name) => route('project.show', [$project, 'tab' => 'quality', 'section' => $name]);
@@ -31,9 +32,9 @@
                 <a class="tab" href="{{ $sectionLink($name) }}" @if ($qualitySection === $name) aria-current="page" @endif>{{ $label }}@if ($badge)<span class="num ml-1.5 rounded-full bg-danger/10 px-1.5 text-[11px] font-semibold text-danger">{{ $badge }}</span>@endif</a>
             @endforeach
         </nav>
-        @if ($qualitySection === 'opname' && $canManage && $open)
+        @if ($qualitySection === 'opname' && $canOpname && $open)
             <button type="button" class="btn btn-primary my-2" data-open="opname-dialog"><x-icon name="plus" class="size-4" />Buat opname</button>
-        @elseif ($qualitySection === 'minutes' && $canManage)
+        @elseif ($qualitySection === 'minutes' && $canMinutes)
             <button type="button" class="btn btn-primary my-2" data-open="acceptance-dialog"><x-icon name="plus" class="size-4" />Buat berita acara</button>
         @elseif ($qualitySection === 'qc' && $canQc && $open && $qcTemplates->isNotEmpty())
             @if ($qcTemplates->count() === 1)
@@ -64,7 +65,7 @@
                         <td class="num text-right">{{ $opname->percent === null ? '—' : $opname->percent.'%' }}</td>
                         <td class="text-right whitespace-nowrap">
                             <a class="btn" href="{{ route('project.opnames.show', [$project, $opname->id]) }}">{{ $opname->status === 'approved' ? 'Lihat' : 'Periksa' }}</a>
-                            @if ($canManage && $opname->status !== 'approved')
+                            @if ($canOpname && $opname->status !== 'approved')
                                 <form method="POST" action="{{ route('project.opnames.destroy', [$project, $opname->id]) }}" class="inline" data-confirm="Hapus opname {{ $opname->number }}?">
                                     @csrf @method('DELETE')
                                     <button class="btn-icon" aria-label="Hapus {{ $opname->number }}"><x-icon name="trash" class="size-4" /></button>
@@ -89,7 +90,7 @@
                         <td class="num text-right">{{ $acceptance->progress_percent === null ? '—' : $acceptance->progress_percent.'%' }}</td>
                         <td class="text-right whitespace-nowrap">
                             <a class="btn" href="{{ route('project.acceptances.print', [$project, $acceptance->id]) }}"><x-icon name="printer" class="size-4" />Cetak</a>
-                            @if ($canManage)
+                            @if ($canMinutes)
                                 <form method="POST" action="{{ route('project.acceptances.destroy', [$project, $acceptance->id]) }}" class="inline" data-confirm="Hapus berita acara {{ $acceptance->number }}?">
                                     @csrf @method('DELETE')
                                     <button class="btn-icon" aria-label="Hapus {{ $acceptance->number }}"><x-icon name="trash" class="size-4" /></button>
@@ -105,7 +106,7 @@
         <p class="border-t border-line-2 px-4 py-2.5 text-xs text-muted">Unggah berita acara yang sudah ditandatangani di tab Kontrak & SPK, bagian Dokumen project.</p>
     @else
         @if ($qcTemplates->isEmpty())
-            <p class="border-b border-line-2 px-4 py-2.5 text-sm text-muted">Belum ada checklist QC aktif. @can('project.manage')<a class="link" href="{{ route('project.settings.qc') }}">Buat checklist di Pengaturan Project</a>.@endcan</p>
+            <p class="border-b border-line-2 px-4 py-2.5 text-sm text-muted">Belum ada checklist QC aktif. @can('project.settings.manage')<a class="link" href="{{ route('project.settings.qc') }}">Buat checklist di Pengaturan Project</a>.@endcan</p>
         @endif
         <div class="table-wrap"><table class="table">
             <thead><tr><th>Tanggal</th><th>Objek pemeriksaan</th><th>Hasil</th><th>Status</th><th><span class="sr-only">Aksi</span></th></tr></thead>
@@ -137,7 +138,7 @@
                                     <button class="btn"><x-icon name="check" class="size-4" />Rework selesai</button>
                                 </form>
                             @endif
-                            @if ($canManage)
+                            @if ($canQc)
                                 <form method="POST" action="{{ route('project.qc.destroy', [$project, $check->id]) }}" class="inline" data-confirm="Hapus catatan QC {{ $check->title }}?">
                                     @csrf @method('DELETE')
                                     <button class="btn-icon" aria-label="Hapus QC {{ $check->title }}"><x-icon name="trash" class="size-4" /></button>
@@ -154,7 +155,7 @@
     @endif
 </div>
 
-@if ($qualitySection === 'opname' && $canManage && $open)
+@if ($qualitySection === 'opname' && $canOpname && $open)
     <dialog id="opname-dialog" class="box" aria-label="Buat opname" @if ($openForm === 'opname' || $errors->has('period_end')) data-autoopen @endif>
         <form method="POST" action="{{ route('project.opnames.store', $project) }}" class="p-4">
             @csrf
@@ -168,7 +169,7 @@
             <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary"><x-icon name="check" class="size-4" />Buat opname</button></div>
         </form>
     </dialog>
-@elseif ($qualitySection === 'minutes' && $canManage)
+@elseif ($qualitySection === 'minutes' && $canMinutes)
     <dialog id="acceptance-dialog" class="box max-w-xl" aria-label="Buat berita acara" @if ($openForm === 'acceptance') data-autoopen @endif>
         <form method="POST" action="{{ route('project.acceptances.store', $project) }}" class="p-4">
             @csrf

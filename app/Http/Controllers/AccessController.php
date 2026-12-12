@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\AccountingAccess;
 use App\Services\AssetAccess;
 use App\Services\InventoryAccess;
+use App\Services\ProjectAccess;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -69,12 +70,11 @@ class AccessController extends Controller
             'hris.settings.manage' => ['Pengaturan HRIS', 'Jabatan & unit, jam kerja, jenis izin, alur persetujuan, komponen gaji, BPJS & PPh 21'],
             'hris.work_sites.manage' => ['Lokasi kerja', 'Menu Lokasi kerja: tambah dan ubah lokasi, centang atau lepas karyawan yang bertugas di sana'],
         ],
-        'Project' => [
-            'project.view' => ['Lihat Project', 'Daftar, milestone, dan pilihan project pada modul terkait. Rincian sumber mengikuti izin tiap modul.'],
-            'project.manage' => ['Kelola Project', 'Kelola project, jadwal, Client, dan Jenis Project. Unggah SPK dengan izin lihat SPK.'],
-            'project.documents.view' => ['Lihat Kontrak & SPK Project', 'Baca kontrak, addendum, termin, dan SPK, serta unduh berkasnya.'],
-            'project.field.manage' => ['Catat Lapangan Project', 'Catat progres harian, Work Order, dan kendala lapangan pada project yang bisa dilihat.'],
-        ],
+        'Project: daftar & pengaturan' => ProjectAccess::GENERAL,
+        'Project: kontrak & dokumen' => ProjectAccess::CONTRACTS,
+        'Project: perencanaan & lapangan' => ProjectAccess::WORK,
+        'Project: kualitas & serah terima' => ProjectAccess::QUALITY,
+        'Project: dana lapangan' => ProjectAccess::FUNDS,
         'Nominal uang' => [
             'project.amounts.view' => ['Lihat nominal Project', 'Nilai kontrak, termin, RAB, pagu, biaya, dana, subkon, dan profitabilitas project. Tanpa izin ini nominal tampil sebagai Rp •••, dan tab Keuangan serta RAB disembunyikan.'],
             'inventory.amounts.view' => ['Lihat nominal Inventory', 'Harga barang, nilai stok, valuasi, nilai PO, dan biaya pemakaian. Tanpa izin ini nominal tampil sebagai Rp •••.'],

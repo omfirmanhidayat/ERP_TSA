@@ -44,7 +44,7 @@
 </section>
 @if ($isTeam)
     @php
-        $canManageTeams = auth()->user()->can('project.manage') && in_array($project->status, \App\Models\Project::OPEN, true);
+        $canManageTeams = auth()->user()->can('project.plan.manage') && in_array($project->status, \App\Models\Project::OPEN, true);
         $blankTeam = ['_method' => 'POST', 'team_id' => '', 'name' => '', 'leader_employee_id' => '', 'member_ids[]' => [], 'heading' => 'Tambah regu'];
         $editingTeam = old('_form') === 'team' ? old('team_id') : null;
     @endphp

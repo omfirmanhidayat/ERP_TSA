@@ -6,6 +6,8 @@ use App\Models\Project;
 use App\Services\ImageCompressor;
 use App\Services\ModuleConnections;
 use App\Services\ProjectFieldWork;
+use App\Services\ProjectWorkflow;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -64,7 +66,7 @@ class ProjectFieldController extends Controller
     {
         $row = DB::table('project_daily_reports')->where('project_id', $project->id)->where('id', $report)->first();
         abort_unless($row, 404);
-        abort_unless((int) $row->reported_by === $request->user()->id || $request->user()->can('project.manage'), 403);
+        abort_unless((int) $row->reported_by === $request->user()->id || $request->user()->can('project.plan.manage'), 403);
         DB::table('project_daily_reports')->where('id', $row->id)->delete();
         if ($row->photo_path) {
             Storage::disk('local')->delete($row->photo_path);
@@ -111,16 +113,22 @@ class ProjectFieldController extends Controller
             'status' => ['required', Rule::in(array_keys(ProjectFieldWork::ORDER_STATUSES))],
             'completed_on' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
         ], ['completed_on.before_or_equal' => 'Tanggal selesai tidak boleh melewati hari ini.'], ['completed_on' => 'Tanggal selesai']);
-        $data['completed_on'] = $data['status'] === 'done' ? ($data['completed_on'] ?? today()->toDateString()) : null;
+        $data += $request->validate(['cause' => ['nullable', 'string', 'max:255']], [], ['cause' => 'Penyebab']);
+        $previous = $row->first();
+        $done = $data['status'] === 'done';
+        $data['completed_on'] = $done ? ($data['completed_on'] ?? today()->toDateString()) : null;
+        $data['completed_at'] = $done ? ($previous->completed_at ?? now()->toDateTimeString()) : null;
         $row->update($data + ['updated_at' => now()]);
 
         return $this->back($project, 'orders', 'Work Order diperbarui.');
     }
 
-    public function completeOrder(Project $project, int $order): RedirectResponse
+    public function completeOrder(Request $request, Project $project, int $order): RedirectResponse
     {
+        $cause = $request->validate(['cause' => ['nullable', 'string', 'max:255']], [], ['cause' => 'Penyebab'])['cause'] ?? null;
         abort_unless(DB::table('project_field_orders')->where('project_id', $project->id)->where('id', $order)->whereIn('status', ['open', 'in_progress'])
-            ->update(['status' => 'done', 'completed_on' => today()->toDateString(), 'updated_at' => now()]), 404);
+            ->update(['status' => 'done', 'completed_on' => today()->toDateString(), 'completed_at' => now()->toDateTimeString(), 'updated_at' => now()]
+                + ($cause !== null ? ['cause' => $cause] : [])), 404);
 
         return $this->back($project, 'orders', 'Work Order ditandai selesai.');
     }
@@ -184,6 +192,21 @@ class ProjectFieldController extends Controller
         ], ['employee_id.exists' => 'Teknisi harus karyawan yang ditugaskan ke project ini.'], [
             'type' => 'Jenis WO', 'title' => 'Pekerjaan', 'project_area_id' => 'Area', 'project_team_id' => 'Regu', 'employee_id' => 'Teknisi', 'scheduled_on' => 'Jadwal',
         ]);
+
+        $workflow = ProjectWorkflow::of($project);
+        $data += ProjectWorkflow::hasCustomers($workflow) ? $request->validate([
+            'customer' => ['nullable', 'string', 'max:120'],
+            'service_id' => ['nullable', 'string', 'max:60'],
+        ], [], ['customer' => 'Pelanggan', 'service_id' => 'ID layanan']) : [];
+        if (ProjectWorkflow::hasTickets($workflow)) {
+            $ticket = $request->validate([
+                'priority' => ['required', Rule::in(array_keys(ProjectWorkflow::PRIORITIES))],
+                'reported_at' => ['required', 'date_format:Y-m-d\TH:i', 'before_or_equal:now'],
+            ], ['reported_at.before_or_equal' => 'Waktu lapor tidak boleh di masa depan.'], ['priority' => 'Prioritas', 'reported_at' => 'Waktu lapor']);
+            $reported = CarbonImmutable::createFromFormat('Y-m-d\TH:i', $ticket['reported_at']);
+            $data += ['priority' => $ticket['priority'], 'reported_at' => $reported->toDateTimeString(),
+                'due_at' => $reported->addHours(ProjectWorkflow::PRIORITIES[$ticket['priority']][1])->toDateTimeString()];
+        }
 
         return array_merge(['project_area_id' => null, 'project_team_id' => null, 'employee_id' => null, 'location' => null, 'notes' => null], $data);
     }

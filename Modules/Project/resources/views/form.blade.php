@@ -25,7 +25,7 @@
                 <x-field name="project_client_id" label="Client" optional :hint="! $project->project_client_id && $project->client ? 'Client tersimpan: '.$project->client : null">
                     <x-select name="project_client_id" :options="$clients" :value="$project->project_client_id" empty="Pilih Client" />
                 </x-field>
-                <x-field name="project_type_id" label="Jenis Project" optional>
+                <x-field name="project_type_id" label="Jenis Project" optional hint="Jenis menentukan alur project: NRO, IKR, Maintenance, atau Dismantle. Tahapan dan tab mengikuti alurnya.">
                     <x-select name="project_type_id" :options="$types" :value="$project->project_type_id" empty="Pilih jenis" />
                 </x-field>
                 @if (! $editing && $templateTypes !== [])

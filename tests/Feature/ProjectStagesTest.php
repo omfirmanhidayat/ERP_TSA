@@ -36,6 +36,6 @@ class ProjectStagesTest extends TestCase
         $this->get(route('project.show', [$project, 'tab' => 'gantt']))->assertOk()->assertSee('aria-label="Bagian Perencanaan"', false);
 
         $this->get(route('project.index'))->assertOk()->assertSee('Perlu tindakan')->assertSee('Dana menunggu persetujuan')
-            ->assertSee('WO lewat jadwal')->assertSee('Project tanpa kontrak')->assertSee('PRJ-STG');
+            ->assertSee('WO atau tiket lewat jadwal / SLA')->assertSee('Project tanpa kontrak')->assertSee('PRJ-STG');
     }
 }

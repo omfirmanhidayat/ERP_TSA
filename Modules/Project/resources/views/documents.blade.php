@@ -2,7 +2,7 @@
     use App\Http\Controllers\ProjectDocumentController;
     use App\Services\ProjectQuality;
 
-    $canUpload = auth()->user()->can('project.manage');
+    $canUpload = auth()->user()->can('project.contracts.manage');
     $documentErrors = $errors->hasAny(['category', 'title', 'document']) && old('_form') === 'document';
 @endphp
 @if ($section === 'documents')

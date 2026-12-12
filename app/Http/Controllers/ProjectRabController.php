@@ -25,7 +25,7 @@ class ProjectRabController extends Controller
         $tab = $filters['tab'] ?? 'estimate';
         $asOf = $filters['as_of'] ?? today()->toDateString();
         $items = $project ? $rab->items($project) : collect();
-        $canEdit = $request->user()->canAny(['project.manage', 'accounting.budget.manage']);
+        $canEdit = $request->user()->canAny(['project.plan.manage', 'accounting.budget.manage']);
         $accounts = $rab->expenseAccounts()->get(['id', 'code', 'name']);
         $choices = $accounts->mapWithKeys(fn (object $account) => [$account->id => $account->code.' · '.$account->name]);
         $defaults = array_intersect_key($accounts->pluck('id', 'code')->all(), array_flip(ProjectRab::DEFAULT_ACCOUNTS));
@@ -40,7 +40,7 @@ class ProjectRabController extends Controller
 
     public function update(Request $request, Project $project, ProjectRab $rab, ModuleConnections $connections): RedirectResponse
     {
-        abort_unless($connections->linked('accounting', 'project') && $request->user()->canAny(['project.manage', 'accounting.budget.manage']), 403);
+        abort_unless($connections->linked('accounting', 'project') && $request->user()->canAny(['project.plan.manage', 'accounting.budget.manage']), 403);
         $rows = $request->input('items');
         if (is_array($rows) && count($rows) <= ProjectRab::MAX_ROWS) {
             foreach ($rows as &$item) {

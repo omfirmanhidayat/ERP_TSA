@@ -1,4 +1,4 @@
-@can('project.manage')
+@can('project.contracts.manage')
     <dialog id="spk-dialog" class="box max-w-xl" aria-label="Unggah SPK" @if ($errors->any() && old('_form') === 'spk') data-autoopen @endif>
         <form method="POST" action="{{ route('project.work-orders.store', $project) }}" enctype="multipart/form-data" class="p-4">
             @csrf

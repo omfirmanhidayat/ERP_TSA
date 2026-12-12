@@ -58,7 +58,7 @@
             <div>
                 <dt class="text-muted">Jenis Project</dt>
                 <dd class="font-semibold">{{ $project->projectType?->label ?? '—' }}
-                    @if ($project->projectType?->category)<span class="pill ml-1 align-middle text-xs font-medium">{{ \App\Models\ProjectType::CATEGORIES[$project->projectType->category] ?? $project->projectType->category }}</span>@endif
+                    <a class="pill ml-1 align-middle text-xs font-medium" href="{{ route('project.guide', ['w' => $workflow]) }}" title="Lihat alur proses">Alur {{ \App\Services\ProjectWorkflow::TYPES[$workflow] }}</a>
                 </dd>
             </div>
             @if ($access['employees'])

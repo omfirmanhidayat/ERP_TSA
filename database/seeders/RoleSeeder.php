@@ -7,6 +7,7 @@ use App\Services\AmountVisibility;
 use App\Services\AssetAccess;
 use App\Services\EmployeeRequestAccess;
 use App\Services\InventoryAccess;
+use App\Services\ProjectAccess;
 use Illuminate\Database\Seeder;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
@@ -35,7 +36,7 @@ class RoleSeeder extends Seeder
         $report = ['report.organization.view', 'report.attendance.view', 'report.requests.view', 'report.payroll.view'];
         $accounting = ['accounting.view', ...array_keys(AccountingAccess::PERMISSIONS)];
         $accountingViewOnly = ['accounting.view', ...AccountingAccess::VIEW_PERMISSIONS];
-        $projects = ['project.view', 'project.manage', 'project.documents.view', 'project.field.manage'];
+        $projects = array_keys(ProjectAccess::permissions());
         $amounts = array_map(fn (string $module) => AmountVisibility::permission($module), array_keys(AmountVisibility::MODULES));
         $all = [...$accounting, 'accounting.manage', ...$projects, ...$hr, ...$lead, ...$cashAdvance, ...EmployeeRequestAccess::TEAM_PERMISSIONS, ...$asset, ...$inventory, ...$report, ...$amounts, 'hris.employee.delete', 'approval.override', 'access.manage', 'chat.broadcast'];
 
@@ -57,6 +58,7 @@ class RoleSeeder extends Seeder
             'CFO' => [...$accountingViewOnly, 'hris.employee.view', 'hris.payroll.view', ...$cashAdvance, 'asset.view', 'asset.depreciation', 'approval.override', 'report.organization.view', 'report.requests.view', 'report.payroll.view', 'chat.broadcast'],
             'CTO' => ['hris.employee.view', 'hris.attendance.view', 'asset.view', 'approval.override', 'report.organization.view', 'report.attendance.view', 'chat.broadcast'],
             'Scanner Gudang' => [],
+            ...ProjectAccess::ROLES,
         ];
 
         Role::findOrCreate('Super Admin', 'web')->syncPermissions($all);
@@ -73,8 +75,7 @@ class RoleSeeder extends Seeder
                 $permissions[] = 'project.view';
             }
             if (in_array($name, ['CEO', 'CTO'], true)) {
-                $permissions[] = 'project.manage';
-                $permissions[] = 'project.field.manage';
+                array_push($permissions, ...$projects);
             }
             if (in_array($name, ['CEO', 'CTO', 'CFO', 'Finance'], true)) {
                 $permissions[] = 'project.documents.view';
@@ -93,6 +94,11 @@ class RoleSeeder extends Seeder
                 default => [],
             };
             $permissions = array_values(array_unique([...$permissions, ...$inventoryPerms]));
+            foreach (isset(ProjectAccess::ROLES[$name]) ? [] : ProjectAccess::GRANTED_WITH as $permission => $holders) {
+                if (array_intersect($holders, $permissions) !== [] && ! in_array($permission, $permissions, true)) {
+                    $permissions[] = $permission;
+                }
+            }
             $role = Role::findOrCreate($name, 'web');
             if ($role->wasRecentlyCreated) {
                 $role->syncPermissions($permissions);

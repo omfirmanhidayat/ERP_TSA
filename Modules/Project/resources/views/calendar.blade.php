@@ -4,7 +4,7 @@
         <div class="flex flex-wrap items-center gap-2">
             <a class="btn-icon" href="{{ route('project.show', [$project, 'tab' => 'calendar', 'month' => $month->subMonth()->format('Y-m')]) }}" aria-label="Bulan sebelumnya"><x-icon name="left" /></a>
             <a class="btn-icon" href="{{ route('project.show', [$project, 'tab' => 'calendar', 'month' => $month->addMonth()->format('Y-m')]) }}" aria-label="Bulan berikutnya"><x-icon name="right" /></a>
-            @can('project.manage')<a class="btn" href="{{ route('project.show', [$project, 'tab' => 'timeline']) }}">Atur jadwal</a>@endcan
+            @can('project.plan.manage')<a class="btn" href="{{ route('project.show', [$project, 'tab' => 'timeline']) }}">Atur jadwal</a>@endcan
         </div>
     </div>
     <form method="GET" class="flex flex-wrap items-end gap-3 border-b border-line-2 p-4">
@@ -45,7 +45,7 @@
                         <li class="flex flex-wrap items-center gap-2">
                             <span class="rounded-full bg-fiber-soft px-2 py-0.5 text-xs text-fiber-ink">{{ \App\Services\ProjectSchedule::KINDS[$kind] }}</span>
                             <span>{{ $label }}</span>
-                            @if ($id && auth()->user()->can('project.manage'))
+                            @if ($id && auth()->user()->can('project.plan.manage'))
                                 <a class="link text-xs" href="{{ route('project.milestones.edit', [$project, $id]) }}">Ubah</a>
                             @endif
                         </li>

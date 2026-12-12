@@ -1,7 +1,7 @@
 @php
     use App\Http\Controllers\ProjectContractController;
 
-    $canManage = auth()->user()->can('project.manage');
+    $canManage = auth()->user()->can('project.contracts.manage');
     $formatDate = fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value)->translatedFormat('j M Y') : '—';
     $percent = fn ($value) => rtrim(rtrim(number_format((float) $value, 2, ',', '.'), '0'), ',').'%';
     $contractValue = (int) $project->contract_value;

@@ -1,7 +1,7 @@
 @php
     use App\Services\ProjectFinance;
 
-    $canManage = auth()->user()->can('project.manage');
+    $canManage = auth()->user()->can('project.contracts.manage');
     $showBills = $termInvoices !== null;
     $subcontractErrors = $errors->any() && old('_form') === 'subcontract';
 @endphp

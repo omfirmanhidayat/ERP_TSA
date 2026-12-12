@@ -1,8 +1,8 @@
 @php
     use App\Services\ProjectFtth;
 
-    $canManage = auth()->user()->can('project.manage');
-    $canField = auth()->user()->can('project.field.manage');
+    $canManage = auth()->user()->can('project.network.manage');
+    $canField = auth()->user()->can('project.network.manage');
     $openForm = $errors->any() ? old('_form') : null;
     $number = fn ($value) => rtrim(rtrim(number_format((float) $value, 3, ',', '.'), '0'), ',');
     $target = (int) $clusters->sum('homepass_target');

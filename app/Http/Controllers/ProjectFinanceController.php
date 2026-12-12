@@ -130,7 +130,7 @@ class ProjectFinanceController extends Controller
     public function destroyFund(Request $request, Project $project, int $fund): RedirectResponse
     {
         $record = $this->fund($project, $fund, ['submitted', 'rejected']);
-        abort_unless((int) $record->requested_by === $request->user()->id || $request->user()->can('project.manage'), 403);
+        abort_unless((int) $record->requested_by === $request->user()->id || $request->user()->can('project.funds.approve'), 403);
         DB::table('project_fund_requests')->where('id', $record->id)->delete();
 
         return $this->toFunds($project, 'Pengajuan dana dihapus.');

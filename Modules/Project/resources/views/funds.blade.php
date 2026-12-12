@@ -3,8 +3,8 @@
     use App\Services\ProjectRab;
 
     $user = auth()->user();
-    $canRequest = $user->can('project.field.manage') && in_array($project->status, \App\Models\Project::OPEN, true);
-    $canDecide = $user->can('project.manage');
+    $canRequest = $user->can('project.funds.request') && in_array($project->status, \App\Models\Project::OPEN, true);
+    $canDecide = $user->can('project.funds.approve');
     $formatDate = fn ($value) => $value ? \Carbon\CarbonImmutable::parse($value)->translatedFormat('j M Y') : '—';
     $openForm = $errors->any() ? old('_form') : null;
     $total = fn (string $status) => (int) ($fundTotals[$status]->amount ?? 0);

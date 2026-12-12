@@ -19,6 +19,7 @@ use App\Services\ProjectReports;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectStages;
 use App\Services\ProjectTemplates;
+use App\Services\ProjectWorkflow;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,21 +31,6 @@ use Illuminate\View\View;
 
 class ProjectController extends Controller
 {
-    /**
-     * The project page groups its tabs by the stage of a project they belong to, in the order the work happens.
-     *
-     * @var array<string, array{0: string, 1: list<string>}>
-     */
-    public const STAGES = [
-        'overview' => ['Ringkasan', ['overview']],
-        'contract' => ['Kontrak', ['contract']],
-        'plan' => ['Perencanaan', ['milestones', 'timeline', 'gantt', 'calendar', 'work']],
-        'execute' => ['Pelaksanaan', ['employees', 'assets', 'field', 'inventory', 'ftth']],
-        'quality' => ['Kualitas & Serah Terima', ['quality']],
-        'money' => ['Biaya & Dana', ['funds', 'finance']],
-        'report' => ['Laporan', ['report']],
-    ];
-
     private const NET_DEBIT = 'CAST(l.debit AS SIGNED) - CAST(l.credit AS SIGNED)';
 
     public function index(Request $request): View
@@ -149,14 +135,21 @@ class ProjectController extends Controller
         if ($ftth->applies($project)) {
             $tabs['ftth'] = 'FTTH';
         }
-        $tabs['funds'] = 'Dana';
-        $tabs['report'] = 'Laporan';
+        if ($request->user()->can('project.funds.view')) {
+            $tabs['funds'] = 'Dana';
+        }
+        if ($request->user()->can('project.reports.view')) {
+            $tabs['report'] = 'Laporan';
+        }
+        $workflow = ProjectWorkflow::of($project);
+        $stages = collect(ProjectWorkflow::stages($workflow))
+            ->map(fn (array $stage) => [$stage[0], collect($stage[1])->filter(fn (string $key) => isset($tabs[$key]))
+                ->mapWithKeys(fn (string $key) => [$key => ProjectWorkflow::tabLabel($workflow, $key, $tabs[$key])])->all()])
+            ->filter(fn (array $stage) => $stage[1] !== []);
+        $tabs = $stages->flatMap(fn (array $stage) => $stage[1])->all();
         $tab = $request->string('tab')->toString();
         $tab = $tab === 'spk' ? 'contract' : $tab;
         $tab = isset($tabs[$tab]) ? $tab : 'overview';
-        $stages = collect(self::STAGES)
-            ->map(fn (array $stage) => [$stage[0], collect($stage[1])->filter(fn (string $key) => isset($tabs[$key]))->mapWithKeys(fn (string $key) => [$key => $tabs[$key]])->all()])
-            ->filter(fn (array $stage) => $stage[1] !== []);
         $stage = $stages->search(fn (array $group) => isset($group[1][$tab]));
         $milestones = $schedule->rows($project)->where('kind', 'milestone');
         $milestoneCount = (clone $milestones)->count();
@@ -164,7 +157,7 @@ class ProjectController extends Controller
         $activeEmployees = $project->employees()->where('employment_status', 'active');
         $activeAssets = $project->assets()->whereIn('status', ['available', 'assigned']);
         $data = [
-            'stages' => $stages, 'stage' => $stage,
+            'stages' => $stages, 'stage' => $stage, 'workflow' => $workflow,
             'project' => $project, 'tabs' => $tabs, 'tab' => $tab, 'access' => $access,
             'teamCount' => $access['employees'] ? $activeEmployees->count() : null,
             'assetCount' => $access['assets'] ? $activeAssets->count() : null,
@@ -240,7 +233,9 @@ class ProjectController extends Controller
         $data += $reports->tabData($request, $project, $tab, $access);
         $data += $ftth->tabData($project, $tab, $access);
         if ($tab === 'overview') {
-            $data['stageCards'] = app(ProjectStages::class)->forProject($project, $request->user(), $data['fieldSummary'], $data['approvedProgress'] ?? null);
+            $data['stageCards'] = collect(app(ProjectStages::class)->forProject($project, $request->user(), $data['fieldSummary'], $data['approvedProgress'] ?? null, $access['materials']))
+                ->filter(fn (array $card) => $stages->has($card['key']))
+                ->map(fn (array $card) => ['tab' => array_key_first($stages[$card['key']][1])] + $card)->values()->all();
         }
 
         return view('project::show', $data);
@@ -299,8 +294,8 @@ class ProjectController extends Controller
         $inactive = fn (object $item) => $item->is_active ? '' : ' (Nonaktif)';
         $clients = $available(ProjectClient::class, array_filter([$project->project_client_id]))->orderBy('code')->orderBy('name')->get(['id', 'code', 'name', 'is_active'])
             ->mapWithKeys(fn (ProjectClient $client) => [$client->id => $client->label.$inactive($client)]);
-        $types = $available(ProjectType::class, array_filter([$project->project_type_id]))->orderBy('code')->get(['id', 'code', 'name', 'is_active'])
-            ->mapWithKeys(fn (ProjectType $type) => [$type->id => $type->label.$inactive($type)]);
+        $types = $available(ProjectType::class, array_filter([$project->project_type_id]))->orderBy('code')->get(['id', 'code', 'name', 'category', 'is_active'])
+            ->mapWithKeys(fn (ProjectType $type) => [$type->id => $type->label.' · '.strtok(ProjectWorkflow::TYPES[$type->category] ?? ProjectWorkflow::TYPES[ProjectWorkflow::DEFAULT], ' ').$inactive($type)]);
         $workSites = $available(WorkSite::class, $selectedWorkSites)->orderBy('name')->get(['id', 'code', 'name', 'is_active']);
         $picChoices = app(ModuleConnections::class)->linked('hris', 'project')
             ? Employee::query()->where(fn ($employees) => $employees->where('employment_status', 'active')

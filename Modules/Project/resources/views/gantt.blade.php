@@ -1,7 +1,7 @@
 <section class="panel">
     <div class="panel-head">
         <h2 class="panel-title">Gantt Chart</h2>
-        @can('project.manage')<a class="btn" href="{{ route('project.show', [$project, 'tab' => 'timeline']) }}">Atur jadwal</a>@endcan
+        @can('project.plan.manage')<a class="btn" href="{{ route('project.show', [$project, 'tab' => 'timeline']) }}">Atur jadwal</a>@endcan
     </div>
     <form method="GET" class="flex flex-wrap items-end gap-3 border-b border-line-2 p-4">
         <input type="hidden" name="tab" value="gantt">
