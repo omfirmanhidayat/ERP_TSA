@@ -32,6 +32,7 @@
         @include('project::calendar')
     @elseif ($tab === 'contract')
         @include('project::contract')
+        @include('project::subcontracts')
         @include('project::work-orders')
         @include('project::documents')
     @elseif ($tab === 'employees' || $tab === 'assets')
@@ -44,6 +45,8 @@
         @include('project::field')
     @elseif ($tab === 'quality')
         @include('project::quality')
+    @elseif ($tab === 'funds')
+        @include('project::funds')
     @elseif ($tab === 'inventory')
         @include('project::material')
     @endif

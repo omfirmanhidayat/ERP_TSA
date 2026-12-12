@@ -40,6 +40,9 @@
     <form action="{{ $action }}" method="POST" class="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]" @unless ($document) data-confirm="Posting transaksi ini ke buku besar?" @endunless>
         @csrf
         @if ($document)<input type="hidden" name="kind" value="{{ $bill ? 'bill' : 'invoice' }}">@endif
+        @foreach (['project_payment_term_id', 'project_subcontract_id'] as $link)
+            @if (old($link, $prefill[$link] ?? null))<input type="hidden" name="{{ $link }}" value="{{ old($link, $prefill[$link] ?? null) }}">@endif
+        @endforeach
         @if ($presets)<input type="hidden" name="preset" value="{{ $active }}">@endif
 
         <section class="panel min-w-0 self-start">
@@ -47,8 +50,8 @@
             <div class="grid grid-cols-1 gap-4 p-4">
                 @if ($document)
                     <x-field name="number" :label="$bill ? 'Nomor tagihan' : 'Nomor invoice'"><x-input name="number" maxlength="50" required /></x-field>
-                    <x-field name="party" :label="$bill ? 'Nama supplier' : 'Nama pelanggan'"><x-input name="party" maxlength="150" required /></x-field>
-                    <x-field name="reference" :label="$bill ? 'Referensi supplier' : 'Referensi penjualan'" optional><x-input name="reference" maxlength="100" /></x-field>
+                    <x-field name="party" :label="$bill ? 'Nama supplier' : 'Nama pelanggan'"><x-input name="party" maxlength="150" :value="$prefill['party'] ?? null" required /></x-field>
+                    <x-field name="reference" :label="$bill ? 'Referensi supplier' : 'Referensi penjualan'" optional><x-input name="reference" maxlength="100" :value="$prefill['reference'] ?? null" /></x-field>
                 @endif
 
                 <x-field name="date" :label="$document ? 'Tanggal dokumen' : 'Tanggal jurnal'">
@@ -69,10 +72,10 @@
                 @endif
 
                 <x-field name="description" :label="$document ? 'Keterangan transaksi' : 'Keterangan jurnal'">
-                    <textarea id="description" name="description" class="input" rows="3" maxlength="255" required>{{ old('description') }}</textarea>
+                    <textarea id="description" name="description" class="input" rows="3" maxlength="255" required>{{ old('description', $prefill['description'] ?? '') }}</textarea>
                 </x-field>
                 @include('accounting::unit-field')
-                <x-project-field :flow="$document ? 'accounting_document' : 'accounting_entry'" :value="$filters['project_id'] ?? null" />
+                <x-project-field :flow="$document ? 'accounting_document' : 'accounting_entry'" :value="$prefill['project_id'] ?? $filters['project_id'] ?? null" />
                 @if ($journal || $cash || $pettyCash)
                     <x-field name="cash_flow" label="Klasifikasi arus kas" optional hint="Pilih klasifikasi apabila transaksi menambah atau mengurangi saldo kas.">
                         <x-select name="cash_flow" :options="AccountingLedger::FLOWS" empty="Pilih klasifikasi arus kas" />
@@ -112,7 +115,7 @@
 
                     @if ($canSubmit)
                         <x-field name="amount" :label="$document ? 'Nilai sebelum pajak (Rp)' : 'Nominal transaksi (Rp)'">
-                            <x-money name="amount" maxlength="15" required />
+                            <x-money name="amount" maxlength="15" :value="$prefill['amount'] ?? null" required />
                         </x-field>
                     @endif
                     @if ($document)

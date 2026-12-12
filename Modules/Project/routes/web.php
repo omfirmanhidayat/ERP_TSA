@@ -4,6 +4,7 @@ use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ProjectFieldController;
+use App\Http\Controllers\ProjectFinanceController;
 use App\Http\Controllers\ProjectPlanController;
 use App\Http\Controllers\ProjectQualityController;
 use App\Http\Controllers\ProjectRabController;
@@ -83,6 +84,12 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::patch('/{project}/qc/{check}/rework', 'completeRework')->whereNumber(['project', 'check'])->name('qc.rework');
         Route::delete('/{project}/qc/{check}', 'destroyCheck')->whereNumber(['project', 'check'])->name('qc.destroy');
     });
+    Route::controller(ProjectFinanceController::class)->group(function () {
+        Route::post('/{project}/funds', 'storeFund')->middleware('can:project.field.manage')->whereNumber('project')->name('funds.store');
+        Route::delete('/{project}/funds/{fund}', 'destroyFund')->middleware('can:project.field.manage')->whereNumber(['project', 'fund'])->name('funds.destroy');
+        Route::put('/{project}/funds/{fund}/decision', 'decideFund')->middleware('can:project.manage')->whereNumber(['project', 'fund'])->name('funds.decide');
+        Route::put('/{project}/funds/{fund}/disburse', 'disburseFund')->middleware('can:accounting.cash.edit')->whereNumber(['project', 'fund'])->name('funds.disburse');
+    });
     Route::post('/{project}/employees', 'assignEmployee')->middleware('can:hris.employee.manage')->whereNumber('project')->name('employees.assign');
     Route::delete('/{project}/employees/{employee}', 'releaseEmployee')->middleware('can:hris.employee.manage')->whereNumber(['project', 'employee'])->name('employees.release');
     Route::post('/{project}/assets', 'assignAsset')->middleware('can:asset.projects.manage')->whereNumber('project')->name('assets.assign');
@@ -100,6 +107,11 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
             Route::post('/{project}/terms', 'storeTerm')->whereNumber('project')->name('terms.store');
             Route::put('/{project}/terms/{term}', 'updateTerm')->whereNumber(['project', 'term'])->name('terms.update');
             Route::delete('/{project}/terms/{term}', 'destroyTerm')->whereNumber(['project', 'term'])->name('terms.destroy');
+        });
+        Route::middleware('can:project.manage')->controller(ProjectFinanceController::class)->group(function () {
+            Route::post('/{project}/subcontracts', 'storeSubcontract')->whereNumber('project')->name('subcontracts.store');
+            Route::put('/{project}/subcontracts/{subcontract}', 'updateSubcontract')->whereNumber(['project', 'subcontract'])->name('subcontracts.update');
+            Route::delete('/{project}/subcontracts/{subcontract}', 'destroySubcontract')->whereNumber(['project', 'subcontract'])->name('subcontracts.destroy');
         });
     });
     Route::get('/{project}', 'show')->whereNumber('project')->name('show');

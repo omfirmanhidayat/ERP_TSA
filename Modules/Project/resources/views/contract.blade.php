@@ -8,6 +8,7 @@
     $termAmount = fn (object $term) => (int) round($contractValue * (float) $term->percent / 100);
     $retention = fn (object $term) => (int) round($termAmount($term) * (float) $term->retention_percent / 100);
     $termTotal = $terms->sum(fn ($term) => (float) $term->percent);
+    $showInvoices = $termInvoices !== null;
     $openForm = $errors->any() ? old('_form') : null;
     $blankTerm = ['_method' => 'POST', 'term_id' => '', 'name' => '', 'percent' => '', 'retention_percent' => '0', 'requirement' => '', 'planned_on' => '', 'heading' => 'Tambah termin'];
 @endphp
@@ -71,7 +72,7 @@
         @endif
     </div>
     <div class="table-wrap"><table class="table">
-        <thead><tr><th>Termin</th><th>Rencana tagih</th><th class="text-right">Porsi</th><th class="text-right">Nilai termin</th><th class="text-right">Retensi</th><th class="text-right">Ditagih bersih</th>@if ($canManage)<th><span class="sr-only">Aksi</span></th>@endif</tr></thead>
+        <thead><tr><th>Termin</th><th>Rencana tagih</th><th class="text-right">Porsi</th><th class="text-right">Nilai termin</th><th class="text-right">Retensi</th><th class="text-right">Ditagih bersih</th>@if ($showInvoices)<th>Invoice</th>@endif @if ($canManage)<th><span class="sr-only">Aksi</span></th>@endif</tr></thead>
         <tbody>
             @forelse ($terms as $term)
                 <tr>
@@ -81,6 +82,18 @@
                     <td class="num text-right whitespace-nowrap">{{ $money($termAmount($term)) }}</td>
                     <td class="num text-right whitespace-nowrap">{{ (float) $term->retention_percent > 0 ? $money($retention($term)).' ('.$percent($term->retention_percent).')' : '—' }}</td>
                     <td class="num text-right font-semibold whitespace-nowrap">{{ $money($termAmount($term) - $retention($term)) }}</td>
+                    @if ($showInvoices)
+                        <td class="min-w-40">
+                            @if ($invoice = $termInvoices?->get($term->id))
+                                <span class="num font-semibold">{{ $invoice->number }}</span>
+                                <span @class(['block text-xs', 'text-ok' => $invoice->state === 'Lunas', 'text-muted' => $invoice->state !== 'Lunas'])>{{ $invoice->state }}@if ($invoice->paid > 0 && $invoice->balance > 0) · sisa {{ $money($invoice->balance) }}@endif</span>
+                            @elseif ($canInvoice && $contractValue > 0)
+                                <a class="btn" href="{{ route('accounting.create', ['invoicing', 'term' => $term->id]) }}"><x-icon name="plus" class="size-4" />Buat invoice</a>
+                            @else
+                                <span class="text-sm text-muted">Belum ditagih</span>
+                            @endif
+                        </td>
+                    @endif
                     @if ($canManage)
                         <td>
                             <div class="flex justify-end gap-2">
@@ -95,7 +108,7 @@
                     @endif
                 </tr>
             @empty
-                <tr><td colspan="{{ $canManage ? 7 : 6 }}" class="py-8! text-center text-muted">Belum ada termin. Bagi nilai kontrak menjadi termin, misalnya DP 20%, progres 50%, dan BAST 30%.</td></tr>
+                <tr><td colspan="{{ 6 + (int) $canManage + (int) $showInvoices }}" class="py-8! text-center text-muted">Belum ada termin. Bagi nilai kontrak menjadi termin, misalnya DP 20%, progres 50%, dan BAST 30%.</td></tr>
             @endforelse
         </tbody>
         @if ($terms->isNotEmpty())
@@ -105,6 +118,7 @@
                 <td class="num text-right whitespace-nowrap">{{ $money($terms->sum($termAmount)) }}</td>
                 <td class="num text-right whitespace-nowrap">{{ $money($terms->sum($retention)) }}</td>
                 <td class="num text-right whitespace-nowrap">{{ $money($terms->sum($termAmount) - $terms->sum($retention)) }}</td>
+                @if ($showInvoices)<td class="text-xs text-muted">{{ $termInvoices->count() }} ditagih · {{ $money($termInvoices->sum('paid')) }} diterima</td>@endif
                 @if ($canManage)<td></td>@endif
             </tr></tfoot>
         @endif

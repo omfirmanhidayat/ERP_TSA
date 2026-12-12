@@ -12,6 +12,7 @@ use App\Services\InventoryAccess;
 use App\Services\ModuleConnections;
 use App\Services\ModuleRegistry;
 use App\Services\ProjectFieldWork;
+use App\Services\ProjectFinance;
 use App\Services\ProjectQuality;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectTemplates;
@@ -102,7 +103,7 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
@@ -122,6 +123,7 @@ class ProjectController extends Controller
         if ($request->user()->can('project.documents.view')) {
             $tabs['contract'] = 'Kontrak & SPK';
         }
+        $tabs['funds'] = 'Dana';
         $tab = $request->string('tab')->toString();
         $tab = $tab === 'spk' ? 'contract' : $tab;
         $tab = isset($tabs[$tab]) ? $tab : 'overview';
@@ -202,6 +204,7 @@ class ProjectController extends Controller
         }
         $data += $field->tabData($request, $project, $tab, $access);
         $data += $quality->tabData($request, $project, $tab, $access);
+        $data += $finance->tabData($request, $project, $tab, $access);
 
         return view('project::show', $data);
     }

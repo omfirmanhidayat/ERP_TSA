@@ -12,6 +12,7 @@ use App\Services\AccountingLedger;
 use App\Services\AccountingOverview;
 use App\Services\AccountingReportAccounts;
 use App\Services\AccountingStatements;
+use App\Services\ModuleConnections;
 use App\Services\ProjectRequirements;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
@@ -104,8 +105,68 @@ class AccountingController extends Controller
         return view('accounting::create', [
             'section' => $section, 'title' => $title,
             'filters' => $request->only(['from', 'to', 'account', 'search', 'project_id']),
+            'prefill' => in_array($section, ['invoicing', 'payables'], true) ? $this->projectPrefill($request, $section) : [],
             ...$this->formOptions(),
         ]);
+    }
+
+    /**
+     * Values carried from a project payment term (invoice) or subcontract (bill), so the document is linked to it.
+     *
+     * @return array<string, int|string>
+     */
+    private function projectPrefill(Request $request, string $section): array
+    {
+        if (! app(ModuleConnections::class)->linked('accounting', 'project')) {
+            return [];
+        }
+        $input = $request->validate(['term' => ['nullable', 'integer', 'min:1'], 'subcontract' => ['nullable', 'integer', 'min:1']]);
+        if ($section === 'invoicing' && isset($input['term'])) {
+            $term = DB::table('project_payment_terms as t')->join('projects as p', 'p.id', '=', 't.project_id')->leftJoin('project_clients as c', 'c.id', '=', 'p.project_client_id')
+                ->where('t.id', $input['term'])->first(['t.*', 'p.code', 'p.name as project_name', 'p.contract_value', 'p.client', 'c.name as client_name']);
+            if (! $term) {
+                return [];
+            }
+            $gross = (int) round((int) $term->contract_value * (float) $term->percent / 100);
+            $retention = (int) round($gross * (float) $term->retention_percent / 100);
+
+            return array_filter([
+                'project_payment_term_id' => $term->id, 'project_id' => $term->project_id, 'party' => $term->client_name ?? $term->client,
+                'reference' => $term->code, 'amount' => $gross - $retention,
+                'description' => $term->name.' · '.$term->project_name.($retention > 0 ? ' (retensi '.rtrim(rtrim(number_format((float) $term->retention_percent, 2, ',', '.'), '0'), ',').'% ditahan)' : ''),
+            ], fn ($value) => $value !== null && $value !== '');
+        }
+        if ($section === 'payables' && isset($input['subcontract'])) {
+            $subcontract = DB::table('project_subcontracts as s')->join('projects as p', 'p.id', '=', 's.project_id')->where('s.id', $input['subcontract'])->first(['s.*', 'p.code']);
+
+            return $subcontract ? [
+                'project_subcontract_id' => $subcontract->id, 'project_id' => $subcontract->project_id, 'party' => $subcontract->vendor,
+                'reference' => $subcontract->number, 'description' => $subcontract->scope.' · '.$subcontract->code,
+            ] : [];
+        }
+
+        return [];
+    }
+
+    /**
+     * A document raised from a project term or subcontract must belong to that project, and a term is invoiced once.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function validateProjectLink(array $data): void
+    {
+        foreach (['project_payment_term_id' => 'project_payment_terms', 'project_subcontract_id' => 'project_subcontracts'] as $field => $table) {
+            if (empty($data[$field])) {
+                continue;
+            }
+            if (! app(ModuleConnections::class)->linked('accounting', 'project')
+                || ! DB::table($table)->where('id', $data[$field])->where('project_id', $data['project_id'] ?? 0)->exists()) {
+                throw ValidationException::withMessages(['project_id' => 'Dokumen ini dibuat dari project lain. Pilih project yang sama atau buat ulang dari halaman project.']);
+            }
+        }
+        if (! empty($data['project_payment_term_id']) && DB::table('accounting_documents')->where('project_payment_term_id', $data['project_payment_term_id'])->exists()) {
+            throw ValidationException::withMessages(['number' => 'Termin ini sudah memiliki invoice.']);
+        }
     }
 
     private function formOptions(): array
@@ -343,7 +404,10 @@ class AccountingController extends Controller
             'unit_id' => $this->unitRules(),
             'amount' => ['required', 'integer', 'min:1', 'max:999999999999'],
             'tax' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
+            'project_payment_term_id' => ['nullable', 'integer', 'prohibited_unless:kind,invoice'],
+            'project_subcontract_id' => ['nullable', 'integer', 'prohibited_unless:kind,bill'],
         ]);
+        $this->validateProjectLink($data);
         $ledger->documentAccount($data);
         DB::transaction(function () use ($data) {
             $project = isset($data['project_id']) ? Project::lockOpen((int) $data['project_id']) : null;

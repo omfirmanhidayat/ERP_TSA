@@ -253,6 +253,18 @@
                     'link' => ['Daftar Project', route('project.projects')],
                 ],
                 [
+                    'lane' => 'project',
+                    'title' => 'Ajukan & cairkan dana',
+                    'text' => 'Tim mengajukan dana di tab Dana, pengelola project menyetujui, lalu Accounting mencairkan dan jurnal kasnya masuk ke project.',
+                    'link' => ['Daftar Project', route('project.projects')],
+                ],
+                [
+                    'lane' => 'finance',
+                    'title' => 'Tagih termin & bayar subkon',
+                    'text' => 'Buat invoice dari termin dan tagihan dari kontrak subkon. Status bayar dan retensi dibaca kembali dari Accounting.',
+                    'link' => $link($canAccounting, 'Invoicing', 'accounting.index'),
+                ],
+                [
                     'lane' => 'finance',
                     'title' => 'Bandingkan RAB vs Aktual',
                     'text' => 'Pantau selisih tiap komponen RAB terhadap realisasi jurnal per akun beban.',

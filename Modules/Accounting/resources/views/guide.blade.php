@@ -21,7 +21,7 @@
                 ['lane' => 'system', 'title' => 'Catat piutang', 'text' => 'Sistem mencatat pendapatan, piutang, dan pajak dari invoice.'],
                 ['lane' => 'finance', 'title' => 'Catat penerimaan', 'text' => 'Catat penerimaan sebagian atau penuh dan periksa sisa saldo.', 'link' => $page('receivables', 'Accounts Receivable')],
             ],
-            'notes' => ['Gunakan Lihat jurnal untuk menelusuri posting dan penerimaan dari nomor invoice.'],
+            'notes' => ['Gunakan Lihat jurnal untuk menelusuri posting dan penerimaan dari nomor invoice.', 'Invoice termin project dibuat dari tombol Buat invoice di tab Kontrak & SPK project. Pelanggan, nominal setelah retensi, dan project terisi otomatis, dan statusnya tampil kembali di project.'],
         ],
         'payables' => [
             'title' => 'Tagihan & utang', 'summary' => 'Periksa tagihan supplier, tanggal jatuh tempo, serta pelunasannya.',
@@ -32,7 +32,7 @@
                 ['lane' => 'system', 'title' => 'Catat utang', 'text' => 'Tagihan dan pajak masuk ke buku besar. Saldo tampil di Accounts Payable.'],
                 ['lane' => 'finance', 'title' => 'Catat pembayaran', 'text' => 'Pilih kas atau bank, isi tanggal serta nominal, lalu periksa sisa utang.'],
             ],
-            'notes' => ['Untuk pembelian aset tempo, tautkan baris debit tagihan yang sudah terposting dari menu Aset Tetap & Penyusutan.'],
+            'notes' => ['Untuk pembelian aset tempo, tautkan baris debit tagihan yang sudah terposting dari menu Aset Tetap & Penyusutan.', 'Tagihan subkon atau mandor project dibuat dari tombol Catat tagihan pada bagian Subkon & mandor di project, sehingga nilai tertagih dan dibayar terbaca di project.', 'Pengajuan dana project yang sudah disetujui dicairkan dari tab Dana project; jurnal kasnya diposting ke project tersebut.'],
         ],
         'cash' => [
             'title' => 'Kas, bank & pajak', 'summary' => 'Periksa mutasi kas, rekening koran, dan rekap pajak dokumen.',
