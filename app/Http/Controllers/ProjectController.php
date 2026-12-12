@@ -14,6 +14,7 @@ use App\Services\ModuleRegistry;
 use App\Services\ProjectFieldWork;
 use App\Services\ProjectFinance;
 use App\Services\ProjectQuality;
+use App\Services\ProjectReports;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectTemplates;
 use Illuminate\Database\Query\Builder;
@@ -58,11 +59,15 @@ class ProjectController extends Controller
         return view('project::portfolio', [...$this->listing($request), 'title' => 'Daftar Project', 'recent' => false, 'report' => false]);
     }
 
-    public function report(Request $request, ModuleRegistry $modules): View
+    public function report(Request $request, ModuleRegistry $modules, ProjectReports $reports): View
     {
         abort_unless($modules->isActive('project'), 403);
+        $listing = $this->listing($request);
 
-        return view('project::portfolio', [...$this->listing($request), 'title' => 'Laporan Project', 'recent' => false, 'report' => true]);
+        return view('project::portfolio', [
+            ...$listing, 'title' => 'Laporan Project', 'recent' => false, 'report' => true,
+            'metrics' => $reports->portfolio($listing['projects']->getCollection(), $listing['access']['finance']),
+        ]);
     }
 
     public function guide(): View
@@ -103,7 +108,7 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance, ProjectReports $reports): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
@@ -124,6 +129,7 @@ class ProjectController extends Controller
             $tabs['contract'] = 'Kontrak & SPK';
         }
         $tabs['funds'] = 'Dana';
+        $tabs['report'] = 'Laporan';
         $tab = $request->string('tab')->toString();
         $tab = $tab === 'spk' ? 'contract' : $tab;
         $tab = isset($tabs[$tab]) ? $tab : 'overview';
@@ -205,6 +211,7 @@ class ProjectController extends Controller
         $data += $field->tabData($request, $project, $tab, $access);
         $data += $quality->tabData($request, $project, $tab, $access);
         $data += $finance->tabData($request, $project, $tab, $access);
+        $data += $reports->tabData($request, $project, $tab, $access);
 
         return view('project::show', $data);
     }

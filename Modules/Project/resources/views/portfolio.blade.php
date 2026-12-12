@@ -1,6 +1,7 @@
 @php
     use App\Models\Project;
     $money = fn ($value) => 'Rp '.number_format((int) $value, 0, ',', '.');
+    $metrics ??= null;
 @endphp
 <x-layouts.app :title="$title">
     <x-page-head :title="$title" :meta="$recent ? 'Posisi per '.$today->translatedFormat('j F Y') : null">
@@ -33,7 +34,7 @@
         </form>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th>Project / Client</th><th>Jenis</th><th>Jadwal</th><th>Status</th>@if ($access['employees'])<th class="text-right">Karyawan aktif</th>@endif @if ($access['assets'])<th class="text-right">Aset siap/pakai</th>@endif @if ($access['finance'])<th class="text-right">Anggaran</th><th class="text-right">Beban aktual</th>@endif</tr></thead>
+                <thead><tr><th>Project / Client</th><th>Jenis</th><th>Jadwal</th><th>Status</th>@if ($metrics)<th class="text-right">Fisik / rencana</th><th class="text-right">WO berjalan</th>@endif @if ($access['employees'])<th class="text-right">Karyawan aktif</th>@endif @if ($access['assets'])<th class="text-right">Aset siap/pakai</th>@endif @if ($access['finance'])<th class="text-right">Anggaran</th><th class="text-right">Beban aktual</th>@if ($metrics)<th class="text-right">Pendapatan</th><th class="text-right">Margin</th>@endif @endif</tr></thead>
                 <tbody>
                     @forelse ($projects as $project)
                         <tr data-row>
@@ -45,15 +46,27 @@
                             <td class="whitespace-nowrap">{{ $project->projectType?->code ?? '—' }}</td>
                             <td class="whitespace-nowrap">{{ $project->starts_on->translatedFormat('j M Y') }}<span class="block text-xs text-muted">{{ $project->ends_on?->translatedFormat('j M Y') ?? 'Belum ditentukan' }}</span></td>
                             <td>{{ Project::STATUSES[$project->status] }}</td>
+                            @if ($metrics)
+                                @php($metric = $metrics[$project->id])
+                                <td class="num text-right whitespace-nowrap">
+                                    {{ $metric['physical'] === null ? '—' : $metric['physical'].'%' }} <span class="text-muted">/ {{ $metric['planned'] === null ? '—' : $metric['planned'].'%' }}</span>
+                                    @if ($metric['physical'] !== null && $metric['planned'] !== null && $metric['physical'] - $metric['planned'] < -10)<span class="block text-xs text-danger">Terlambat {{ $metric['planned'] - $metric['physical'] }}%</span>@endif
+                                </td>
+                                <td class="num text-right">{{ $metric['open_orders'] }}</td>
+                            @endif
                             @if ($access['employees'])<td class="num text-right">{{ $project->team_count }}</td>@endif
                             @if ($access['assets'])<td class="num text-right">{{ $project->asset_count }}</td>@endif
                             @if ($access['finance'])
                                 <td class="num text-right whitespace-nowrap">{{ $money($project->budget) }}</td>
                                 <td class="num text-right whitespace-nowrap">{{ $money($project->expense) }}</td>
+                                @if ($metrics)
+                                    <td class="num text-right whitespace-nowrap">{{ $money($metric['revenue']) }}</td>
+                                    <td @class(['num text-right', 'text-danger' => $metric['revenue'] < $project->expense])>{{ $metric['revenue'] > 0 ? round(100 * ($metric['revenue'] - $project->expense) / $metric['revenue']).'%' : '—' }}</td>
+                                @endif
                             @endif
                         </tr>
                     @empty
-                        <tr><td colspan="{{ 4 + (int) $access['employees'] + (int) $access['assets'] + 2 * (int) $access['finance'] }}" class="py-8! text-center text-muted">Belum ada project yang sesuai.</td></tr>
+                        <tr><td colspan="{{ 4 + (int) $access['employees'] + (int) $access['assets'] + 2 * (int) $access['finance'] + ($metrics ? 2 + 2 * (int) $access['finance'] : 0) }}" class="py-8! text-center text-muted">Belum ada project yang sesuai.</td></tr>
                     @endforelse
                 </tbody>
             </table>

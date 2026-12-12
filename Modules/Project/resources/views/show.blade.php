@@ -47,6 +47,8 @@
         @include('project::quality')
     @elseif ($tab === 'funds')
         @include('project::funds')
+    @elseif ($tab === 'report')
+        @include('project::report')
     @elseif ($tab === 'inventory')
         @include('project::material')
     @endif

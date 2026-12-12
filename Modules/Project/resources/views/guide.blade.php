@@ -79,7 +79,7 @@
                 [
                     'lane' => 'project',
                     'title' => 'Tinjau realisasi',
-                    'text' => 'Pantau progres milestone, RAB vs Aktual, dan ringkasan di Laporan Project.',
+                    'text' => 'Pantau kurva S, RAB vs Aktual, margin, dan arus kas di tab Laporan, serta rekap semua project di Laporan Project.',
                     'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
                 ],
             ],
@@ -273,7 +273,7 @@
                 [
                     'lane' => 'project',
                     'title' => 'Tinjau Overview & Laporan',
-                    'text' => 'Pantau distribusi status, agenda 30 hari, serta rekap pada Laporan Project.',
+                    'text' => 'Buka tab Laporan project untuk kurva S, profitabilitas, arus kas, produktivitas regu, dan material vs BOQ. Laporan Project merangkum progres fisik terhadap rencana dan margin semua project.',
                     'link' => $link($canReport, 'Laporan Project', 'report.projects') ?? ['Overview Project', route('project.index')],
                 ],
             ],
