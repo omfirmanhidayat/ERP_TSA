@@ -65,7 +65,6 @@ class MainActivity : Activity() {
     private lateinit var bubbles: FrameLayout
     private lateinit var header: LinearLayout
     private lateinit var body: FrameLayout
-    private lateinit var dockContainer: LinearLayout
     private lateinit var dockFrame: FrameLayout
     private lateinit var dockIndicator: View
     private lateinit var navigation: LinearLayout
@@ -386,7 +385,7 @@ class MainActivity : Activity() {
         body.addView(screen.view, FrameLayout.LayoutParams(FULL, FULL))
         (screen.view as? RubberBandScrollView)?.apply {
             clipToPadding = false
-            setPadding(0, 0, 0, if (screen.hidesNavigation) 0 else dp(94))
+            setPadding(0, 0, 0, if (screen.hidesNavigation) 0 else dp(156))
         }
         drawHeader(screen)
         drawNavigation()
@@ -442,20 +441,16 @@ class MainActivity : Activity() {
             clipChildren = false
             clipToPadding = false
         }
-        dockContainer = row {
-            gravity = Gravity.CENTER_VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            addView(dockFrame, LinearLayout.LayoutParams(0, dp(62), 1f))
-            addView(chatFab, LinearLayout.LayoutParams(dp(58), dp(58)).apply { marginStart = dp(10) })
-        }
         bubbles = FrameLayout(this).apply { clipChildren = false }
         setContentView(FrameLayout(this).apply {
             clipChildren = false
             addView(root, FrameLayout.LayoutParams(FULL, FULL))
-            addView(dockContainer, FrameLayout.LayoutParams(FULL, WRAP, Gravity.BOTTOM).apply {
-                leftMargin = dp(14)
-                rightMargin = dp(14)
+            addView(dockFrame, FrameLayout.LayoutParams(FULL, dp(62), Gravity.BOTTOM).apply {
+                leftMargin = dp(16)
+                rightMargin = dp(16)
+            })
+            addView(chatFab, FrameLayout.LayoutParams(dp(58), dp(58), Gravity.BOTTOM or Gravity.END).apply {
+                rightMargin = dp(16)
             })
             addView(bubbles, FrameLayout.LayoutParams(FULL, WRAP, Gravity.TOP))
         })
@@ -482,12 +477,19 @@ class MainActivity : Activity() {
         header.setPadding(bars.left, bars.top, bars.right, 0)
         val covered = tabs.isEmpty() || screens.lastOrNull()?.hidesNavigation == true
         val showDock = !covered && !typing
-        dockContainer.visibility = if (showDock) View.VISIBLE else View.GONE
-        (dockContainer.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.leftMargin = bars.left + dp(14)
-            lp.rightMargin = bars.right + dp(14)
+        val dockVisibility = if (showDock) View.VISIBLE else View.GONE
+        dockFrame.visibility = dockVisibility
+        chatFab.visibility = dockVisibility
+        (dockFrame.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.leftMargin = bars.left + dp(16)
+            lp.rightMargin = bars.right + dp(16)
             lp.bottomMargin = bars.bottom + dp(12)
-            dockContainer.layoutParams = lp
+            dockFrame.layoutParams = lp
+        }
+        (chatFab.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.rightMargin = bars.right + dp(16)
+            lp.bottomMargin = bars.bottom + dp(86)
+            chatFab.layoutParams = lp
         }
         root.setPadding(0, 0, 0, if (typing) keyboard else 0)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -563,11 +565,16 @@ class MainActivity : Activity() {
         chatFab.removeAllViews()
         if (tabs.isEmpty()) return
 
+        val night = isNightMode()
         val fab = FrameLayout(this).apply {
-            background = pressable(shape(R.color.primary_fill, radius = 28), shape(R.color.white, radius = 28), onDark = true)
-            elevation = dp(10).toFloat()
+            background = pressable(
+                shape(R.color.primary_fill, R.color.glass_edge, radius = 27),
+                shape(R.color.white, radius = 27),
+                onDark = !night,
+            )
+            elevation = dp(12).toFloat()
             contentDescription = if (chatUnread > 0) "Buka Chat, $chatUnread belum dibaca" else "Buka Chat"
-            addView(icon(R.drawable.ic_chat, R.color.white), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
+            addView(icon(R.drawable.ic_chat, R.color.primary_ink), FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
             pressScale()
             onTap {
                 if (screens.lastOrNull() !is ChatsScreen) {
@@ -575,7 +582,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        chatFab.addView(fab, FrameLayout.LayoutParams(dp(56), dp(56), Gravity.CENTER))
+        chatFab.addView(fab, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
 
         if (chatUnread > 0) {
             chatFab.addView(label(if (chatUnread > 99) "99+" else chatUnread.toString(), 10f, Weight.BOLD, R.color.white).apply {
@@ -583,7 +590,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(5), 0, dp(5), 0)
                 minWidth = dp(18)
-                elevation = dp(12).toFloat()
+                elevation = dp(14).toFloat()
             }, FrameLayout.LayoutParams(WRAP, dp(18), Gravity.TOP or Gravity.END))
         }
     }

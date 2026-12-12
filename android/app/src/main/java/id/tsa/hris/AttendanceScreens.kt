@@ -2,10 +2,18 @@ package id.tsa.hris
 
 import android.Manifest
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.location.Location
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import org.json.JSONObject
 import java.time.LocalDate
@@ -13,9 +21,9 @@ import java.time.LocalTime
 import java.time.YearMonth
 
 /**
- * Today's attendance, the figures for this role, and the way to everything else. Laid out like the attendance
- * design the team chose, in the language of DESIGN-apple.md: a black tile behind the month's figures, a white card
- * with check-in and check-out, the menu as icon tiles, and a slide-to-confirm control above the tab bar.
+ * Executive Beranda: greeting & live clock strip, unified glass attendance hero card with embedded GPS status banner
+ * and slide-to-punch control (safely clear of the floating bottom dock), fluid monthly metrics, quick shortcuts,
+ * team ring, and 7-day hours chart.
  */
 class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private val position = Position(app) { showPosition() }
@@ -27,33 +35,22 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
     private var asked = false
     private var fresh = true
     private var next: (() -> Unit)? = null
-    private val band = Band(app.getColor(R.color.chrome))
 
-    private val place = app.label("", 14f, color = R.color.ink).apply { maxLines = 2 }
+    private val statusIcon = app.icon(R.drawable.ic_pin, R.color.muted)
+    private val place = app.label("", 13.5f, color = R.color.ink).apply {
+        maxLines = 3
+    }
+    private val statusBanner = app.row {
+        gravity = Gravity.CENTER_VERTICAL
+        pad(12, 10)
+        background = app.shape(R.color.mist, R.color.line_2, 12)
+        put(statusIcon, 18, 18)
+        fill(place, start = 10)
+    }
     private val button = SwipeAction(app, "Absen masuk") { next?.invoke() }
-    private val dock = app.column {
-        setBackgroundColor(app.getColor(R.color.surface))
-        visibility = android.view.View.GONE
-        put(android.view.View(app).apply { setBackgroundColor(app.getColor(R.color.line_2)) }, height = 1)
-        put(app.column {
-            setPadding(app.dp(16), app.dp(10), app.dp(16), app.dp(12))
-            put(app.row {
-                gravity = android.view.Gravity.CENTER
-                put(app.icon(R.drawable.ic_pin, R.color.muted), 16, 16)
-                put(place, WRAP, start = 6)
-            })
-            put(button, top = 10)
-        })
-    }
-
-    override val view: android.view.View = app.column {
-        put(scrollView, height = 0, weight = 1f)
-        put(dock)
-    }
 
     init {
         app.files.orphan = { sendPhoto(it) }
-        content.background = band
     }
 
     override fun onShow() {
@@ -81,76 +78,159 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         val profile = app.session.profile ?: return
         val today = home.optJSONObject("attendance")
         val mine = home.optJSONObject("mine")
-        var anchor: android.view.View? = null
-        var underTop = false
-        if (mine != null) {
-            anchor = figures(mine)
-        } else if (today == null) {
-            content.put(app.label(home.text("title") ?: "", 14f, color = R.color.chrome_muted), top = 4, bottom = 6)
-        }
+        val dateTitle = home.text("title") ?: ""
+        val shift = today?.optJSONObject("shift")
+
+        val liveClock = heroHeader(dateTitle, shift)
         action = null
-        today?.let {
-            anchor = clock(it, home.text("title") ?: "", top = if (mine == null) 4 else 14)
-            underTop = true
+        if (today != null) {
+            clock(today, liveClock)
+        } else {
+            tick(liveClock)
         }
-        dock.visibility = if (action == null) android.view.View.GONE else android.view.View.VISIBLE
-        anchor?.let { view ->
-            view.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
-                band.reach = if (underTop) top + app.dp(44) else bottom + app.dp(18)
-                v.post { content.invalidate() }
-            }
-        } ?: run { band.reach = 0 }
+
         if (profile.waiting > 0) {
-            content.put(app.panel {
-                put(app.item("${profile.waiting} pengajuan menunggu keputusan Anda", lead = app.icon(R.drawable.ic_inbox, R.color.status_late)) {
-                    app.visit(Tab.APPROVALS) { ApprovalsScreen(app) }
-                })
+            content.put(app.row {
+                background = app.shape(R.color.amber_soft, R.color.glass_edge, CARD)
+                pad(16, 13)
+                put(FrameLayout(app).apply {
+                    background = app.shape(R.color.surface, radius = 12)
+                    addView(app.icon(R.drawable.ic_inbox, R.color.amber_ink), FrameLayout.LayoutParams(app.dp(20), app.dp(20), Gravity.CENTER))
+                }, 38, 38)
+                fill(app.column {
+                    put(app.label("${profile.waiting} pengajuan menunggu keputusan", 14.5f, Weight.SEMIBOLD, R.color.ink))
+                    put(app.label("Ketuk untuk meninjau persetujuan", 12.5f, color = R.color.amber_ink), top = 2)
+                }, start = 12)
+                put(app.icon(R.drawable.ic_right, R.color.amber_ink), 16, 16, start = 8)
+                pressScale()
+                onTap { app.visit(Tab.APPROVALS) { ApprovalsScreen(app) } }
             }, top = 12)
         }
+
+        mine?.let { monthlySummary(it) }
         if (mine != null) {
             menu(profile)
         }
         home.optJSONObject("team")?.let { team(it, profile) }
-        mine?.let {
-            balance(it)
-            week(it)
-        }
+        mine?.let { week(it) }
+
         if (fresh) {
             fresh = false
             content.rise()
         }
     }
 
-    /** Late and on-time days this month, on the dark tile, as in the design. */
-    private fun figures(mine: JSONObject): android.view.View {
+    /** Dynamic greeting, readable date headline, optional shift pill, and live ticking clock pill. */
+    private fun heroHeader(dateTitle: String, shift: JSONObject?): TextView {
+        val hour = LocalTime.now().hour
+        val greeting = when (hour) {
+            in 4..10 -> "Selamat pagi"
+            in 11..14 -> "Selamat siang"
+            in 15..17 -> "Selamat sore"
+            else -> "Selamat malam"
+        }
+        val clockPill = app.label("", 13.5f, Weight.SEMIBOLD, R.color.fiber_dark).apply {
+            background = app.shape(R.color.fiber_soft, R.color.glass_edge, PILL)
+            pad(12, 6)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        content.put(app.row {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(app.dp(2), app.dp(2), app.dp(2), app.dp(4))
+            fill(app.column {
+                put(app.label(greeting, 13f, Weight.MEDIUM, R.color.muted))
+                if (dateTitle.isNotBlank()) {
+                    put(app.label(dateTitle, 18.5f, Weight.SEMIBOLD, R.color.ink).apply {
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }, top = 1)
+                }
+                shift?.let {
+                    put(app.label("Shift ${it.text("starts")}–${it.text("ends")}", 12f, Weight.MEDIUM, R.color.fiber_dark).apply {
+                        background = app.shape(R.color.pill, radius = PILL)
+                        pad(9, 3)
+                    }, WRAP, top = 6)
+                }
+            })
+            put(clockPill, WRAP, start = 12)
+        }, top = 2)
+        return clockPill
+    }
+
+    /** Monthly KPI strip: On-time, Late, and Leave balance in 3 equal glass tiles, plus secondary summary pills. */
+    private fun monthlySummary(mine: JSONObject) {
         val late = mine.optInt("late")
         val onTime = (mine.optInt("present") - late).coerceAtLeast(0)
         val month = mine.text("month") ?: ""
-        val tiles = app.row {
+        val leave = mine.optJSONObject("leave")
+        val leaveLeft = leave?.optDouble("left")?.coerceAtLeast(0.0) ?: 0.0
+        val quota = leave?.optInt("quota") ?: 0
+        val away = mine.optInt("away")
+        val absent = mine.optInt("absent")
+
+        content.put(app.row {
+            setPadding(app.dp(2), app.dp(2), app.dp(2), app.dp(2))
+            fill(app.label("Ringkasan bulan ini", 15f, Weight.SEMIBOLD, R.color.ink))
+            put(app.row {
+                gravity = Gravity.CENTER_VERTICAL
+                put(app.label(month, 12.5f, Weight.MEDIUM, R.color.fiber_dark))
+                put(app.icon(R.drawable.ic_right, R.color.fiber_dark), 14, 14, start = 4)
+                onTap { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } }
+            }, WRAP)
+        }, top = 16)
+
+        val metrics = listOf(
+            Triple(onTime.toString(), "Tepat waktu", R.color.ok) to { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } },
+            Triple(late.toString(), "Terlambat", R.color.amber_ink) to { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } },
+            Triple(number(leaveLeft), if (quota > 0) "Sisa cuti/$quota" else "Sisa cuti", R.color.fiber_dark) to { app.visit(Tab.REQUESTS) { RequestsScreen(app) } },
+        )
+        content.put(app.row {
             isBaselineAligned = false
-            listOf(Triple(late, "Hari terlambat", R.color.amber_ink), Triple(onTime, "Hari tepat waktu", R.color.chrome_ink)).forEachIndexed { index, (count, name, color) ->
+            metrics.forEachIndexed { index, (triple, actionTap) ->
+                val (figure, labelText, color) = triple
                 fill(app.column {
-                    gravity = android.view.Gravity.CENTER
-                    background = app.shape(R.color.chrome_tile, R.color.chrome_line, CARD)
-                    pad(12, 14)
-                    put(app.label(count.toString(), 28f, Weight.SEMIBOLD, color).apply { gravity = android.view.Gravity.CENTER }, WRAP)
-                    put(app.label(name, 14f, color = R.color.chrome_ink).apply {
-                        gravity = android.view.Gravity.CENTER
+                    background = app.shape(R.color.glass, R.color.glass_edge, CARD)
+                    pad(12, 12)
+                    put(app.label(figure, 23f, Weight.SEMIBOLD, color))
+                    put(app.label(labelText, 12f, Weight.MEDIUM, R.color.muted).apply {
                         maxLines = 1
-                    }, WRAP, top = 2)
-                    put(app.label(month, 12f, color = R.color.chrome_muted).apply { gravity = android.view.Gravity.CENTER }, WRAP, top = 1)
-                    contentDescription = "$count ${name.lowercase()} bulan $month"
+                        ellipsize = TextUtils.TruncateAt.END
+                    }, top = 2)
+                    contentDescription = "$figure $labelText"
                     pressScale()
-                    onTap { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } }
-                }, start = if (index == 0) 0 else 12)
+                    onTap(actionTap)
+                }, start = if (index == 0) 0 else 10)
             }
+        }, top = 8)
+
+        if (away > 0 || absent > 0) {
+            content.put(app.row {
+                if (away > 0) {
+                    fill(app.row {
+                        background = app.shape(R.color.glass, R.color.glass_edge, 12)
+                        pad(12, 9)
+                        put(app.icon(R.drawable.ic_door, R.color.fiber_dark), 15, 15)
+                        fill(app.label("Cuti / Izin", 12.5f, color = R.color.muted), start = 7)
+                        put(app.label("$away hr", 13f, Weight.SEMIBOLD, R.color.ink), WRAP, start = 6)
+                        onTap { app.visit(Tab.REQUESTS) { RequestsScreen(app) } }
+                    })
+                }
+                if (absent > 0) {
+                    fill(app.row {
+                        background = app.shape(R.color.danger_soft, R.color.glass_edge, 12)
+                        pad(12, 9)
+                        put(app.icon(R.drawable.ic_warn, R.color.danger), 15, 15)
+                        fill(app.label("Tanpa ket.", 12.5f, color = R.color.danger), start = 7)
+                        put(app.label("$absent hr", 13f, Weight.SEMIBOLD, R.color.danger), WRAP, start = 6)
+                        onTap { app.visit(Tab.ATTENDANCE) { AttendanceScreen(app) } }
+                    }, start = if (away > 0) 10 else 0)
+                }
+            }, top = 8)
         }
-        content.put(tiles, top = 4)
-        return tiles
     }
 
-    /** Today's card: the date and a running clock, check-in and check-out side by side, and the hours worked. */
-    private fun clock(today: JSONObject, date: String, top: Int): android.view.View {
+    /** Executive Attendance Hero Card: status pill + duration, Masuk & Pulang cards, and embedded GPS/Swipe control. */
+    private fun clock(today: JSONObject, now: TextView) {
         val day = today.getJSONObject("data")
         val checkIn = day.text("check_in")
         val checkOut = day.text("check_out")
@@ -163,73 +243,109 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         if (action == "check-out") {
             sites = sites.filter { it.text("name") == day.text("site") }.ifEmpty { sites }
         }
-        val now = app.label("", 15f, Weight.SEMIBOLD).apply { importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO }
-        val worked = app.label("--:--:--", 17f, Weight.SEMIBOLD, if (checkIn == null) R.color.status_idle else R.color.ink)
-        val card = app.panel {
+
+        val worked = app.label("--:--:--", 14.5f, Weight.SEMIBOLD, if (checkIn == null) R.color.status_idle else R.color.ink)
+        val (statusTitle, statusTone) = heroStatusBadge(day, checkIn, checkOut)
+
+        statusBanner.detachFromParent()
+        button.detachFromParent()
+
+        val card = app.column {
+            background = app.shape(R.color.surface, R.color.glass_edge, 20)
+            elevation = app.dp(3).toFloat()
+            pad(16, 16)
+
+            // Status pill + worked duration pill
             put(app.row {
-                pad(16, 14)
-                fill(app.column {
-                    put(app.label(date, 14f, Weight.SEMIBOLD))
-                    shift?.let { put(app.label("Jam kerja ${it.text("starts")}–${it.text("ends")}", 13f, color = R.color.muted), top = 1) }
-                })
-                put(now, WRAP, start = 12)
-            })
-            put(app.row {
-                gravity = android.view.Gravity.TOP
-                isBaselineAligned = false
-                setPadding(0, 0, 0, app.dp(4))
-                listOf(Triple("Absen masuk", checkIn, R.drawable.ic_enter), Triple("Absen pulang", checkOut, R.drawable.ic_exit)).forEachIndexed { index, (name, time, glyph) ->
-                    if (index > 0) {
-                        put(android.view.View(app).apply { setBackgroundColor(app.getColor(R.color.line_2)) }, 1, FULL)
-                    }
-                    fill(app.column {
-                        gravity = android.view.Gravity.CENTER_HORIZONTAL
-                        pad(10, 6)
-                        put(app.row {
-                            gravity = android.view.Gravity.CENTER
-                            put(android.widget.FrameLayout(app).apply {
-                                background = app.shape(R.color.fiber_soft, radius = 8)
-                                addView(app.icon(glyph, R.color.fiber), android.widget.FrameLayout.LayoutParams(app.dp(18), app.dp(18), android.view.Gravity.CENTER))
-                            }, 32, 32)
-                            put(app.label(name, 15f, Weight.SEMIBOLD), WRAP, start = 10)
-                        }, WRAP)
-                        put(app.label(time ?: "--:--", 28f, Weight.SEMIBOLD, if (time == null) R.color.status_idle else R.color.ink).apply { gravity = android.view.Gravity.CENTER }, WRAP, top = 10)
-                        put(app.row {
-                            gravity = android.view.Gravity.CENTER
-                            put(app.icon(R.drawable.ic_pin, R.color.muted), 14, 14)
-                            put(app.label(if (time == null) "Lokasi" else day.text("site") ?: "Lokasi", 13f, color = R.color.muted).apply { maxLines = 1 }, WRAP, start = 4)
-                        }, WRAP, top = 6)
-                    })
-                }
-            })
-            put(app.column {
-                setPadding(app.dp(14), app.dp(8), app.dp(14), app.dp(14))
+                gravity = Gravity.CENTER_VERTICAL
+                put(app.label(statusTitle, 12.5f, Weight.SEMIBOLD, statusTone.ink).apply {
+                    background = app.shape(statusTone.background, radius = PILL)
+                    pad(11, 5)
+                }, WRAP)
+                fill(View(app))
                 put(app.row {
-                background = app.shape(R.color.mist, radius = 11)
-                pad(12, 10)
-                put(android.widget.FrameLayout(app).apply {
-                    background = app.shape(R.color.surface, R.color.line_2, 8)
-                    addView(app.icon(R.drawable.ic_clock, R.color.fiber), android.widget.FrameLayout.LayoutParams(app.dp(18), app.dp(18), android.view.Gravity.CENTER))
-                }, 32, 32)
-                fill(app.label("Jam kerja hari ini", 15f, Weight.SEMIBOLD), start = 10)
-                put(worked, WRAP, start = 8)
-                })
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = app.shape(R.color.mist, R.color.line_2, PILL)
+                    pad(10, 5)
+                    put(app.icon(R.drawable.ic_clock, R.color.fiber), 15, 15)
+                    put(worked, WRAP, start = 6)
+                }, WRAP)
             })
-            remark(day)?.let { (text, color) -> put(app.label(text, 14f, Weight.SEMIBOLD, color).apply { setPadding(app.dp(16), 0, app.dp(16), app.dp(14)) }) }
+
+            // Masuk & Pulang cards side by side
+            put(app.row {
+                isBaselineAligned = false
+                val slots = listOf(
+                    Triple("Absen masuk", checkIn, R.drawable.ic_enter),
+                    Triple("Absen pulang", checkOut, R.drawable.ic_exit),
+                )
+                slots.forEachIndexed { index, (title, time, iconRes) ->
+                    val recorded = time != null
+                    val badgeBg = if (index == 0) R.color.ok_soft else R.color.fiber_soft
+                    val badgeInk = if (index == 0) R.color.ok else R.color.fiber_dark
+                    fill(app.column {
+                        background = app.shape(R.color.mist, R.color.line_2, 14)
+                        pad(12, 12)
+                        put(app.row {
+                            gravity = Gravity.CENTER_VERTICAL
+                            put(FrameLayout(app).apply {
+                                background = app.shape(badgeBg, radius = 9)
+                                addView(app.icon(iconRes, badgeInk), FrameLayout.LayoutParams(app.dp(15), app.dp(15), Gravity.CENTER))
+                            }, 26, 26)
+                            fill(app.label(title, 12.5f, Weight.MEDIUM, R.color.muted).apply {
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                            }, start = 8)
+                        })
+                        put(app.label(time ?: "--:--", 24f, Weight.SEMIBOLD, if (recorded) R.color.ink else R.color.status_idle), WRAP, top = 8)
+                        put(app.row {
+                            gravity = Gravity.CENTER_VERTICAL
+                            put(app.icon(R.drawable.ic_pin, R.color.muted), 12, 12)
+                            fill(app.label(if (recorded) day.text("site") ?: "Tercatat" else "Belum tercatat", 11.5f, color = R.color.muted).apply {
+                                maxLines = 1
+                                ellipsize = TextUtils.TruncateAt.END
+                            }, start = 4)
+                        }, top = 4)
+                    }, start = if (index == 0) 0 else 10)
+                }
+            }, top = 14)
+
+            remark(day)?.let { (text, tone) ->
+                put(app.notice(text, tone), top = 12)
+            }
+
+            if (action != null) {
+                put(View(app).apply { setBackgroundColor(app.getColor(R.color.line_2)) }, height = 1, top = 14)
+                put(statusBanner, top = 12)
+                put(button, top = 10)
+            }
         }
-        content.put(card, top = top)
+        content.put(card, top = 10)
         tick(now, worked, checkIn, checkOut)
         showPosition()
-        return card
     }
 
-    /** The clock on the card and the hours worked, every second while the card is on screen. */
-    private fun tick(now: TextView, worked: TextView, checkIn: String?, checkOut: String?) {
+    private fun heroStatusBadge(day: JSONObject, checkIn: String?, checkOut: String?): Pair<String, Tone> {
+        return when (day.text("status")) {
+            "late" -> "Terlambat ${day.optInt("late_minutes")} mnt" to Tone.WARNING
+            "leave", "permit" -> (day.text("status_label") ?: "Cuti / Izin") to Tone.INFO
+            "absent" -> "Belum absen" to Tone.DANGER
+            "off", "holiday" -> (day.text("status_label") ?: "Hari libur") to Tone.INFO
+            else -> when {
+                checkOut != null -> "Absen selesai" to Tone.OK
+                checkIn != null -> "Sedang bekerja" to Tone.OK
+                else -> "Siap absen" to Tone.INFO
+            }
+        }
+    }
+
+    /** The clock pill and optional hours worked, updated every second while on screen. */
+    private fun tick(now: TextView, worked: TextView? = null, checkIn: String? = null, checkOut: String? = null) {
         val step = object : Runnable {
             override fun run() {
                 val time = LocalTime.now()
                 now.text = String.format("%02d:%02d:%02d", time.hour, time.minute, time.second)
-                if (checkIn != null) {
+                if (worked != null && checkIn != null) {
                     val from = LocalTime.parse(checkIn)
                     val until = checkOut?.let { LocalTime.parse(it) } ?: time
                     val seconds = java.time.Duration.between(from, until).seconds.coerceAtLeast(0)
@@ -255,8 +371,8 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
                 MenuTile("Aset saya", R.drawable.ic_tag) { app.show(MyAssetsScreen(app)) }.takeIf { profile.seesOwnAssets && Tab.ASSETS !in profile.tabs },
             )
         content.put(app.panel {
-            head("Menu")
-            put(app.menuGrid(tiles))
+            head("Layanan cepat")
+            put(app.menuGrid(tiles, animate = fresh))
         }, top = 12)
     }
 
@@ -307,16 +423,6 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         }, top = 10)
     }
 
-    /** What is left of the year's leave and the days away this month. */
-    private fun balance(mine: JSONObject) {
-        val leave = mine.optJSONObject("leave")
-        val month = mine.text("month") ?: ""
-        content.put(app.stats(listOf(
-            Stat("Sisa cuti", R.drawable.ic_calendar, leave?.optDouble("left")?.coerceAtLeast(0.0) ?: 0.0, "hari", leave?.let { "dari ${it.optInt("quota")} setahun" } ?: "Belum ada jatah") { app.visit(Tab.REQUESTS) { RequestsScreen(app) } },
-            Stat("Cuti, izin", R.drawable.ic_door, mine.optInt("away").toDouble(), "hari", if (mine.optInt("absent") > 0) "${mine.optInt("absent")} tanpa keterangan" else month) { app.visit(Tab.REQUESTS) { RequestsScreen(app) } },
-        ), fresh), top = 12)
-    }
-
     private fun week(mine: JSONObject) {
         val days = mine.objects("week")
         if (days.none { it.optDouble("hours") > 0 }) {
@@ -337,52 +443,84 @@ class HomeScreen(app: MainActivity) : Screen(app, "Beranda") {
         }, top = 10)
     }
 
-    /** What is worth saying about today, with its colour. */
-    private fun remark(day: JSONObject): Pair<String, Int>? {
+    /** What is worth saying about today, with its tone. */
+    private fun remark(day: JSONObject): Pair<String, Tone>? {
         val note = day.text("note")?.let { ": $it" } ?: ""
         return when (day.text("status")) {
-            "late" -> "Terlambat ${day.optInt("late_minutes")} menit" to R.color.amber_ink
-            "leave", "permit" -> "${day.text("status_label")}$note" to R.color.fiber_dark
-            "off", "holiday" -> "${day.text("status_label")}$note. Anda tetap bisa absen jika masuk kerja." to R.color.muted
-            "absent" -> "Jam kerja sudah lewat dan Anda belum absen." to R.color.danger
-            else -> if (day.text("check_out") != null) "Absen hari ini sudah lengkap." to R.color.ok else null
+            "late" -> "Terlambat ${day.optInt("late_minutes")} menit" to Tone.WARNING
+            "leave", "permit" -> "${day.text("status_label")}$note" to Tone.INFO
+            "off", "holiday" -> "${day.text("status_label")}$note. Anda tetap bisa absen jika masuk kerja." to Tone.INFO
+            "absent" -> "Jam kerja sudah lewat dan Anda belum absen." to Tone.DANGER
+            else -> if (day.text("check_out") != null) "Absen hari ini sudah lengkap." to Tone.OK else null
         }
     }
 
     private fun buttonText(): String = if (action == "check-out") "Absen pulang" else "Absen masuk"
 
+    private fun View.detachFromParent() {
+        (parent as? ViewGroup)?.removeView(this)
+    }
+
+    private fun styleBanner(tone: Tone?, iconRes: Int) {
+        val bg = tone?.background ?: R.color.mist
+        val ink = tone?.ink ?: R.color.muted
+        val border = if (tone == null) R.color.line_2 else R.color.glass_edge
+        statusBanner.background = app.shape(bg, border, 12)
+        statusIcon.setImageResource(iconRes)
+        statusIcon.imageTintList = ColorStateList.valueOf(app.getColor(ink))
+        place.setTextColor(app.getColor(if (tone == null) R.color.ink else ink))
+    }
+
     /** Say where the phone is and what the button does next. */
     private fun showPosition() {
-        val text = place
         val control = button
         if (sending || action == null) {
             return
         }
         closedMessage?.let {
-            text.text = it
-            control.visibility = android.view.View.GONE
+            styleBanner(Tone.WARNING, R.drawable.ic_warn)
+            place.text = it
+            control.visibility = View.GONE
             next = null
             return
         }
-        control.visibility = android.view.View.VISIBLE
+        control.visibility = View.VISIBLE
         val here = position.current
         val nearest = here?.let { spot -> sites.map { it to spot.distanceTo(it) }.minByOrNull { it.second } }
         val radius = nearest?.first?.optInt("radius") ?: 0
         when {
-            sites.isEmpty() -> say(text, control, "Lokasi kerja Anda belum ditetapkan. Hubungi HR.", buttonText(), null)
-            !position.allowed -> say(text, control, "Aplikasi perlu lokasi Anda untuk mencatat absen.", "Izinkan lokasi") {
-                asked = true
-                app.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+            sites.isEmpty() -> {
+                styleBanner(Tone.WARNING, R.drawable.ic_warn)
+                say(control, "Lokasi kerja Anda belum ditetapkan. Hubungi HR.", buttonText(), null)
             }
-            !position.switchedOn -> say(text, control, "Lokasi di ponsel ini sedang mati.", "Nyalakan lokasi") { app.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
-            nearest == null -> say(text, control, "Mencari lokasi Anda. Di dalam gedung bisa perlu waktu lebih lama.", buttonText(), null)
-            nearest.second > radius -> say(text, control, "${distance(nearest.second)} dari ${nearest.first.text("name")}. Mendekat sampai $radius m untuk absen.", buttonText(), null)
-            else -> say(text, control, "Anda di area ${nearest.first.text("name")}, ${distance(nearest.second)} dari titik absen.", buttonText()) { punch(nearest.first, here) }
+            !position.allowed -> {
+                styleBanner(Tone.WARNING, R.drawable.ic_warn)
+                say(control, "Aplikasi perlu lokasi Anda untuk mencatat absen.", "Izinkan lokasi") {
+                    asked = true
+                    app.requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+                }
+            }
+            !position.switchedOn -> {
+                styleBanner(Tone.WARNING, R.drawable.ic_warn)
+                say(control, "Lokasi di ponsel ini sedang mati.", "Nyalakan lokasi") { app.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
+            }
+            nearest == null -> {
+                styleBanner(Tone.INFO, R.drawable.ic_pin)
+                say(control, "Mencari lokasi Anda. Di dalam gedung bisa perlu waktu lebih lama.", buttonText(), null)
+            }
+            nearest.second > radius -> {
+                styleBanner(Tone.WARNING, R.drawable.ic_warn)
+                say(control, "${distance(nearest.second)} dari ${nearest.first.text("name")}. Mendekat sampai $radius m untuk absen.", buttonText(), null)
+            }
+            else -> {
+                styleBanner(Tone.OK, R.drawable.ic_check)
+                say(control, "Anda di area ${nearest.first.text("name")}, ${distance(nearest.second)} dari titik absen.", buttonText()) { punch(nearest.first, here) }
+            }
         }
     }
 
-    private fun say(text: TextView, control: SwipeAction, message: String, label: String, action: (() -> Unit)?) {
-        text.text = message
+    private fun say(control: SwipeAction, message: String, label: String, action: (() -> Unit)?) {
+        place.text = message
         control.swipe = label == buttonText()
         control.rename(label)
         control.available(action != null)

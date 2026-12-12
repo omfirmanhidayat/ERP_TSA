@@ -11,15 +11,26 @@
         'action' => route('hris.work-shifts.assign'), 'field' => 'work_shift_id', 'label' => 'Tetapkan jam kerja',
         'options' => $shifts->where('is_active', true)->mapWithKeys(fn ($shift) => [$shift->id => $shift->name.', '.$shift->hours()]), 'button' => 'Tetapkan',
     ])
-    <div class="grid grid-cols-1 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <div class="grid grid-cols-1 gap-4">
         <section class="panel min-w-0">
             <div class="panel-head">
                 <h2 class="panel-title">Jam kerja</h2>
-                <button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.store') }}" data-fill="{{ json_encode(['_method' => 'POST', 'shift_id' => '', 'heading' => 'Tambah jam kerja', 'code' => '', 'name' => '', 'start_time' => '09:00', 'end_time' => '17:00', 'late_tolerance_minutes' => 30, 'check_in_opens_minutes' => 60, 'check_in_closes_hours' => 4, 'work_days[]' => [1, 2, 3, 4, 5, 6], 'day_off' => '7', 'is_default' => false]) }}"><x-icon name="plus" class="size-4" />Tambah jam kerja</button>
+                <button type="button" class="btn btn-primary" data-open="shift" data-action="{{ route('hris.work-shifts.store') }}" data-fill="{{ json_encode(['_method' => 'POST', 'shift_id' => '', 'heading' => 'Tambah jam kerja', 'code' => '', 'name' => '', 'start_time' => '09:00', 'end_time' => '17:00', 'late_tolerance_minutes' => 30, 'check_in_opens_minutes' => 60, 'check_in_closes_hours' => 4, 'work_days[]' => [1, 2, 3, 4, 5, 6], 'day_off' => '7', 'is_default' => false]) }}"><x-icon name="plus" class="size-4" />Tambah jam kerja</button>
             </div>
             <div class="table-wrap">
                 <table class="table">
-                    <thead><tr><th>Nama</th><th>Jam</th><th>Hari</th><th>Toleransi</th><th>Bisa absen masuk</th><th>Dipakai</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Jam kerja</th>
+                            <th>Hari kerja</th>
+                            <th>Toleransi terlambat</th>
+                            <th>Absen masuk dibuka</th>
+                            <th>Batas absen masuk</th>
+                            <th>Dipakai</th>
+                            <th><span class="sr-only">Tindakan</span></th>
+                        </tr>
+                    </thead>
                     <tbody>
                         @foreach ($shifts as $shift)
                             <tr>
@@ -27,7 +38,22 @@
                                 <td class="num whitespace-nowrap">{{ $shift->hours() }}</td>
                                 <td class="whitespace-nowrap">{{ $shift->dayRange() }}</td>
                                 <td class="num whitespace-nowrap">{{ $shift->late_tolerance_minutes }} menit</td>
-                                <td class="num whitespace-nowrap">{{ $shift->checkInHours() ?? 'Kapan saja' }}</td>
+                                <td class="num whitespace-nowrap">
+                                    @if ($shift->checkInOpensTime() !== null)
+                                        <b>{{ $shift->checkInOpensTime() }}</b>
+                                        <span class="block text-xs text-muted">{{ $shift->check_in_opens_minutes }} mnt sebelum</span>
+                                    @else
+                                        <span class="text-muted">Kapan saja</span>
+                                    @endif
+                                </td>
+                                <td class="num whitespace-nowrap">
+                                    @if ($shift->checkInClosesTime() !== null)
+                                        <b>{{ $shift->checkInClosesTime() }}</b>
+                                        <span class="block text-xs text-muted">{{ $shift->checkInClosesHoursLabel() }} setelah</span>
+                                    @else
+                                        <span class="text-muted">Tanpa batas</span>
+                                    @endif
+                                </td>
                                 <td class="num whitespace-nowrap">{{ $shift->employees_count }} orang</td>
                                 <td class="text-right whitespace-nowrap"><button type="button" class="btn" data-open="shift" data-action="{{ route('hris.work-shifts.update', $shift) }}" data-fill="{{ json_encode(['_method' => 'PUT', 'shift_id' => $shift->id, 'heading' => 'Ubah '.$shift->name, 'code' => $shift->code, 'name' => $shift->name, 'start_time' => substr($shift->start_time, 0, 5), 'end_time' => substr($shift->end_time, 0, 5), 'late_tolerance_minutes' => $shift->late_tolerance_minutes, 'check_in_opens_minutes' => $shift->check_in_opens_minutes, 'check_in_closes_hours' => $shift->check_in_closes_minutes !== null ? $shift->check_in_closes_minutes / 60 : '', 'work_days[]' => $shift->work_days, 'day_off' => $shift->dayOff() ?? '', 'is_default' => $shift->is_default]) }}">Ubah</button>@can('hris.settings.delete')<form method="POST" action="{{ route('hris.work-shifts.destroy', $shift) }}" class="ml-1 inline-flex align-middle" data-confirm="Hapus {{ $shift->name }}? Tindakan ini tidak bisa dibatalkan.">@csrf @method('DELETE')<button class="btn-icon border-transparent text-muted hover:text-danger" aria-label="Hapus {{ $shift->name }}"><x-icon name="trash" class="size-4" /></button></form>@endcan</td>
                             </tr>
@@ -36,24 +62,62 @@
                 </table>
             </div>
         </section>
-        <section class="panel">
-            <div class="panel-head"><h2 class="panel-title">Hari libur {{ today()->year }}</h2></div>
-            <form method="POST" action="{{ route('hris.holidays.store') }}" class="grid gap-3 border-b border-line-2 p-4">
+
+        <section class="panel min-w-0">
+            <div class="panel-head">
+                <h2 class="panel-title">Hari libur {{ today()->year }}</h2>
+                <span class="num text-xs text-muted">{{ $holidays->count() }} hari libur terdaftar</span>
+            </div>
+            <form method="POST" action="{{ route('hris.holidays.store') }}" class="grid grid-cols-1 gap-3 border-b border-line-2 bg-mist/40 p-4 sm:grid-cols-[12rem_minmax(0,1fr)_auto] sm:items-end">
                 @csrf
                 <x-field name="holiday_date" label="Tanggal"><x-input name="holiday_date" type="date" required /></x-field>
-                <x-field name="holiday_name" label="Keterangan"><x-input name="holiday_name" required /></x-field>
-                <button class="btn w-fit">Tambah hari libur</button>
+                <x-field name="holiday_name" label="Keterangan"><x-input name="holiday_name" placeholder="Contoh: Hari Kemerdekaan RI" required /></x-field>
+                <button class="btn btn-primary whitespace-nowrap"><x-icon name="plus" class="size-4" />Tambah hari libur</button>
             </form>
-            <ul class="max-h-96 divide-y divide-line-2 overflow-y-auto text-[13px]">
-                @forelse ($holidays as $holiday)
-                    <li class="flex items-center justify-between gap-3 py-2 pr-3 pl-5 {{ $holiday->holiday_date->lt(today()) ? 'text-muted' : '' }}">
-                        <span><b class="num">{{ $holiday->holiday_date->translatedFormat('D, j M') }}</b><span class="block">{{ $holiday->name }}</span></span>
-                        <form method="POST" action="{{ route('hris.holidays.destroy', $holiday) }}" data-confirm="Hapus {{ $holiday->name }} dari hari libur? Karyawan tanpa absensi pada tanggal itu akan terhitung tanpa keterangan.">@csrf @method('DELETE')<button class="btn-icon border-transparent text-muted" aria-label="Hapus {{ $holiday->name }}"><x-icon name="trash" class="size-4" /></button></form>
-                    </li>
-                @empty
-                    <li class="px-4 py-5 text-muted">Belum ada hari libur tahun ini.</li>
-                @endforelse
-            </ul>
+            <div class="table-wrap">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>Hari</th>
+                            <th>Keterangan</th>
+                            <th>Status</th>
+                            <th><span class="sr-only">Tindakan</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($holidays as $holiday)
+                            @php
+                                $isPast = $holiday->holiday_date->lt(today());
+                                $isToday = $holiday->holiday_date->isToday();
+                            @endphp
+                            <tr class="{{ $isPast ? 'text-muted' : '' }}">
+                                <td class="num font-medium whitespace-nowrap">{{ $holiday->holiday_date->translatedFormat('j M Y') }}</td>
+                                <td class="whitespace-nowrap">{{ $holiday->holiday_date->translatedFormat('l') }}</td>
+                                <td>{{ $holiday->name }}</td>
+                                <td class="whitespace-nowrap">
+                                    @if ($isToday)
+                                        <span class="font-semibold text-ok">Hari ini</span>
+                                    @elseif ($isPast)
+                                        <span class="text-xs text-muted">Sudah lewat</span>
+                                    @else
+                                        <span class="font-semibold text-fiber">Mendatang</span>
+                                    @endif
+                                </td>
+                                <td class="text-right whitespace-nowrap">
+                                    <form method="POST" action="{{ route('hris.holidays.destroy', $holiday) }}" class="inline-flex align-middle" data-confirm="Hapus {{ $holiday->name }} dari hari libur? Karyawan tanpa absensi pada tanggal itu akan terhitung tanpa keterangan.">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button class="btn-icon border-transparent text-muted hover:text-danger" aria-label="Hapus {{ $holiday->name }}"><x-icon name="trash" class="size-4" /></button>
+                                    </form>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="py-10 text-center text-muted">Belum ada hari libur tahun ini. Tambahkan tanggal libur nasional atau cuti bersama di atas.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
         </section>
     </div>
 

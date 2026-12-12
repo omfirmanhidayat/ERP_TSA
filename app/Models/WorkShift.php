@@ -67,6 +67,44 @@ class WorkShift extends Model
         ];
     }
 
+    /** The opening time when check-in begins before the shift start, e.g. "08.00", or null. */
+    public function checkInOpensTime(): ?string
+    {
+        if ($this->check_in_opens_minutes === null) {
+            return null;
+        }
+
+        return CarbonImmutable::parse('2000-01-01 '.$this->start_time)
+            ->subMinutes($this->check_in_opens_minutes)
+            ->format('H.i');
+    }
+
+    /** The closing cutoff time after the shift start, e.g. "13.00", or null without limits. */
+    public function checkInClosesTime(): ?string
+    {
+        if ($this->check_in_closes_minutes === null) {
+            return null;
+        }
+
+        return CarbonImmutable::parse('2000-01-01 '.$this->start_time)
+            ->addMinutes($this->check_in_closes_minutes)
+            ->format('H.i');
+    }
+
+    /** Readable duration after shift start until check-in closes, e.g. "4 jam" or "2,5 jam". */
+    public function checkInClosesHoursLabel(): ?string
+    {
+        if ($this->check_in_closes_minutes === null) {
+            return null;
+        }
+        $hours = $this->check_in_closes_minutes / 60;
+        $formatted = fmod($hours, 1.0) === 0.0
+            ? (string) (int) $hours
+            : str_replace('.', ',', rtrim(rtrim(number_format($hours, 2, '.', ''), '0'), '.'));
+
+        return $formatted.' jam';
+    }
+
     /** The check-in window in words, e.g. "07.00–12.00", or null without limits. */
     public function checkInHours(): ?string
     {

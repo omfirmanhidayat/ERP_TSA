@@ -96,14 +96,25 @@ class HrisSettingsTest extends TestCase
         $this->assertNull((new WorkShift(['work_days' => [1, 2, 3, 4, 5]]))->dayOff());
 
         $this->actingAs(User::where('username', 'hr.demo')->firstOrFail());
-        $this->get(route('hris.work-shifts.index'))->assertOk()->assertSee('Libur 1 hari')->assertSee('Libur Jumat');
+        $this->get(route('hris.work-shifts.index'))
+            ->assertOk()
+            ->assertSee('Libur 1 hari')
+            ->assertSee('Libur Jumat')
+            ->assertSee('Toleransi terlambat')
+            ->assertSee('Absen masuk dibuka')
+            ->assertSee('Batas absen masuk');
         $this->post(route('hris.work-shifts.store'), ['code' => 'LIBUR-JUMAT', 'name' => 'Libur Jumat', 'start_time' => '09:00', 'end_time' => '17:00', 'late_tolerance_minutes' => 30, 'work_days' => [1, 2, 3, 4, 6, 7], 'day_off' => 5])
             ->assertSessionHasNoErrors();
         $this->assertSame(5, WorkShift::where('code', 'LIBUR-JUMAT')->firstOrFail()->dayOff());
 
         $this->post(route('hris.work-shifts.store'), ['code' => 'JENDELA', 'name' => 'Jendela', 'start_time' => '08:00', 'end_time' => '16:00', 'late_tolerance_minutes' => 15, 'check_in_opens_minutes' => 60, 'check_in_closes_hours' => 2.5, 'work_days' => [1, 2, 3, 4, 5]])
             ->assertSessionHasNoErrors();
-        $this->assertSame('07.00–10.30', WorkShift::where('code', 'JENDELA')->firstOrFail()->checkInHours());
+        $windowShift = WorkShift::where('code', 'JENDELA')->firstOrFail();
+        $this->assertSame('07.00–10.30', $windowShift->checkInHours());
+        $this->assertSame('07.00', $windowShift->checkInOpensTime());
+        $this->assertSame('10.30', $windowShift->checkInClosesTime());
+        $this->assertSame('2,5 jam', $windowShift->checkInClosesHoursLabel());
+        $this->get(route('hris.work-shifts.index'))->assertOk()->assertSee('07.00')->assertSee('60 mnt sebelum')->assertSee('10.30')->assertSee('2,5 jam setelah');
         $this->post(route('hris.work-shifts.store'), ['code' => 'SEMPIT', 'name' => 'Sempit', 'start_time' => '08:00', 'end_time' => '16:00', 'late_tolerance_minutes' => 60, 'check_in_closes_hours' => 0.5, 'work_days' => [1]])
             ->assertSessionHasErrors('check_in_closes_hours');
     }
