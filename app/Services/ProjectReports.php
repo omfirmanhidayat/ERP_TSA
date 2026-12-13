@@ -173,7 +173,7 @@ class ProjectReports
             ->join('accounting_accounts as a', 'a.id', '=', 'l.account_id')->whereIn('j.project_id', $ids)->where('a.type', 'revenue')
             ->groupBy('j.project_id')->selectRaw('j.project_id, -SUM('.self::NET.') as amount')->pluck('amount', 'project_id') : collect();
         $tasks = DB::table('project_milestones')->whereIn('project_id', $ids)->where('kind', 'task')->whereNotNull('starts_on')->get(['project_id', 'starts_on', 'due_on'])->groupBy('project_id');
-        $openOrders = DB::table('project_field_orders')->whereIn('project_id', $ids)->whereIn('status', ['open', 'in_progress'])
+        $openOrders = DB::table('project_field_orders')->whereIn('project_id', $ids)->whereIn('status', ProjectFieldWork::ACTIVE_STATUSES)
             ->groupBy('project_id')->selectRaw('project_id, COUNT(*) as total')->pluck('total', 'project_id');
 
         return $projects->mapWithKeys(fn (Project $project) => [$project->id => [

@@ -17,7 +17,7 @@
         'spk' => ['SPK', $orders->total(), 'Surat perintah kerja dari pemberi pekerjaan.'],
         'subcontracts' => ['Subkon & mandor', $subcontracts->count(), 'Pekerjaan yang diserahkan ke subkontraktor atau mandor'.($showInvoices ? '; tagihan dan pembayarannya dibaca dari Accounts Payable.' : '.')],
         'documents' => ['Dokumen', $documents->count(), 'As-built drawing, berita acara bertanda tangan, perizinan, dan berkas lain.'],
-    ];
+    ] + ($workflow === 'nro' ? [] : ['rates' => ['Model tagih & tarif', $rates->count(), 'Cara kontrak ditagih (per WO, per tiket, flat per pelanggan aktif, atau termin), cut-off, serta harga, SLA, dan denda per jenis WO.']]);
     $section = request('tab') === 'spk' ? 'spk' : request()->string('section')->toString();
     $section = isset($sections[$section]) ? $section : 'contracts';
     $sectionLink = fn (string $name) => route('project.show', [$project, 'tab' => 'contract', 'section' => $name]);
@@ -156,6 +156,9 @@
     @include('project::work-orders')
     @include('project::subcontracts')
     @include('project::documents')
+    @if ($section === 'rates')
+        @include('project::contract-rates')
+    @endif
 </div>
 
 @if ($canManage)

@@ -195,6 +195,7 @@ class ProjectController extends Controller
         if ($tab === 'employees') {
             $data['employees'] = $project->employees()->orderBy('full_name')->paginate(20)->withQueryString();
             $data['teams'] = $this->teams($project);
+            $data['teamAreas'] = DB::table('project_areas')->where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name'])->mapWithKeys(fn (object $area) => [$area->id => $area->code.' · '.$area->name])->all();
             $data['projectEmployees'] = $project->employees()->where('employment_status', 'active')->orderBy('full_name')
                 ->get(['employees.id', 'full_name', 'employee_number'])->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->full_name.' · '.$employee->employee_number])->all();
             $data['employeeChoices'] = $request->user()->can('hris.employee.manage') && in_array($project->status, Project::OPEN, true)
@@ -219,6 +220,7 @@ class ProjectController extends Controller
                     ->orderByDesc('issued_on')->orderByDesc('id')->paginate(20)->withQueryString(),
                 'contracts' => DB::table('project_contracts')->where('project_id', $project->id)->orderBy('signed_on')->orderBy('id')->get(),
                 'terms' => DB::table('project_payment_terms')->where('project_id', $project->id)->orderByRaw('planned_on IS NULL')->orderBy('planned_on')->orderBy('id')->get(),
+                'rates' => DB::table('project_rates')->where('project_id', $project->id)->orderByDesc('is_active')->orderBy('code')->get(),
             ],
             default => [],
         };
@@ -250,8 +252,8 @@ class ProjectController extends Controller
     private function teams(Project $project): Collection
     {
         $teams = DB::table('project_teams as t')->leftJoin('employees as l', 'l.id', '=', 't.leader_employee_id')
-            ->where('t.project_id', $project->id)->orderBy('t.name')
-            ->get(['t.id', 't.name', 't.leader_employee_id', 'l.full_name as leader_name']);
+            ->leftJoin('project_areas as a', 'a.id', '=', 't.project_area_id')->where('t.project_id', $project->id)->orderBy('t.name')
+            ->get(['t.id', 't.name', 't.leader_employee_id', 't.project_area_id', 'l.full_name as leader_name', 'a.code as area_code']);
         $members = DB::table('project_team_members as m')->join('employees as e', 'e.id', '=', 'm.employee_id')
             ->whereIn('m.project_team_id', $teams->pluck('id'))->orderBy('e.full_name')
             ->get(['m.project_team_id', 'e.id', 'e.full_name', 'e.employee_number'])->groupBy('project_team_id');

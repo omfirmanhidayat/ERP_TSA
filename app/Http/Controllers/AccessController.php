@@ -73,7 +73,9 @@ class AccessController extends Controller
         'Project: daftar & pengaturan' => ProjectAccess::GENERAL,
         'Project: kontrak & dokumen' => ProjectAccess::CONTRACTS,
         'Project: perencanaan & lapangan' => ProjectAccess::WORK,
+        'Project: work order & material' => ProjectAccess::ORDERS,
         'Project: kualitas & serah terima' => ProjectAccess::QUALITY,
+        'Project: rekon, tagihan & fee' => ProjectAccess::CLOSING,
         'Project: dana lapangan' => ProjectAccess::FUNDS,
         'Nominal uang' => [
             'project.amounts.view' => ['Lihat nominal Project', 'Nilai kontrak, termin, RAB, pagu, biaya, dana, subkon, dan profitabilitas project. Tanpa izin ini nominal tampil sebagai Rp •••, dan tab Keuangan serta RAB disembunyikan.'],

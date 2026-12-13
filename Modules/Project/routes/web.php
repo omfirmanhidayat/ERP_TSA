@@ -7,15 +7,47 @@ use App\Http\Controllers\ProjectDocumentController;
 use App\Http\Controllers\ProjectFieldController;
 use App\Http\Controllers\ProjectFinanceController;
 use App\Http\Controllers\ProjectNetworkController;
+use App\Http\Controllers\ProjectOrderController;
 use App\Http\Controllers\ProjectPlanController;
 use App\Http\Controllers\ProjectQualityController;
 use App\Http\Controllers\ProjectRabController;
+use App\Http\Controllers\ProjectRateController;
 use App\Http\Controllers\ProjectSettingsController;
 use App\Http\Controllers\ProjectTeamController;
 use App\Http\Controllers\ProjectWorkOrderController;
+use App\Services\ProjectOrders;
 use Illuminate\Support\Facades\Route;
 
+/*
+ * A technician's own orders. Technicians may hold only project.orders.work, so these routes check access per
+ * order in the controller instead of requiring project.view.
+ */
+Route::middleware(['auth', 'employee.active'])->prefix('project')->name('project.')->controller(ProjectOrderController::class)->group(function () {
+    Route::get('/my-orders', 'mine')->middleware('can:project.orders.work')->name('my-orders');
+    Route::get('/{project}/orders/{order}', 'show')->whereNumber(['project', 'order'])->name('orders.show');
+    Route::post('/{project}/orders/{order}/step/{step}', 'step')->whereNumber(['project', 'order'])->whereIn('step', array_keys(ProjectOrders::STEPS))->name('orders.step');
+    Route::post('/{project}/orders/{order}/evidence', 'evidence')->whereNumber(['project', 'order'])->name('orders.evidence');
+    Route::post('/{project}/orders/{order}/failed-visit', 'failedVisit')->whereNumber(['project', 'order'])->name('orders.failed');
+    Route::delete('/{project}/orders/{order}/materials/{material}', 'destroyMaterial')->whereNumber(['project', 'order', 'material'])->name('orders.materials.destroy');
+    Route::post('/{project}/orders/{order}/devices', 'storeDevice')->whereNumber(['project', 'order'])->name('orders.devices.store');
+    Route::put('/{project}/orders/{order}/devices/{device}', 'updateDevice')->whereNumber(['project', 'order', 'device'])->name('orders.devices.update');
+    Route::delete('/{project}/orders/{order}/devices/{device}', 'destroyDevice')->whereNumber(['project', 'order', 'device'])->name('orders.devices.destroy');
+    Route::get('/{project}/order-photos/{photo}', 'photo')->whereNumber(['project', 'photo'])->name('orders.photo');
+    Route::delete('/{project}/order-photos/{photo}', 'destroyPhoto')->whereNumber(['project', 'photo'])->name('orders.photo.destroy');
+    Route::get('/{project}/order-events/{event}/photo', 'eventPhoto')->whereNumber(['project', 'event'])->name('orders.event-photo');
+});
+
 Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('project')->name('project.')->controller(ProjectController::class)->group(function () {
+    Route::middleware('can:project.orders.dispatch')->controller(ProjectOrderController::class)->group(function () {
+        Route::get('/{project}/orders/template', 'template')->whereNumber('project')->name('orders.template');
+        Route::post('/{project}/orders/import', 'import')->whereNumber('project')->name('orders.import');
+    });
+    Route::middleware('can:project.rates.manage')->controller(ProjectRateController::class)->group(function () {
+        Route::put('/{project}/billing-terms', 'updateTerms')->whereNumber('project')->name('billing-terms.update');
+        Route::post('/{project}/rates', 'store')->whereNumber('project')->name('rates.store');
+        Route::put('/{project}/rates/{rate}', 'update')->whereNumber(['project', 'rate'])->name('rates.update');
+        Route::delete('/{project}/rates/{rate}', 'destroy')->whereNumber(['project', 'rate'])->name('rates.destroy');
+    });
     Route::get('/', 'index')->name('index');
     Route::get('/projects', 'projects')->name('projects');
     Route::get('/guide', 'guide')->name('guide');

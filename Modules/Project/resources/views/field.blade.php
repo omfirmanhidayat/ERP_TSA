@@ -18,9 +18,10 @@
     ] + $orderSection + [
         'issues' => ['Kendala', $fieldSummary['open_issues'] ?: null],
     ];
-    $statusTone = ['open' => 'bg-mist text-muted', 'in_progress' => 'bg-fiber-soft text-fiber-ink', 'done' => 'bg-ok-soft text-ok', 'cancelled' => 'bg-mist text-muted line-through'];
+    $statusTone = ['inbox' => 'bg-amber-soft text-amber-ink', 'open' => 'bg-mist text-muted', 'in_progress' => 'bg-fiber-soft text-fiber-ink', 'pending' => 'bg-amber-soft text-amber-ink', 'submitted' => 'bg-fiber-soft text-fiber-ink', 'rejected' => 'bg-danger/10 text-danger', 'done' => 'bg-ok-soft text-ok', 'cancelled' => 'bg-mist text-muted line-through'];
+    $canDispatch = auth()->user()->can('project.orders.dispatch') && in_array($project->status, \App\Models\Project::OPEN, true);
     $severityTone = ['low' => 'bg-mist text-muted', 'medium' => 'bg-amber-soft text-amber-ink', 'high' => 'bg-danger/10 text-danger'];
-    $blankOrder = ['_method' => 'POST', 'order_id' => '', 'type' => \App\Services\ProjectWorkflow::defaultOrderType($workflow), 'title' => '', 'project_area_id' => '', 'project_team_id' => '', 'employee_id' => '', 'location' => '', 'scheduled_on' => today()->toDateString(), 'notes' => '', 'status' => 'open', 'completed_on' => '', 'customer' => '', 'service_id' => '', 'priority' => 'medium', 'reported_at' => now()->format('Y-m-d\TH:i'), 'cause' => '', 'heading' => 'Buat '.$noun];
+    $blankOrder = ['_method' => 'POST', 'order_id' => '', 'type' => \App\Services\ProjectWorkflow::defaultOrderType($workflow), 'title' => '', 'project_area_id' => '', 'project_team_id' => '', 'employee_id' => '', 'location' => '', 'scheduled_on' => today()->toDateString(), 'notes' => '', 'status' => 'open', 'completed_on' => '', 'customer' => '', 'service_id' => '', 'priority' => 'medium', 'reported_at' => now()->format('Y-m-d\TH:i'), 'cause' => '', 'project_rate_id' => '', 'external_ref' => '', 'scope' => $workflow === 'dismantle' ? 'customer' : '', 'heading' => 'Buat '.$noun];
 @endphp
 <section class="mb-3 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan lapangan">
     @if ($tickets)
@@ -50,6 +51,9 @@
             @if ($section === 'progress')
                 <button type="button" class="btn btn-primary my-2" data-open="report-dialog"><x-icon name="plus" class="size-4" />Lapor progres</button>
             @elseif ($section === 'orders')
+                @if ($canDispatch && $workflow !== 'nro')
+                    <button type="button" class="btn my-2" data-open="import-dialog"><x-icon name="arrow-in" class="size-4" />Impor Excel</button>
+                @endif
                 <button type="button" class="btn btn-primary my-2" data-open="order-dialog" data-action="{{ route('project.field-orders.store', $project) }}" data-fill="{{ json_encode($blankOrder) }}"><x-icon name="plus" class="size-4" />Buat {{ $short }}</button>
             @else
                 <button type="button" class="btn btn-primary my-2" data-open="issue-dialog"><x-icon name="plus" class="size-4" />Catat kendala</button>
@@ -104,7 +108,7 @@
             <x-select name="type" :options="ProjectFieldWork::ORDER_TYPES" :value="$filters['type'] ?? null" empty="Semua jenis" class="input-sm w-auto" aria-label="Jenis WO" />
             <x-select name="status" :options="ProjectFieldWork::ORDER_STATUSES" :value="$filters['status'] ?? null" empty="Semua status" class="input-sm w-auto" aria-label="Status WO" />
             <label class="relative w-full sm:w-56"><span class="sr-only">Cari</span><x-icon name="search" class="absolute top-2.5 left-3 size-4 text-muted" /><input name="q" type="search" value="{{ $filters['q'] ?? '' }}" maxlength="60" placeholder="{{ $customers ? 'Nomor, pelanggan, ID layanan' : 'Nomor atau pekerjaan' }}" class="input input-sm pl-9"></label>
-            <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="overdue" value="1" ($filters['overdue'] ?? false)>{{ $tickets ? 'Lewat SLA' : 'Lewat jadwal' }}</label>
+            <label class="flex items-center gap-1.5 text-[13px]"><input type="checkbox" name="overdue" value="1" @checked($filters['overdue'] ?? false)>{{ $tickets ? 'Lewat SLA' : 'Lewat jadwal' }}</label>
             <button class="btn" type="submit">Tampilkan</button>
         </form>
         <div class="table-wrap"><table class="table">
@@ -113,14 +117,14 @@
                 @forelse ($fieldOrders as $order)
                     <tr>
                         <td class="min-w-56">
-                            <span class="num font-semibold">{{ $order->number }}</span> <span class="pill text-xs">{{ ProjectFieldWork::ORDER_TYPES[$order->type] ?? $order->type }}</span>@if ($order->priority)<span class="ml-1 rounded-full px-2 py-0.5 text-xs font-semibold {{ $priorityTone[$order->priority] ?? '' }}">{{ \App\Services\ProjectWorkflow::PRIORITIES[$order->priority][0] ?? $order->priority }}</span>@endif
+                            <a class="num link font-semibold" href="{{ route('project.orders.show', [$project, $order->id]) }}">{{ $order->number }}</a>@if ($order->external_ref)<span class="num ml-1 text-xs text-muted">{{ $order->external_ref }}</span>@endif <span class="pill text-xs">{{ ProjectFieldWork::ORDER_TYPES[$order->type] ?? $order->type }}</span>@if ($order->priority)<span class="ml-1 rounded-full px-2 py-0.5 text-xs font-semibold {{ $priorityTone[$order->priority] ?? '' }}">{{ \App\Services\ProjectWorkflow::PRIORITIES[$order->priority][0] ?? $order->priority }}</span>@endif
                             <span class="block">{{ $order->title }}</span>
                             @if ($order->customer || $order->service_id)<span class="block text-sm">{{ implode(' · ', array_filter([$order->customer, $order->service_id ? 'ID '.$order->service_id : null])) }}</span>@endif
                             @if ($order->cause)<span class="block text-xs text-ok">Penyebab: {{ $order->cause }}</span>@endif
                             <span class="block text-xs text-muted">{{ implode(' · ', array_filter([$order->area_code, $order->location])) ?: '' }}</span>
                         </td>
                         @php
-                            $late = in_array($order->status, ['open', 'in_progress'], true) && ($order->due_at ? $order->due_at < now()->toDateTimeString() : $order->scheduled_on < today()->toDateString());
+                            $late = in_array($order->status, ProjectFieldWork::ACTIVE_STATUSES, true) && ($order->due_at ? $order->due_at < now()->toDateTimeString() : $order->scheduled_on < today()->toDateString());
                         @endphp
                         <td class="whitespace-nowrap" data-sort="{{ $order->due_at ?? $order->scheduled_on }}">
                             {{ $order->due_at ? \Carbon\CarbonImmutable::parse($order->due_at)->translatedFormat('j M Y H:i') : $formatDate($order->scheduled_on) }}
@@ -130,16 +134,22 @@
                         <td class="text-sm">{{ $order->technician_name ?? '—' }}@if ($order->team_name)<span class="block text-xs text-muted">{{ $order->team_name }}</span>@endif</td>
                         <td><span class="rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap {{ $statusTone[$order->status] ?? '' }}">{{ ProjectFieldWork::ORDER_STATUSES[$order->status] ?? $order->status }}</span></td>
                         <td>
+                            @if ($canDispatch && $order->status === 'inbox')
+                                <form method="POST" action="{{ route('project.orders.step', [$project, $order->id, 'validate']) }}" class="mb-1 flex justify-end">
+                                    @csrf
+                                    <button class="btn whitespace-nowrap"><x-icon name="check" class="size-4" />Validasi</button>
+                                </form>
+                            @endif
                             @if ($canFieldEdit)
                                 <div class="flex justify-end gap-1">
-                                    @if (in_array($order->status, ['open', 'in_progress'], true))
+                                    @if (in_array($order->status, ['open', 'in_progress'], true) && ! $order->project_rate_id)
                                         <form method="POST" action="{{ route('project.field-orders.complete', [$project, $order->id]) }}">
                                             @csrf @method('PATCH')
                                             <button class="btn whitespace-nowrap"><x-icon name="check" class="size-4" />Selesai</button>
                                         </form>
                                     @endif
                                     <button type="button" class="btn-icon" aria-label="Ubah {{ $order->number }}" data-open="order-dialog" data-action="{{ route('project.field-orders.update', [$project, $order->id]) }}"
-                                        data-fill="{{ json_encode(['_method' => 'PUT', 'order_id' => $order->id, 'type' => $order->type, 'title' => $order->title, 'project_area_id' => $order->project_area_id, 'project_team_id' => $order->project_team_id, 'employee_id' => $order->employee_id, 'location' => $order->location, 'scheduled_on' => $order->scheduled_on, 'notes' => $order->notes, 'status' => $order->status, 'completed_on' => $order->completed_on, 'customer' => $order->customer, 'service_id' => $order->service_id, 'priority' => $order->priority ?? 'medium', 'reported_at' => $order->reported_at ? \Carbon\CarbonImmutable::parse($order->reported_at)->format('Y-m-d\TH:i') : '', 'cause' => $order->cause, 'heading' => 'Ubah '.$order->number]) }}"><x-icon name="edit" class="size-4" /></button>
+                                        data-fill="{{ json_encode(['_method' => 'PUT', 'order_id' => $order->id, 'type' => $order->type, 'title' => $order->title, 'project_area_id' => $order->project_area_id, 'project_team_id' => $order->project_team_id, 'employee_id' => $order->employee_id, 'location' => $order->location, 'scheduled_on' => $order->scheduled_on, 'notes' => $order->notes, 'status' => $order->status, 'completed_on' => $order->completed_on, 'customer' => $order->customer, 'service_id' => $order->service_id, 'priority' => $order->priority ?? 'medium', 'reported_at' => $order->reported_at ? \Carbon\CarbonImmutable::parse($order->reported_at)->format('Y-m-d\TH:i') : '', 'cause' => $order->cause, 'project_rate_id' => $order->project_rate_id, 'external_ref' => $order->external_ref, 'scope' => $order->scope, 'heading' => 'Ubah '.$order->number]) }}"><x-icon name="edit" class="size-4" /></button>
                                     @if ($order->status !== 'done')
                                         <form method="POST" action="{{ route('project.field-orders.destroy', [$project, $order->id]) }}" data-confirm="Hapus {{ $order->number }}?">
                                             @csrf @method('DELETE')
@@ -248,6 +258,15 @@
             <div class="mt-4 grid gap-4 sm:grid-cols-2">
                 <x-field name="type" label="Jenis"><x-select name="type" :options="ProjectFieldWork::ORDER_TYPES" :value="\App\Services\ProjectWorkflow::defaultOrderType($workflow)" required /></x-field>
                 <x-field name="scheduled_on" :label="$tickets ? 'Jadwal kunjungan' : 'Jadwal'"><x-input name="scheduled_on" type="date" :value="today()->toDateString()" required /></x-field>
+                @if ($rateChoices)
+                    <x-field name="project_rate_id" label="Jenis WO / tarif" optional hint="Menentukan harga, SLA, dan foto wajib QC."><x-select name="project_rate_id" :options="$rateChoices" empty="Tanpa tarif" /></x-field>
+                @endif
+                @if ($workflow !== 'nro')
+                    <x-field name="external_ref" label="Nomor order ISP" optional hint="Dipakai untuk mencocokkan rekon."><x-input name="external_ref" maxlength="60" class="num" placeholder="ORD-2412-0001" /></x-field>
+                @endif
+                @if ($workflow === 'dismantle')
+                    <x-field name="scope" label="Lingkup" hint="Pelanggan: tarik ONT per WO. Jaringan: progres fisik dan opname."><x-select name="scope" :options="\App\Services\ProjectOrders::SCOPES" value="customer" /></x-field>
+                @endif
                 <x-field name="title" :label="$tickets ? 'Keluhan' : 'Pekerjaan'" class="sm:col-span-2"><x-input name="title" maxlength="160" :placeholder="$titleHint" required /></x-field>
                 @if ($tickets)
                     <x-field name="priority" label="Prioritas" hint="Batas SLA dihitung dari waktu lapor: Kritis 4 jam, Tinggi 8 jam, Sedang 24 jam, Rendah 72 jam.">
@@ -276,7 +295,22 @@
         </form>
     </dialog>
 
-@elseif ($canFieldEdit && $section === 'issues')
+@endif
+@if ($canDispatch && $section === 'orders' && $workflow !== 'nro')
+    <dialog id="import-dialog" class="box max-w-lg" aria-label="Impor {{ $noun }}" @if ($errors->has('file')) data-autoopen @endif>
+        <form method="POST" action="{{ route('project.orders.import', $project) }}" enctype="multipart/form-data" class="p-4">
+            @csrf
+            <h2 class="text-base font-bold">Impor {{ $noun }} dari Excel</h2>
+            <p class="mt-1 text-sm text-muted">Order masuk ke Inbox untuk divalidasi. Nomor order yang sudah ada dilewati. Kolom Jenis diisi kode tarif, kolom Area diisi kode area.</p>
+            <div class="mt-4"><x-field name="file" label="File Excel / CSV"><input id="file" name="file" type="file" accept=".xlsx,.xls,.csv" class="input min-w-0 py-1.5 text-sm" required></x-field></div>
+            <div class="mt-4 flex flex-wrap justify-between gap-2">
+                <a class="btn" href="{{ route('project.orders.template', $project) }}"><x-icon name="download" class="size-4" />Unduh template</a>
+                <div class="flex gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary"><x-icon name="arrow-in" class="size-4" />Impor</button></div>
+            </div>
+        </form>
+    </dialog>
+@endif
+@if ($canFieldEdit && $section === 'issues')
     <dialog id="issue-dialog" class="box max-w-xl" aria-label="Catat kendala" @if ($openForm === 'issue') data-autoopen @endif>
         <form method="POST" action="{{ route('project.issues.store', $project) }}" class="p-4">
             @csrf

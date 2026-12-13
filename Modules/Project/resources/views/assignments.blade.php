@@ -45,7 +45,7 @@
 @if ($isTeam)
     @php
         $canManageTeams = auth()->user()->can('project.plan.manage') && in_array($project->status, \App\Models\Project::OPEN, true);
-        $blankTeam = ['_method' => 'POST', 'team_id' => '', 'name' => '', 'leader_employee_id' => '', 'member_ids[]' => [], 'heading' => 'Tambah regu'];
+        $blankTeam = ['_method' => 'POST', 'team_id' => '', 'name' => '', 'leader_employee_id' => '', 'project_area_id' => '', 'member_ids[]' => [], 'heading' => 'Tambah regu'];
         $editingTeam = old('_form') === 'team' ? old('team_id') : null;
     @endphp
     <section id="regu" class="panel mt-4 scroll-mt-16">
@@ -69,12 +69,12 @@
                         <div class="flex items-start justify-between gap-2">
                             <div class="min-w-0">
                                 <h3 class="truncate font-semibold">{{ $team->name }}</h3>
-                                <p class="text-xs text-muted">Mandor: <span class="font-semibold text-ink">{{ $team->leader_name ?? 'Belum ditentukan' }}</span> · {{ $team->members->count() }} orang</p>
+                                <p class="text-xs text-muted">Mandor: <span class="font-semibold text-ink">{{ $team->leader_name ?? 'Belum ditentukan' }}</span> · {{ $team->members->count() }} orang{{ $team->area_code ? ' · Area '.$team->area_code : '' }}</p>
                             </div>
                             @if ($canManageTeams)
                                 <div class="flex shrink-0 gap-1">
                                     <button type="button" class="btn-icon" aria-label="Ubah {{ $team->name }}" data-open="team-dialog" data-action="{{ route('project.teams.update', [$project, $team->id]) }}"
-                                        data-fill="{{ json_encode(['_method' => 'PUT', 'team_id' => $team->id, 'name' => $team->name, 'leader_employee_id' => $team->leader_employee_id, 'member_ids[]' => $team->members->pluck('id')->all(), 'heading' => 'Ubah '.$team->name]) }}"><x-icon name="edit" class="size-4" /></button>
+                                        data-fill="{{ json_encode(['_method' => 'PUT', 'team_id' => $team->id, 'name' => $team->name, 'leader_employee_id' => $team->leader_employee_id, 'project_area_id' => $team->project_area_id, 'member_ids[]' => $team->members->pluck('id')->all(), 'heading' => 'Ubah '.$team->name]) }}"><x-icon name="edit" class="size-4" /></button>
                                     <form method="POST" action="{{ route('project.teams.destroy', [$project, $team->id]) }}" data-confirm="Hapus regu {{ $team->name }}? Karyawannya tetap ditugaskan ke project.">
                                         @csrf @method('DELETE')
                                         <button class="btn-icon" aria-label="Hapus {{ $team->name }}"><x-icon name="trash" class="size-4" /></button>
@@ -106,6 +106,9 @@
                 <div class="mt-4 grid gap-4 sm:grid-cols-2">
                     <x-field name="name" label="Nama regu"><x-input name="name" maxlength="100" placeholder="Regu A · Cluster Utara" required /></x-field>
                     <x-field name="leader_employee_id" label="Mandor" optional><x-select name="leader_employee_id" :options="$projectEmployees" empty="Pilih mandor" /></x-field>
+                    @if ($teamAreas ?? [])
+                        <x-field name="project_area_id" label="Area kerja" optional hint="WO di area ini disarankan ke regu ini."><x-select name="project_area_id" :options="$teamAreas" empty="Semua area" /></x-field>
+                    @endif
                     <fieldset class="sm:col-span-2">
                         <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                             <legend class="label mb-0!">Anggota</legend>

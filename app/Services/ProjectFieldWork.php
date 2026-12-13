@@ -18,9 +18,12 @@ use Illuminate\Validation\Rule;
  */
 class ProjectFieldWork
 {
-    public const ORDER_TYPES = ['install' => 'Pasang baru', 'maintenance' => 'Maintenance', 'dismantle' => 'Dismantle', 'other' => 'Lainnya'];
+    public const ORDER_TYPES = ['install' => 'Pasang baru', 'maintenance' => 'Tiket gangguan', 'preventive' => 'Preventive', 'dismantle' => 'Dismantle', 'other' => 'Lainnya'];
 
-    public const ORDER_STATUSES = ['open' => 'Terbuka', 'in_progress' => 'Dikerjakan', 'done' => 'Selesai', 'cancelled' => 'Batal'];
+    public const ORDER_STATUSES = ['inbox' => 'Inbox', 'open' => 'Terjadwal', 'in_progress' => 'Dikerjakan', 'pending' => 'Pending', 'submitted' => 'Menunggu QC', 'rejected' => 'Rework', 'done' => 'Selesai', 'cancelled' => 'Batal'];
+
+    /** Statuses of an order that is still being worked. */
+    public const ACTIVE_STATUSES = ['open', 'in_progress', 'pending', 'rejected'];
 
     public const SEVERITIES = ['low' => 'Rendah', 'medium' => 'Sedang', 'high' => 'Tinggi'];
 
@@ -113,7 +116,8 @@ class ProjectFieldWork
 
         return [
             'physical' => self::physicalProgress($items), 'items' => $items->count(),
-            'open_orders' => (int) ($orders['open'] ?? 0) + (int) ($orders['in_progress'] ?? 0), 'done_orders' => (int) ($orders['done'] ?? 0),
+            'open_orders' => (int) collect(self::ACTIVE_STATUSES)->sum(fn (string $status) => (int) ($orders[$status] ?? 0)), 'done_orders' => (int) ($orders['done'] ?? 0),
+            'inbox_orders' => (int) ($orders['inbox'] ?? 0), 'qc_orders' => (int) ($orders['submitted'] ?? 0),
             'open_issues' => (int) $issues->sum(), 'high_issues' => (int) ($issues['high'] ?? 0),
             'today_reports' => DB::table('project_daily_reports')->where('project_id', $project->id)->where('report_date', today()->toDateString())->count(),
             'overdue_orders' => $this->overdue(DB::table('project_field_orders')->where('project_id', $project->id))->count(),
@@ -132,7 +136,7 @@ class ProjectFieldWork
     {
         $column = fn (string $name) => $alias !== '' ? $alias.'.'.$name : $name;
 
-        return $query->whereIn($column('status'), ['open', 'in_progress'])->where(fn ($late) => $late
+        return $query->whereIn($column('status'), self::ACTIVE_STATUSES)->where(fn ($late) => $late
             ->where(fn ($sla) => $sla->whereNotNull($column('due_at'))->where($column('due_at'), '<', now()->toDateTimeString()))
             ->orWhere(fn ($plan) => $plan->whereNull($column('due_at'))->where($column('scheduled_on'), '<', today()->toDateString())));
     }
@@ -178,7 +182,9 @@ class ProjectFieldWork
                 ->mapWithKeys(fn (object $area) => [$area->id => $area->code.' · '.$area->name])->all(),
             'teamChoices' => $hris ? DB::table('project_teams')->where('project_id', $project->id)->orderBy('name')->pluck('name', 'id')->all() : [],
             'employeeChoices' => $hris ? $project->employees()->where('employment_status', 'active')->orderBy('full_name')->pluck('full_name', 'employees.id')->all() : [],
-            'orderChoices' => DB::table('project_field_orders')->where('project_id', $project->id)->whereIn('status', ['open', 'in_progress'])
+            'rateChoices' => DB::table('project_rates')->where('project_id', $project->id)->where('is_active', true)->orderBy('code')->get(['id', 'code', 'name'])
+                ->mapWithKeys(fn (object $rate) => [$rate->id => $rate->code.' · '.$rate->name])->all(),
+            'orderChoices' => DB::table('project_field_orders')->where('project_id', $project->id)->whereIn('status', self::ACTIVE_STATUSES)
                 ->orderBy('number')->get(['id', 'number', 'title'])->mapWithKeys(fn (object $order) => [$order->id => $order->number.' · '.$order->title])->all(),
         ];
 
@@ -190,11 +196,12 @@ class ProjectFieldWork
                 ->when($filters['type'] ?? null, fn ($query, $type) => $query->where('o.type', $type))
                 ->when($filters['overdue'] ?? false, fn ($query) => $this->overdue($query, 'o'))
                 ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(fn ($match) => $match->where('o.number', 'like', '%'.$term.'%')
-                    ->orWhere('o.title', 'like', '%'.$term.'%')->orWhere('o.customer', 'like', '%'.$term.'%')->orWhere('o.service_id', 'like', '%'.$term.'%')))
-                ->orderByRaw("CASE o.status WHEN 'in_progress' THEN 0 WHEN 'open' THEN 1 WHEN 'done' THEN 2 ELSE 3 END")
+                    ->orWhere('o.title', 'like', '%'.$term.'%')->orWhere('o.customer', 'like', '%'.$term.'%')->orWhere('o.service_id', 'like', '%'.$term.'%')->orWhere('o.external_ref', 'like', '%'.$term.'%')))
+                ->orderByRaw("CASE o.status WHEN 'rejected' THEN 0 WHEN 'submitted' THEN 1 WHEN 'inbox' THEN 2 WHEN 'in_progress' THEN 3 WHEN 'open' THEN 4 WHEN 'pending' THEN 5 WHEN 'done' THEN 6 ELSE 7 END")
                 ->orderByRaw("CASE o.priority WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END")->orderByRaw('o.due_at IS NULL')->orderBy('o.due_at')
                 ->orderByDesc('o.scheduled_on')->orderByDesc('o.id')
-                ->select('o.*', 'a.code as area_code', 't.name as team_name', 'e.full_name as technician_name')->paginate(20)->withQueryString()],
+                ->leftJoin('project_rates as r', 'r.id', '=', 'o.project_rate_id')
+                ->select('o.*', 'a.code as area_code', 't.name as team_name', 'e.full_name as technician_name', 'r.code as rate_code')->paginate(20)->withQueryString()],
             'issues' => ['issues' => DB::table('project_issues as i')->leftJoin('project_areas as a', 'a.id', '=', 'i.project_area_id')
                 ->leftJoin('users as u', 'u.id', '=', 'i.reported_by')->where('i.project_id', $project->id)
                 ->orderByRaw("i.status = 'resolved'")->orderByRaw("CASE i.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END")->orderByDesc('i.reported_on')

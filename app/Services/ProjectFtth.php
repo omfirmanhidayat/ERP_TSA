@@ -108,7 +108,7 @@ class ProjectFtth
 
             return [
                 'label' => $label,
-                'open' => (int) $ofType->whereIn('status', ['open', 'in_progress'])->sum('total'),
+                'open' => (int) $ofType->whereIn('status', ProjectFieldWork::ACTIVE_STATUSES)->sum('total'),
                 'done' => (int) $ofType->where('status', 'done')->sum('total'),
                 'cancelled' => (int) $ofType->where('status', 'cancelled')->sum('total'),
                 'this_month' => (int) $ofType->sum('this_month'),

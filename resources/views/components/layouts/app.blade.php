@@ -153,12 +153,15 @@
     if ($module === 'project') {
         $menu = [
             '' => [
-                ['Overview', 'home', route('project.index'), $is('project.index'), true],
+                ['Overview', 'home', route('project.index'), $is('project.index'), $user->can('project.view')],
+            ],
+            'Lapangan' => [
+                ['WO Saya', 'inbox', route('project.my-orders'), $is('project.my-orders') || (request()->routeIs('project.orders.show') && request()->boolean('mine')), $user->can('project.orders.work')],
             ],
             'Manajemen project' => [
-                ['Daftar Project', 'list', route('project.projects'), $is('project.projects', 'project.show', 'project.edit', 'project.create', 'project.milestones.edit'), true],
+                ['Daftar Project', 'list', route('project.projects'), $is('project.projects', 'project.show', 'project.edit', 'project.create', 'project.milestones.edit') || (request()->routeIs('project.orders.show') && ! request()->boolean('mine')), $user->can('project.view')],
                 ['RAB', 'wallet', route('project.rab.index'), $is('project.rab.*'), $user->can('accounting.view') && $user->can('project.amounts.view') && app(App\Services\ModuleConnections::class)->linked('accounting', 'project')],
-                ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), true],
+                ['Alur proses', 'flow', route('project.guide'), $is('project.guide'), $user->can('project.view')],
             ],
             'Pengaturan' => [
                 ['Client, Jenis & Template', 'sliders', route('project.settings'), $is('project.settings*'), $user->can('project.settings.manage')],
@@ -234,6 +237,9 @@
         if (! isset($modules[$installedModule['alias']]) && Route::has($installedModule['alias'].'.index')) {
             $modules[$installedModule['alias']] = [$installedModule['label'], route($installedModule['alias'].'.index'), ! $installedModule['permission'] || $user->can($installedModule['permission'])];
         }
+    }
+    if (isset($modules['project']) && ! $modules['project'][2] && $user->can('project.orders.work')) {
+        $modules['project'] = [$modules['project'][0], route('project.my-orders'), true];
     }
     $modules['superuser'] = ['Portal superuser', $user->can('superuser') ? route('superuser.index') : route('access.index'), $user->canAny(['superuser', 'access.manage'])];
     $modules = array_filter($modules, fn ($entry, $key) => $entry[2] && $installed->isActive($key), ARRAY_FILTER_USE_BOTH);
