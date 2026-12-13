@@ -70,8 +70,10 @@ class ProjectFieldWork
             ->get()->keyBy('project_work_item_id');
 
         return DB::table('project_work_items as w')->leftJoin('project_areas as a', 'a.id', '=', 'w.project_area_id')
-            ->where('w.project_id', $project->id)->orderByRaw('a.code IS NULL')->orderBy('a.code')->orderBy('w.id')
-            ->get(['w.*', 'a.code as area_code', 'a.name as area_name'])
+            ->leftJoin('project_type_components as c', 'c.id', '=', 'w.project_type_component_id')
+            ->where('w.project_id', $project->id)->orderByRaw('a.code IS NULL')->orderBy('a.code')
+            ->orderByRaw('c.sort_order IS NULL')->orderBy('c.sort_order')->orderBy('w.id')
+            ->get(['w.*', 'a.code as area_code', 'a.name as area_name', 'c.group as component_group'])
             ->each(function (object $item) use ($done) {
                 $row = $done->get($item->id);
                 $item->done_milli = (int) ($row->total ?? 0);
@@ -152,6 +154,7 @@ class ProjectFieldWork
 
         return [
             'workItems' => $items, 'areas' => $areas, 'physical' => self::physicalProgress($items),
+            'components' => app(ProjectComponents::class)->forProject($project),
             'areaChoices' => $areas->mapWithKeys(fn (object $area) => [$area->id => $area->code.' · '.$area->name])->all(),
         ];
     }

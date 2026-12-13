@@ -4,6 +4,7 @@
     $canPlan = auth()->user()->can('project.plan.manage');
     $qty = fn ($milli) => ProjectFieldWork::quantity($milli);
     $openForm = $errors->any() ? old('_form') : null;
+    $componentGroups = $components->groupBy('group');
     $blankArea = ['_method' => 'POST', 'area_id' => '', 'code' => '', 'name' => '', 'notes' => '', 'heading' => 'Tambah area / cluster'];
     $blankItem = ['_method' => 'POST', 'item_id' => '', 'project_area_id' => '', 'name' => '', 'unit' => '', 'target' => '', 'production_target' => '', 'production_period' => 'day', 'heading' => 'Tambah pekerjaan'];
     $grouped = $workItems->groupBy(fn ($item) => $item->project_area_id ?? 0);
@@ -19,6 +20,7 @@
 
 @error('area')<p role="alert" class="panel mb-3 p-3 text-sm text-danger">{{ $message }}</p>@enderror
 @error('item')<p role="alert" class="panel mb-3 p-3 text-sm text-danger">{{ $message }}</p>@enderror
+@error('targets')<p role="alert" class="panel mb-3 p-3 text-sm text-danger">{{ $message }}</p>@enderror
 
 <section class="panel mb-4">
     <div class="panel-head">
@@ -61,6 +63,9 @@
             @can('project.field.manage')
                 <a class="btn" href="{{ route('project.show', [$project, 'tab' => 'field']) }}"><x-icon name="flow" class="size-4" />Lapor progres</a>
             @endcan
+            @if ($canPlan && $components->isNotEmpty())
+                <button type="button" class="btn" data-open="components-dialog"><x-icon name="list" class="size-4" />Ambil dari komponen</button>
+            @endif
             @if ($canPlan)
                 <button type="button" class="btn btn-primary" data-open="item-dialog" data-action="{{ route('project.work-items.store', $project) }}" data-fill="{{ json_encode($blankItem) }}"><x-icon name="plus" class="size-4" />Tambah pekerjaan</button>
             @endif
@@ -73,7 +78,7 @@
                 <tr class="bg-mist/50"><th colspan="{{ $canPlan ? 6 : 5 }}" class="text-left text-xs font-semibold text-muted">{{ $areaId ? $rows->first()->area_code.' · '.$rows->first()->area_name : 'Tanpa area' }}</th></tr>
                 @foreach ($rows as $item)
                     <tr>
-                        <td class="font-semibold">{{ $item->name }}</td>
+                        <td><span class="font-semibold">{{ $item->name }}</span>@if ($item->component_group)<span class="block text-xs text-muted">{{ $item->component_group }}</span>@endif</td>
                         <td class="num text-right whitespace-nowrap">{{ $qty($item->target_milli) }} {{ $item->unit }}</td>
                         <td class="num text-right whitespace-nowrap">{{ $qty($item->done_milli) }} {{ $item->unit }}</td>
                         <td>
@@ -107,7 +112,7 @@
                 @endforeach
             </tbody>
         @empty
-            <tbody><tr><td colspan="{{ $canPlan ? 6 : 5 }}" class="py-8! text-center text-muted">Belum ada pekerjaan. Tambahkan pekerjaan seperti tarik kabel (meter), tanam tiang (batang), atau pasang ODP (unit) beserta volume targetnya.</td></tr></tbody>
+            <tbody><tr><td colspan="{{ $canPlan ? 6 : 5 }}" class="py-8! text-center text-muted">Belum ada pekerjaan. {{ $components->isNotEmpty() ? 'Ambil dari komponen jenis project ini, atau tambahkan' : 'Tambahkan' }} pekerjaan seperti tarik kabel (meter), tanam tiang (batang), atau pasang ODP (unit) beserta volume targetnya.</td></tr></tbody>
         @endforelse
     </table></div>
 </section>
@@ -149,4 +154,44 @@
             <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary"><x-icon name="check" class="size-4" />Simpan pekerjaan</button></div>
         </form>
     </dialog>
+
+    @if ($components->isNotEmpty())
+        <dialog id="components-dialog" class="box max-w-2xl" aria-label="Ambil dari komponen" @if ($openForm === 'components') data-autoopen @endif>
+            <form method="POST" action="{{ route('project.work-items.components', $project) }}" class="p-4">
+                @csrf
+                <input type="hidden" name="_form" value="components">
+                <h2 class="text-base font-bold">Ambil dari komponen {{ $project->projectType?->name }}</h2>
+                <p class="mt-1 text-sm text-muted">Isi volume target komponen yang dikerjakan di project ini. Komponen yang dikosongkan tidak ditambahkan. Ubah daftar komponennya di Pengaturan Project.</p>
+                @if ($areaChoices !== [])
+                    <x-field name="component_area_id" label="Untuk area / cluster" optional class="mt-4"><x-select name="component_area_id" :options="$areaChoices" empty="Tanpa area" /></x-field>
+                @endif
+                <div class="table-wrap mt-4 max-h-[55vh] overflow-y-auto"><table class="table">
+                    <thead><tr><th>Komponen</th><th class="w-40 text-right">Volume target</th></tr></thead>
+                    @foreach ($componentGroups as $group => $rows)
+                        <tbody>
+                            <tr class="bg-mist/50"><th colspan="2" class="text-left text-xs font-semibold text-muted">{{ $group }}</th></tr>
+                            @foreach ($rows as $component)
+                                <tr>
+                                    <td>
+                                        <label for="target-{{ $component->id }}" class="font-semibold">{{ $component->name }}</label>
+                                        @if ($component->areas !== [])
+                                            <span class="block text-xs text-muted">Sudah ada di {{ collect($component->areas)->map(fn ($area) => $area ? \Illuminate\Support\Str::before($areaChoices[$area] ?? '', ' · ') : 'Tanpa area')->implode(', ') }}</span>
+                                        @endif
+                                        @error('targets.'.$component->id)<span class="block text-xs text-danger">{{ $message }}</span>@enderror
+                                    </td>
+                                    <td>
+                                        <div class="flex items-center justify-end gap-1.5">
+                                            <input id="target-{{ $component->id }}" name="targets[{{ $component->id }}]" value="{{ old('targets.'.$component->id) }}" inputmode="decimal" maxlength="20" class="input num w-24 text-right" @error('targets.'.$component->id) aria-invalid="true" @enderror>
+                                            <span class="w-14 text-xs text-muted">{{ $component->unit }}</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    @endforeach
+                </table></div>
+                <div class="mt-4 flex justify-end gap-2"><button type="button" class="btn" data-close>Batal</button><button class="btn btn-primary"><x-icon name="plus" class="size-4" />Tambahkan ke daftar pekerjaan</button></div>
+            </form>
+        </dialog>
+    @endif
 @endif

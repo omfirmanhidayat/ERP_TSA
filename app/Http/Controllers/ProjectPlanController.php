@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Project;
+use App\Services\ProjectComponents;
 use App\Services\ProjectFieldWork;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,42 @@ class ProjectPlanController extends Controller
         DB::table('project_work_items')->insert($this->validatedItem($request, $project) + ['project_id' => $project->id, 'created_at' => now(), 'updated_at' => now()]);
 
         return $this->back($project, 'Pekerjaan ditambahkan.');
+    }
+
+    /** Turns the type's work components that were given a target into work items of one area, or of none. */
+    public function storeComponents(Request $request, Project $project, ProjectComponents $components): RedirectResponse
+    {
+        $data = $request->validate([
+            'component_area_id' => ['nullable', 'integer', Rule::exists('project_areas', 'id')->where('project_id', $project->id)],
+            'targets' => ['required', 'array', 'max:'.ProjectComponents::MAX_ROWS],
+            'targets.*' => ['nullable', 'string', 'max:20'],
+        ], [], ['component_area_id' => 'Area', 'targets' => 'Volume target']);
+
+        $targets = [];
+        $invalid = [];
+        foreach ($data['targets'] as $componentId => $value) {
+            if ($value === null || trim($value) === '') {
+                continue;
+            }
+            $milli = ProjectFieldWork::milli($value);
+            if ($milli) {
+                $targets[(int) $componentId] = $milli;
+            } else {
+                $invalid['targets.'.$componentId] = 'Isi volume target dengan angka lebih dari 0, maksimal tiga desimal.';
+            }
+        }
+        if ($invalid !== []) {
+            throw ValidationException::withMessages($invalid);
+        }
+        if ($targets === []) {
+            throw ValidationException::withMessages(['targets' => 'Isi volume target minimal satu komponen.']);
+        }
+
+        $added = $components->apply($project, $targets, $data['component_area_id'] ?? null);
+
+        return $this->back($project, $added
+            ? $added.' komponen ditambahkan ke daftar pekerjaan.'
+            : 'Tidak ada pekerjaan baru: komponen yang diisi sudah ada di area tersebut.');
     }
 
     public function updateItem(Request $request, Project $project, int $item): RedirectResponse

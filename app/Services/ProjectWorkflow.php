@@ -58,7 +58,7 @@ final class ProjectWorkflow
         'maintenance' => [
             'overview' => ['Ringkasan', ['overview']],
             'contract' => ['Kontrak & SLA', ['contract']],
-            'tickets' => ['Tiket & Penanganan', ['field', 'calendar', 'timeline']],
+            'tickets' => ['Tiket & Penanganan', ['field', 'work', 'calendar', 'timeline']],
             'resources' => ['Tim & Material', ['employees', 'assets', 'inventory', 'ftth']],
             'quality' => ['Verifikasi & BA', ['quality']],
             'money' => ['Biaya & Tagihan', ['funds', 'finance']],
@@ -78,8 +78,9 @@ final class ProjectWorkflow
 
     /** @var array<string, array<string, string>> */
     private const TAB_LABELS = [
-        'ikr' => ['field' => 'Order Pelanggan', 'work' => 'Target & BOQ', 'quality' => 'QC, Rekon & BA'],
-        'maintenance' => ['field' => 'Tiket', 'quality' => 'Verifikasi & BA'],
+        'nro' => ['work' => 'Komponen & BOQ'],
+        'ikr' => ['field' => 'Order Pelanggan', 'work' => 'Komponen & Target', 'quality' => 'QC, Rekon & BA'],
+        'maintenance' => ['field' => 'Tiket', 'work' => 'Komponen & Target', 'quality' => 'Verifikasi & BA'],
         'dismantle' => ['work' => 'Daftar Bongkar', 'field' => 'Pembongkaran', 'inventory' => 'Material Kembali', 'quality' => 'BA Dismantle'],
     ];
 

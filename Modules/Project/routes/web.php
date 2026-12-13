@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ProjectComponentController;
 use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
 use App\Http\Controllers\ProjectDocumentController;
@@ -36,6 +37,13 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
         Route::get('/settings/types/{type}/template', [ProjectSettingsController::class, 'template'])->whereNumber('type')->name('settings.template');
         Route::post('/settings/types/{type}/template', [ProjectSettingsController::class, 'storeTemplate'])->whereNumber('type')->name('settings.template.store');
         Route::delete('/settings/types/{type}/template/{row}', [ProjectSettingsController::class, 'destroyTemplate'])->whereNumber(['type', 'row'])->name('settings.template.destroy');
+        Route::controller(ProjectComponentController::class)->group(function () {
+            Route::get('/settings/types/{type}/components', 'index')->whereNumber('type')->name('settings.components');
+            Route::post('/settings/types/{type}/components', 'store')->whereNumber('type')->name('settings.components.store');
+            Route::post('/settings/types/{type}/components/defaults', 'defaults')->whereNumber('type')->name('settings.components.defaults');
+            Route::put('/settings/types/{type}/components/{component}', 'update')->whereNumber(['type', 'component'])->name('settings.components.update');
+            Route::delete('/settings/types/{type}/components/{component}', 'destroy')->whereNumber(['type', 'component'])->name('settings.components.destroy');
+        });
     });
 
     Route::middleware('can:project.manage')->group(function () {
@@ -56,6 +64,7 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
             Route::put('/{project}/areas/{area}', 'updateArea')->whereNumber(['project', 'area'])->name('areas.update');
             Route::delete('/{project}/areas/{area}', 'destroyArea')->whereNumber(['project', 'area'])->name('areas.destroy');
             Route::post('/{project}/work-items', 'storeItem')->whereNumber('project')->name('work-items.store');
+            Route::post('/{project}/work-items/components', 'storeComponents')->whereNumber('project')->name('work-items.components');
             Route::put('/{project}/work-items/{item}', 'updateItem')->whereNumber(['project', 'item'])->name('work-items.update');
             Route::delete('/{project}/work-items/{item}', 'destroyItem')->whereNumber(['project', 'item'])->name('work-items.destroy');
         });

@@ -27,7 +27,7 @@
                 [
                     'lane' => 'project',
                     'title' => 'Siapkan master data',
-                    'text' => 'Lengkapi Client, Jenis Project beserta alurnya (NRO, IKR, Maintenance, Dismantle), tanda FTTH, template jadwal, dan checklist QC.',
+                    'text' => 'Lengkapi Client, Jenis Project beserta alurnya (NRO, IKR, Maintenance, Dismantle), komponen pekerjaan, tanda FTTH, template jadwal, dan checklist QC.',
                     'link' => $link($canProjectManage, 'Pengaturan Project', 'project.settings'),
                 ],
                 [
@@ -45,7 +45,7 @@
                 [
                     'lane' => 'project',
                     'title' => '2 · Perencanaan',
-                    'text' => 'Susun milestone dan timeline, area atau cluster, pekerjaan dengan volume target, serta RAB.',
+                    'text' => 'Susun milestone dan timeline, area atau cluster, ambil komponen pekerjaan dan isi volume targetnya, serta RAB.',
                     'link' => ['Alur perencanaan', route('project.guide', ['p' => 'planning'])],
                 ],
                 [
@@ -352,7 +352,30 @@
 
     $guide = fn (string $workflow, string $process) => route('project.guide', ['w' => $workflow, 'p' => $process]);
     $step = fn (string $lane, string $title, string $text, ?array $link = null) => ['lane' => $lane, 'title' => $title, 'text' => $text, 'link' => $link];
-    $setup = fn (string $label) => $step('project', 'Siapkan master data', 'Buat Jenis Project dengan alur '.$label.', lalu Client, template jadwal, dan checklist QC.', $link($canProjectManage, 'Pengaturan Project', 'project.settings'));
+    $setup = fn (string $label) => $step('project', 'Siapkan master data', 'Buat Jenis Project dengan alur '.$label.', periksa komponen pekerjaan dan template jadwalnya, lalu Client dan checklist QC.', $link($canProjectManage, 'Pengaturan Project', 'project.settings'));
+    $componentsFlow = function (string $workflow) use ($step) {
+        $phases = \App\Services\ProjectComponents::DEFAULTS[$workflow];
+        $lanes = collect(array_keys($phases))->mapWithKeys(fn (string $phase, int $index) => ['phase'.$index => $phase])->all();
+        $steps = [];
+        foreach (array_values($phases) as $index => $components) {
+            foreach ($components as [$name, $unit, $daily]) {
+                $steps[] = $step('phase'.$index, $name, 'Satuan '.$unit.($daily ? ' · target produksi '.$daily.' '.$unit.' per hari' : ' · tanpa target harian'));
+            }
+        }
+        $tab = \App\Services\ProjectWorkflow::tabLabel($workflow, 'work', 'Pekerjaan');
+
+        return [
+            'title' => 'Komponen Pekerjaan',
+            'summary' => 'Rincian pekerjaan standar '.\App\Services\ProjectWorkflow::TYPES[$workflow].' per tahap. Tiap project mengambil komponen yang dikerjakannya lalu mengisi volume targetnya.',
+            'lanes' => $lanes,
+            'steps' => $steps,
+            'notes' => [
+                'Komponen ini bawaan untuk Jenis Project baru. Hapus yang tidak dikerjakan atau tambah komponen sendiri di Pengaturan Project, kolom Komponen pekerjaan pada Jenis Project.',
+                'Di project, buka tab '.$tab.' lalu pilih Ambil dari komponen dan isi volume target per area. Progres harian dilaporkan per komponen.',
+                'Mengubah atau menghapus komponen tidak mengubah daftar pekerjaan project yang sudah dibuat.',
+            ],
+        ];
+    };
     $register = fn (string $text) => $step('project', 'Daftarkan project', $text, $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')]);
     $roles = [
         'title' => 'Role & Akses',
@@ -373,7 +396,7 @@
     ];
 
     $flows = [
-        'nro' => $processes + ['roles' => $roles],
+        'nro' => array_slice($processes, 0, 1, true) + ['components' => $componentsFlow('nro')] + $processes + ['roles' => $roles],
         'ikr' => [
             'overview' => [
                 'title' => 'Tahapan Project',
@@ -395,6 +418,7 @@
                     'Order selesai ikut dihitung untuk Bonus WO di Payroll HRIS.',
                 ],
             ],
+            'components' => $componentsFlow('ikr'),
             'orders' => [
                 'title' => 'Order Pasang Baru',
                 'summary' => 'Satu order adalah satu pelanggan, dari diterima sampai aktif dan direkon.',
@@ -434,6 +458,7 @@
                     'Isi penyebab dan tindakan saat menutup tiket agar gangguan berulang bisa dianalisis.',
                 ],
             ],
+            'components' => $componentsFlow('maintenance'),
             'tickets' => [
                 'title' => 'Tiket Gangguan',
                 'summary' => 'Dari laporan pelanggan atau NOC sampai tiket ditutup dan diverifikasi.',
@@ -460,7 +485,7 @@
                     $setup('Dismantle'),
                     $register('Satu project per paket bongkar, misalnya Dismantle Kabel Udara Ruas A.'),
                     $step('project', '1 · Kontrak & Izin', 'Catat kontrak atau SPK bongkar dan unggah izin di dokumen kategori Perizinan.', ['Alur kontrak', $guide('dismantle', 'contract')]),
-                    $step('project', '2 · Survei & Daftar Bongkar', 'Survei lokasi, buat area, dan susun daftar yang dibongkar dengan volume (meter kabel, unit tiang, ODP).'),
+                    $step('project', '2 · Survei & Daftar Bongkar', 'Survei lokasi, buat area, lalu ambil komponen bongkar dan isi volumenya (meter kabel, batang tiang, unit ODP).'),
                     $step('operations', '3 · Pembongkaran', 'Jalankan WO bongkar per lokasi dan lapor volume terbongkar setiap hari.'),
                     $step('operations', '4 · Pengembalian Material', 'Gudang mencatat material bongkaran sebagai Retur dari Lapangan ke project ini.', ['Alur pengembalian', $guide('dismantle', 'recovery')]),
                     $step('project', '5 · BA Dismantle', 'Periksa lokasi bersih dengan checklist, lalu cetak BA dismantle.'),
@@ -468,6 +493,7 @@
                 ],
                 'notes' => ['Progres dismantle dihitung dari volume terbongkar terhadap daftar bongkar di tab Daftar Bongkar.'],
             ],
+            'components' => $componentsFlow('dismantle'),
             'recovery' => [
                 'title' => 'Pengembalian Material',
                 'summary' => 'Material hasil bongkar kembali ke gudang dan tercatat per project, tanpa dicatat dua kali.',

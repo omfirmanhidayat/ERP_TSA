@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\ProjectType;
 use App\Models\User;
+use App\Services\ProjectComponents;
 use App\Services\ProjectTemplates;
 use App\Services\ProjectWorkflow;
 use Carbon\CarbonImmutable;
@@ -26,6 +27,11 @@ class ProjectWorkflowDemoSeeder extends Seeder
     private const CUSTOMERS = ['Andi Saputra', 'Siti Rahma', 'Budi Hartono', 'Dewi Lestari', 'Rizky Pratama', 'Nur Aini', 'Agus Setiawan', 'Maya Sari',
         'Hendra Gunawan', 'Lina Marlina', 'Fajar Nugraha', 'Rina Wulandari', 'Dedi Kurnia', 'Yuni Kartika', 'Arif Hidayat', 'Wulan Sari'];
 
+    /** Work items of earlier demo data renamed to the component that replaced them. */
+    private const LEGACY = ['Pasang baru pelanggan (SSL)' => 'Uji redaman & aktivasi layanan', 'Penanganan tiket gangguan' => 'Penanganan gangguan pelanggan'];
+
+    private ProjectComponents $components;
+
     private int $user = 0;
 
     private CarbonImmutable $today;
@@ -33,8 +39,9 @@ class ProjectWorkflowDemoSeeder extends Seeder
     /** @var list<int> */
     private array $employees = [];
 
-    public function run(ProjectTemplates $templates): void
+    public function run(ProjectTemplates $templates, ProjectComponents $components): void
     {
+        $this->components = $components;
         $this->today = CarbonImmutable::today();
         $this->user = (int) User::role('Super Admin')->orderBy('id')->value('id');
         $this->employees = DB::table('employees')->where('employment_status', 'active')->orderBy('id')->limit(40)->pluck('id')->all();
@@ -52,7 +59,12 @@ class ProjectWorkflowDemoSeeder extends Seeder
 
         foreach ($plan as $number => [$client, $type, $workflow]) {
             $code = 'DMY-'.$client->code.'-'.$type->code;
-            if (Project::where('code', $code)->exists()) {
+            $existing = Project::where('code', $code)->first();
+            if ($existing) {
+                if ($existing->is_demo) {
+                    DB::transaction(fn () => $this->syncWork($existing, $type, $workflow));
+                }
+
                 continue;
             }
             DB::transaction(fn () => $this->project($templates, $client, $type, $workflow, $code, self::PLACES[$number % count(self::PLACES)], $number));
@@ -77,6 +89,7 @@ class ProjectWorkflowDemoSeeder extends Seeder
         $id = $project->id;
         $stamp = ['created_at' => now(), 'updated_at' => now()];
 
+        $this->components->addDefaultSchedule($type->id, $workflow);
         if ($templates->apply($project) === 0) {
             foreach ([['Kick off & survei', 0, 'milestone'], ['Mobilisasi tim', 7, 'task'], ['Evaluasi bulanan', 35, 'milestone'], ['Serah terima', 170, 'milestone']] as [$label, $day, $kind]) {
                 DB::table('project_milestones')->insert(['project_id' => $id, 'name' => $label, 'kind' => $kind, 'starts_on' => $kind === 'task' ? $starts->addDays($day) : null,
@@ -112,42 +125,12 @@ class ProjectWorkflowDemoSeeder extends Seeder
             $teams[] = [$teamId, $members];
         }
 
-        $items = match ($workflow) {
-            'nro' => collect($areas)->flatMap(fn (int $area) => [
-                [$area, 'Tarik kabel feeder', 'm', 1800, 150], [$area, 'Pasang ODP', 'unit', 16, 2], [$area, 'Tanam tiang', 'unit', 45, 5],
-            ])->all(),
-            'ikr' => [[null, 'Pasang baru pelanggan (SSL)', 'SSL', 300, 6]],
-            default => [[null, 'Penanganan tiket gangguan', 'tiket', 240, 4]],
-        };
-        $itemIds = [];
-        foreach ($items as [$area, $label, $unit, $target, $daily]) {
-            $itemIds[] = [DB::table('project_work_items')->insertGetId(['project_id' => $id, 'project_area_id' => $area, 'name' => $label, 'unit' => $unit,
-                'target_milli' => $target * 1000, 'production_target_milli' => $daily * 1000, 'production_period' => 'day'] + $stamp), $daily];
-        }
-
         $orders = match ($workflow) {
             'ikr' => $this->ikrOrders($id, $areas, $teams),
             'maintenance' => $this->tickets($id, $areas, $teams),
             default => $this->nroOrders($id, $areas, $teams),
         };
-
-        for ($day = 20; $day >= 1; $day--) {
-            $date = $this->today->subDays($day);
-            if ($date->isSunday()) {
-                continue;
-            }
-            foreach ($workflow === 'nro' ? $itemIds : array_slice($itemIds, 0, 1) as $index => [$item, $daily]) {
-                if ($workflow === 'nro' && ($day + $index) % 3 === 0) {
-                    continue;
-                }
-                [$teamId] = $teams[$index % max(1, count($teams))] ?? [null];
-                $volume = $workflow === 'nro' ? (int) round($daily * mt_rand(70, 130) / 100) : mt_rand(max(1, $daily - 3), $daily + 2);
-                DB::table('project_daily_reports')->insert(['project_id' => $id, 'report_date' => $date, 'project_work_item_id' => $item, 'project_team_id' => $teamId,
-                    'project_field_order_id' => $orders[$day % max(1, count($orders))] ?? null, 'volume_milli' => $volume * 1000,
-                    'notes' => $workflow === 'nro' ? 'Progres harian regu' : ($workflow === 'ikr' ? 'Instalasi dan aktivasi pelanggan' : 'Penanganan tiket dan pengecekan redaman'),
-                    'latitude' => -6.9 + mt_rand(-3000, 3000) / 100000, 'longitude' => 107.6 + mt_rand(-3000, 3000) / 100000, 'reported_by' => $this->user] + $stamp);
-            }
-        }
+        $itemIds = $this->work($id, $type, $workflow, $areas, array_column($teams, 0), $orders);
 
         $issues = [
             'nro' => [['Izin galian belum keluar di cluster B', 'high', 'open'], ['Tiang PLN tidak bisa dipakai bersama', 'medium', 'resolved'], ['Stok kabel 24 core menipis', 'low', 'open']],
@@ -186,14 +169,97 @@ class ProjectWorkflowDemoSeeder extends Seeder
             $opname = DB::table('project_opnames')->insertGetId(['project_id' => $id, 'number' => 'OPN-0001', 'period_end' => $this->today->subDays(10)->endOfMonth()->min($this->today->subDays(3)),
                 'status' => 'approved', 'verified_by' => $this->user, 'verified_at' => now()->subDays(4), 'approved_on' => $this->today->subDays(2),
                 'client_signer' => 'Perwakilan '.$client->name, 'created_by' => $this->user] + $stamp);
-            foreach ($itemIds as [$item]) {
+            foreach ($itemIds as $item) {
                 $reported = (int) DB::table('project_daily_reports')->where('project_work_item_id', $item)->sum('volume_milli');
+                if ($reported === 0) {
+                    continue;
+                }
                 DB::table('project_opname_lines')->insert(['project_opname_id' => $opname, 'project_work_item_id' => $item, 'reported_milli' => $reported,
                     'verified_milli' => $reported, 'approved_milli' => (int) round($reported * 0.95)]);
             }
             DB::table('project_acceptances')->insert(['project_id' => $id, 'kind' => 'progress', 'number' => 'BA/'.$code.'/001', 'signed_on' => $this->today->subDays(2),
                 'project_opname_id' => $opname, 'progress_percent' => 18, 'first_party' => $client->name, 'second_party' => config('app.name'), 'created_by' => $this->user] + $stamp);
         }
+    }
+
+    /** Brings a demo project made before work components to the component breakdown of its type. */
+    private function syncWork(Project $project, ProjectType $type, string $workflow): void
+    {
+        mt_srand(crc32($project->code.'-components'));
+        $this->ensureComponents($type, $workflow);
+        $components = DB::table('project_type_components')->where('project_type_id', $type->id)->get()->keyBy('name');
+        foreach (self::LEGACY as $old => $new) {
+            $component = $components->get($new);
+            if ($component && ! DB::table('project_work_items')->where('project_id', $project->id)->where('name', $new)->exists()) {
+                DB::table('project_work_items')->where('project_id', $project->id)->where('name', $old)
+                    ->update(['name' => $new, 'unit' => $component->unit, 'project_type_component_id' => $component->id, 'updated_at' => now()]);
+            }
+        }
+        foreach ($components as $component) {
+            DB::table('project_work_items')->where('project_id', $project->id)->whereNull('project_type_component_id')->where('name', $component->name)
+                ->update(['unit' => $component->unit, 'project_type_component_id' => $component->id, 'updated_at' => now()]);
+        }
+
+        $areas = DB::table('project_areas')->where('project_id', $project->id)->orderBy('id')->pluck('id')->all();
+        $teams = DB::table('project_teams')->where('project_id', $project->id)->orderBy('id')->pluck('id')->all();
+        $orders = DB::table('project_field_orders')->where('project_id', $project->id)->orderBy('id')->pluck('id')->all();
+        $this->work($project->id, $type, $workflow, $areas, $teams, $orders);
+    }
+
+    private function ensureComponents(ProjectType $type, string $workflow): void
+    {
+        if (! DB::table('project_type_components')->where('project_type_id', $type->id)->exists()) {
+            $this->components->addDefaults($type->id, $workflow);
+        }
+    }
+
+    /**
+     * Work items for every component of the type the project does not have yet (per cluster on NRO), with three
+     * weeks of daily progress on the new ones.
+     *
+     * @param  list<int>  $areas
+     * @param  list<int>  $teams
+     * @param  list<int>  $orders
+     * @return list<int> every work item of the project
+     */
+    private function work(int $project, ProjectType $type, string $workflow, array $areas, array $teams, array $orders): array
+    {
+        $this->ensureComponents($type, $workflow);
+        $have = DB::table('project_work_items')->where('project_id', $project)->whereNotNull('project_type_component_id')
+            ->get(['project_type_component_id', 'project_area_id'])->map(fn (object $item) => $item->project_type_component_id.'-'.(int) $item->project_area_id)->all();
+        $added = [];
+        foreach ($this->components->rows($type->id) as $component) {
+            foreach ($workflow === 'nro' ? $areas : [null] as $area) {
+                if (in_array($component->id.'-'.(int) $area, $have, true)) {
+                    continue;
+                }
+                $daily = $component->production_target_milli ? intdiv($component->production_target_milli, 1000) : null;
+                $target = $daily ? $daily * ($workflow === 'nro' ? 20 : 30) : ($component->unit === 'dokumen' ? 3 : 1);
+                $added[] = [DB::table('project_work_items')->insertGetId(['project_id' => $project, 'project_area_id' => $area, 'project_type_component_id' => $component->id,
+                    'name' => $component->name, 'unit' => $component->unit, 'target_milli' => $target * 1000, 'production_target_milli' => $component->production_target_milli,
+                    'production_period' => 'day', 'created_at' => now(), 'updated_at' => now()]), $daily, $component->name];
+            }
+        }
+
+        for ($day = 20; $day >= 1; $day--) {
+            $date = $this->today->subDays($day);
+            if ($date->isSunday()) {
+                continue;
+            }
+            foreach ($added as $index => [$item, $daily, $name]) {
+                if ($daily === null ? $day !== 15 : mt_rand(0, 9) < 5) {
+                    continue;
+                }
+                $volume = $daily === null ? 1 : max(1, (int) round($daily * mt_rand(60, 120) / 100));
+                DB::table('project_daily_reports')->insert(['project_id' => $project, 'report_date' => $date, 'project_work_item_id' => $item,
+                    'project_team_id' => $teams[$index % max(1, count($teams))] ?? null, 'project_field_order_id' => $orders[($day + $index) % max(1, count($orders))] ?? null,
+                    'volume_milli' => $volume * 1000, 'notes' => 'Progres '.mb_strtolower($name),
+                    'latitude' => -6.9 + mt_rand(-3000, 3000) / 100000, 'longitude' => 107.6 + mt_rand(-3000, 3000) / 100000, 'reported_by' => $this->user,
+                    'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
+        return DB::table('project_work_items')->where('project_id', $project)->orderBy('id')->pluck('id')->all();
     }
 
     /**

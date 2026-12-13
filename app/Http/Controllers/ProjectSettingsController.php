@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\ProjectClient;
 use App\Models\ProjectType;
+use App\Services\ProjectComponents;
 use App\Services\ProjectSchedule;
 use App\Services\ProjectTemplates;
+use App\Services\ProjectWorkflow;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,14 +34,23 @@ class ProjectSettingsController extends Controller
         $templateCounts = $section === 'types'
             ? DB::table('project_type_milestones')->groupBy('project_type_id')->selectRaw('project_type_id, COUNT(*) as total')->pluck('total', 'project_type_id')
             : collect();
+        $componentCounts = $section === 'types'
+            ? DB::table('project_type_components')->groupBy('project_type_id')->selectRaw('project_type_id, COUNT(*) as total')->pluck('total', 'project_type_id')
+            : collect();
 
-        return view('project::settings', compact('section', 'label', 'records', 'record', 'templateCounts'));
+        return view('project::settings', compact('section', 'label', 'records', 'record', 'templateCounts', 'componentCounts'));
     }
 
     public function store(Request $request, string $section): RedirectResponse
     {
         [$label, $model] = self::SECTIONS[$section];
-        $model::create($this->validated($request, new $model));
+        $item = $model::create($this->validated($request, new $model));
+        if ($item instanceof ProjectType) {
+            app(ProjectComponents::class)->prepare($item);
+
+            return redirect()->route('project.settings', $section)->with('status', $label.' ditambahkan dengan komponen pekerjaan dan jadwal standar '
+                .ProjectWorkflow::TYPES[$item->category ?? ProjectWorkflow::DEFAULT].'. Sesuaikan lewat kolom Komponen pekerjaan.');
+        }
 
         return redirect()->route('project.settings', $section)->with('status', $label.' ditambahkan.');
     }

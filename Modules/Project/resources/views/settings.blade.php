@@ -29,7 +29,7 @@
         </div>
         <div class="table-wrap">
             <table class="table">
-                <thead><tr><th>{{ $label }}</th>@if ($section === 'types')<th>Alur kerja</th><th>Template jadwal</th>@endif<th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+                <thead><tr><th>{{ $label }}</th>@if ($section === 'types')<th>Alur kerja</th><th>Komponen pekerjaan</th><th>Template jadwal</th>@endif<th>Status</th><th class="text-right">Project</th><th><span class="sr-only">Aksi</span></th></tr></thead>
                 <tbody>
                     @forelse ($records as $item)
                         <tr>
@@ -41,6 +41,7 @@
                             </td>
                             @if ($section === 'types')
                                 <td>{{ \App\Services\ProjectWorkflow::TYPES[$item->category ?? 'nro'] ?? '—' }}@if ($item->is_ftth)<span class="ml-1.5 rounded-full bg-fiber-soft px-1.5 text-[11px] font-semibold text-fiber-ink">FTTH</span>@endif</td>
+                                <td><a class="link whitespace-nowrap" href="{{ route('project.settings.components', $item) }}">{{ (int) ($componentCounts[$item->id] ?? 0) }} komponen · Atur</a></td>
                                 <td><a class="link whitespace-nowrap" href="{{ route('project.settings.template', $item) }}">{{ (int) ($templateCounts[$item->id] ?? 0) }} baris · Atur</a></td>
                             @endif
                             <td><span @class(['rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap', 'bg-ok-soft text-ok' => $item->is_active, 'bg-mist text-muted' => ! $item->is_active])>{{ $item->is_active ? 'Aktif' : 'Nonaktif' }}</span></td>
@@ -57,7 +58,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="{{ $section === 'types' ? 6 : 4 }}" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
+                        <tr><td colspan="{{ $section === 'types' ? 7 : 4 }}" class="py-8! text-center text-muted">Belum ada {{ $label }}.</td></tr>
                     @endforelse
                 </tbody>
             </table>

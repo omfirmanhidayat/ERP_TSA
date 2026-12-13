@@ -108,6 +108,7 @@ class ProjectContractTeamTest extends TestCase
     {
         $this->actingAs(User::factory()->create()->assignRole('CTO'));
         $type = ProjectType::where('code', 'IKR')->firstOrFail();
+        DB::table('project_type_milestones')->where('project_type_id', $type->id)->delete();
         $this->put(route('project.settings.update', ['types', $type->id]), ['code' => 'IKR', 'name' => $type->name, 'category' => 'ikr', 'is_active' => 1])
             ->assertSessionHasNoErrors();
         $this->assertSame('ikr', $type->fresh()->category);
