@@ -50,6 +50,28 @@
     @endif
 </section>
 
+@if ($workflow !== 'nro' && isset($opsSummary))
+    @php($fieldOrders = fn (?string $status) => route('project.show', array_filter([$project, 'tab' => 'field', 'section' => 'orders', 'status' => $status])))
+    <section class="panel mb-3" aria-label="Operasional">
+        <div class="panel-head"><h2 class="panel-title">Operasional</h2><span class="text-xs text-muted">{{ \App\Services\ProjectOrders::BILLING_MODELS[$opsSummary['model']] }}</span></div>
+        <div class="grid grid-cols-2 gap-3 p-4 md:grid-cols-3 xl:grid-cols-6">
+            <x-stat label="Inbox" icon="inbox" :value="$fieldSummary['inbox_orders']" :href="$fieldOrders('inbox')" :alert="$fieldSummary['inbox_orders'] > 0">Belum divalidasi</x-stat>
+            <x-stat label="Menunggu QC" icon="eye" :value="$fieldSummary['qc_orders']" :href="$fieldOrders('submitted')" :order="1" :alert="$fieldSummary['qc_orders'] > 0">Sudah closing teknisi</x-stat>
+            <x-stat label="Rework" icon="warn" :value="$fieldSummary['rework_orders']" :href="$fieldOrders('rejected')" :order="2" :alert="$fieldSummary['rework_orders'] > 0">Ditolak QC</x-stat>
+            <x-stat label="Lewat SLA / jadwal" icon="clock" :value="$fieldSummary['overdue_orders']" :href="route('project.show', [$project, 'tab' => 'field', 'section' => 'orders', 'overdue' => 1])" :order="3" :alert="$fieldSummary['overdue_orders'] > 0">Masih dikerjakan</x-stat>
+            <x-stat label="Selesai bulan ini" icon="check" :value="$fieldSummary['done_this_month']" :href="$fieldOrders('done')" :order="4">{{ $fieldSummary['sla_met'] !== null ? 'SLA '.$fieldSummary['sla_met'].'%' : 'Lulus QC' }}</x-stat>
+            @if ($opsSummary['active'] !== null)
+                <x-stat label="Pelanggan aktif" icon="users" :value="$opsSummary['active']" :href="$page('customers')" :order="5">Snapshot terakhir</x-stat>
+            @elseif ($opsSummary['outstanding'] !== null)
+                <x-stat label="Tagihan belum lunas" icon="receipt" prefix="Rp" suffix="jt" :value="round($opsSummary['outstanding'] / 1_000_000, 1)" :href="$page('billing')" :order="5" :alert="$opsSummary['overdue'] > 0">{{ $opsSummary['overdue'] ? $opsSummary['overdue'].' lewat jatuh tempo' : 'Draf & terkirim' }}</x-stat>
+            @endif
+        </div>
+        @if ($opsSummary['recon'])
+            <p class="border-t border-line-2 px-4 py-2.5 text-sm">Rekon terakhir <a class="num link" href="{{ route('project.show', [$project, 'tab' => 'recon', 'recon' => $opsSummary['recon']->id]) }}">{{ $opsSummary['recon']->number }}</a> sampai {{ \Carbon\CarbonImmutable::parse($opsSummary['recon']->period_end)->translatedFormat('j M Y') }} · {{ $opsSummary['recon']->status === 'agreed' ? 'disepakati' : 'draf' }}. Order lulus QC belum direkon: <b class="num">{{ $opsSummary['unreconciled'] }}</b>.</p>
+        @endif
+    </section>
+@endif
+
 <div class="mb-3 grid grid-cols-1 gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
     <section class="panel min-w-0">
         <div class="panel-head"><h2 class="panel-title">Profil Project</h2><x-icon name="flow" class="size-4 text-fiber" /></div>

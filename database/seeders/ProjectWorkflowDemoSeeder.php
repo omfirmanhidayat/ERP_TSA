@@ -2,11 +2,15 @@
 
 namespace Database\Seeders;
 
+use App\Http\Controllers\ProjectRateController;
 use App\Models\Project;
 use App\Models\ProjectClient;
 use App\Models\ProjectType;
 use App\Models\User;
+use App\Services\ProjectClosing;
 use App\Services\ProjectComponents;
+use App\Services\ProjectFieldWork;
+use App\Services\ProjectOrders;
 use App\Services\ProjectTemplates;
 use App\Services\ProjectWorkflow;
 use Carbon\CarbonImmutable;
@@ -180,6 +184,7 @@ class ProjectWorkflowDemoSeeder extends Seeder
             DB::table('project_acceptances')->insert(['project_id' => $id, 'kind' => 'progress', 'number' => 'BA/'.$code.'/001', 'signed_on' => $this->today->subDays(2),
                 'project_opname_id' => $opname, 'progress_percent' => 18, 'first_party' => $client->name, 'second_party' => config('app.name'), 'created_by' => $this->user] + $stamp);
         }
+        $this->operations($project, $workflow);
     }
 
     /** Brings a demo project made before work components to the component breakdown of its type. */
@@ -204,6 +209,7 @@ class ProjectWorkflowDemoSeeder extends Seeder
         $teams = DB::table('project_teams')->where('project_id', $project->id)->orderBy('id')->pluck('id')->all();
         $orders = DB::table('project_field_orders')->where('project_id', $project->id)->orderBy('id')->pluck('id')->all();
         $this->work($project->id, $type, $workflow, $areas, $teams, $orders);
+        $this->operations($project, $workflow);
     }
 
     private function ensureComponents(ProjectType $type, string $workflow): void
@@ -354,5 +360,146 @@ class ProjectWorkflowDemoSeeder extends Seeder
             'completed_at' => $done ? $scheduled->addDay()->min($this->today)->setTime(15, 0)->toDateTimeString() : null,
             'created_by' => $this->user, 'created_at' => now(), 'updated_at' => now(),
         ], $extra));
+    }
+
+    /**
+     * Rate card, billing model, order history, active customers, preventive visits, and last month's
+     * reconciliation with its invoice, so the operations tabs of a demo project have something to show.
+     * Each part is added only when the project has none yet.
+     */
+    private function operations(Project $project, string $workflow): void
+    {
+        if ($workflow === 'nro') {
+            return;
+        }
+        $closing = app(ProjectClosing::class);
+        $orders = app(ProjectOrders::class);
+        $flat = $project->billing_model === 'flat_active' || (! $project->billing_model && $workflow === 'maintenance' && ! DB::table('projects')->where('billing_model', 'flat_active')->where('id', '!=', $project->id)->exists());
+        if (! $project->billing_model) {
+            $project->forceFill([
+                'billing_model' => $flat ? 'flat_active' : ProjectOrders::DEFAULT_BILLING[$workflow], 'cutoff_day' => 25, 'payment_days' => 30,
+                'flat_rate' => $flat ? 7000 : null, 'sla_target_percent' => $workflow === 'maintenance' ? 95 : null, 'reject_deduction' => 1,
+            ])->save();
+        }
+        $prices = ['PSB-1P' => 250000, 'PSB-2P' => 325000, 'MIG' => 150000, 'TKT-P1' => 175000, 'TKT-P2' => 90000, 'PM-ODP' => 60000, 'DMT-ONT' => 55000, 'DMT-NET' => 0];
+        if (! DB::table('project_rates')->where('project_id', $project->id)->exists()) {
+            foreach (ProjectRateController::suggestions($workflow) as [$code, $name, $kind, $response, $resolution]) {
+                DB::table('project_rates')->insert([
+                    'project_id' => $project->id, 'code' => $code, 'name' => $name, 'kind' => $kind, 'price' => $prices[$code] ?? 0,
+                    'failed_price' => $kind === 'dismantle' ? 20000 : null, 'response_hours' => $response, 'resolution_hours' => $resolution,
+                    'penalty_amount' => $kind === 'ticket' ? 25000 : ($kind === 'install' ? 15000 : null), 'device_penalty' => $kind === 'dismantle' ? 350000 : null,
+                    'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+        }
+        $rates = DB::table('project_rates')->where('project_id', $project->id)->get()->keyBy('kind');
+        foreach (DB::table('project_field_orders')->where('project_id', $project->id)->whereNull('project_rate_id')->get() as $index => $order) {
+            $rate = $rates->get(match ($order->type) {
+                'maintenance' => 'ticket', 'install' => 'install', 'dismantle' => 'dismantle', 'preventive' => 'preventive', default => 'other'
+            });
+            $rate = $order->type === 'maintenance' && $order->priority === 'critical' ? $rates->get('ticket') : $rate;
+            DB::table('project_field_orders')->where('id', $order->id)->update([
+                'project_rate_id' => $rate?->id, 'external_ref' => $order->external_ref ?? 'ISP-'.substr($project->code, 4).'-'.str_pad((string) ($index + 1), 4, '0', STR_PAD_LEFT),
+                'validated_at' => $order->validated_at ?? $order->created_at, 'responded_at' => $order->responded_at ?? ($order->status !== 'open' ? ($order->reported_at ?? $order->scheduled_on.' 09:00:00') : null),
+            ]);
+        }
+        if (! DB::table('project_order_events as e')->join('project_field_orders as o', 'o.id', '=', 'e.project_field_order_id')->where('o.project_id', $project->id)->exists()) {
+            foreach (DB::table('project_field_orders')->where('project_id', $project->id)->orderBy('id')->get() as $order) {
+                $at = CarbonImmutable::parse($order->reported_at ?? $order->scheduled_on.' 08:00:00');
+                $trail = ['created' => [$at, 'open'], 'dispatched' => [$at->addMinutes(30), 'open']];
+                if ($order->status !== 'open') {
+                    $trail['started'] = [$at->addHours(1), 'in_progress'];
+                }
+                if ($order->status === 'done') {
+                    $trail['submitted'] = [CarbonImmutable::parse($order->completed_at ?? $order->completed_on.' 15:00:00'), 'submitted'];
+                    $trail['approved'] = [CarbonImmutable::parse($order->completed_at ?? $order->completed_on.' 15:00:00')->addHours(2), 'done'];
+                }
+                if ($order->status === 'cancelled') {
+                    $trail['cancelled'] = [$at->addHours(3), 'cancelled'];
+                }
+                foreach ($trail as $action => [$when, $status]) {
+                    DB::table('project_order_events')->insert(['project_field_order_id' => $order->id, 'action' => $action, 'status' => $status, 'user_id' => $this->user, 'created_at' => $when]);
+                }
+            }
+            $active = DB::table('project_field_orders')->where('project_id', $project->id)->where('status', 'in_progress')->orderBy('id')->pluck('id');
+            if ($first = $active->first()) {
+                DB::table('project_field_orders')->where('id', $first)->update(['status' => 'submitted', 'submitted_at' => now()->subHours(3)]);
+                $orders->record($first, 'submitted', 'submitted', $this->user, 'Closing teknisi, menunggu QC');
+            }
+            if ($second = $active->get(1)) {
+                DB::table('project_field_orders')->where('id', $second)->update(['status' => 'rejected', 'reject_count' => 1, 'qc_note' => 'Foto ONT dan SN tidak terbaca, ulangi foto']);
+                $orders->record($second, 'rejected', 'rejected', $this->user, 'Foto ONT dan SN tidak terbaca, ulangi foto');
+            }
+            $field = app(ProjectFieldWork::class);
+            foreach (range(1, 3) as $index) {
+                $id = DB::table('project_field_orders')->insertGetId([
+                    'project_id' => $project->id, 'number' => $field->nextOrderNumber($project), 'external_ref' => 'ISP-NEW-'.$project->id.'-'.$index,
+                    'type' => ProjectWorkflow::defaultOrderType($workflow), 'project_rate_id' => $rates->first()?->id,
+                    'title' => $workflow === 'maintenance' ? 'Internet putus-putus' : ($workflow === 'dismantle' ? 'Tarik ONT pelanggan berhenti' : 'Pasang baru paket 50 Mbps'),
+                    'customer' => 'Bpk/Ibu '.self::CUSTOMERS[($index * 7) % count(self::CUSTOMERS)], 'service_id' => (string) (1440050000 + $project->id * 10 + $index),
+                    'location' => 'Jl. Kenanga No. '.($index * 4), 'scheduled_on' => $this->today->addDay()->toDateString(), 'status' => 'inbox',
+                    'priority' => $workflow === 'maintenance' ? 'medium' : null, 'reported_at' => $workflow === 'maintenance' ? now()->subHours($index) : null,
+                    'due_at' => $workflow === 'maintenance' ? now()->subHours($index)->addHours(24) : null,
+                    'created_by' => $this->user, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                $orders->record($id, 'imported', 'inbox', $this->user, 'Impor order ISP');
+            }
+        }
+        if ($workflow === 'maintenance' && ! DB::table('project_customer_snapshots')->where('project_id', $project->id)->exists()) {
+            foreach ([3 => 1186, 2 => 1204, 1 => 1231, 0 => 1240] as $back => $count) {
+                DB::table('project_customer_snapshots')->insert(['project_id' => $project->id, 'period' => $this->today->startOfMonth()->subMonths($back)->toDateString(),
+                    'active_count' => $count, 'notes' => 'Data dummy', 'imported_by' => $this->user, 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+        if ($workflow === 'maintenance' && ! DB::table('project_field_orders')->where('project_id', $project->id)->where('type', 'preventive')->exists()) {
+            $areas = DB::table('project_areas')->where('project_id', $project->id)->orderBy('id')->get(['id', 'code']);
+            $field = app(ProjectFieldWork::class);
+            foreach ($areas as $area) {
+                foreach ([-20, -5, 10] as $offset) {
+                    $scheduled = $this->today->addDays($offset);
+                    $done = $offset < 0 && $offset !== -5;
+                    DB::table('project_field_orders')->insert([
+                        'project_id' => $project->id, 'number' => $field->nextOrderNumber($project), 'type' => 'preventive', 'project_rate_id' => $rates->get('preventive')?->id,
+                        'title' => 'Pemeliharaan rutin ODP area '.$area->code, 'project_area_id' => $area->id, 'scheduled_on' => $scheduled->toDateString(),
+                        'status' => $done ? 'done' : 'open', 'completed_on' => $done ? $scheduled->toDateString() : null, 'completed_at' => $done ? $scheduled->setTime(14, 0) : null,
+                        'validated_at' => now(), 'created_by' => $this->user, 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+        }
+        if (! DB::table('project_recons')->where('project_id', $project->id)->exists()) {
+            $end = $this->today->subMonthNoOverflow()->setDay(min(25, $this->today->subMonthNoOverflow()->daysInMonth));
+            $start = $end->subMonthNoOverflow()->addDay();
+            $lines = $project->billing_model === 'flat_active' ? [] : $closing->lines($project, $start->toDateString(), $end->toDateString(), null);
+            if ($lines !== [] || $project->billing_model === 'flat_active') {
+                foreach ($lines as $index => &$line) {
+                    if ($index % 9 === 4) {
+                        $line['result'] = 'reject';
+                        $line['isp_status'] = 'Reject';
+                    }
+                }
+                unset($line);
+                $recon = DB::table('project_recons')->insertGetId([
+                    'project_id' => $project->id, 'number' => $closing->nextNumber($project, 'project_recons', 'REKON'), 'period_start' => $start->toDateString(), 'period_end' => $end->toDateString(),
+                    'status' => 'agreed', 'active_count' => $project->billing_model === 'flat_active' ? $closing->activeCustomers($project, $end->toDateString()) : null,
+                    'sla_percent' => $closing->sla($project, $start->toDateString(), $end->toDateString())['resolution_percent'], 'agreed_on' => $end->addDays(3)->toDateString(),
+                    'client_signer' => 'PIC '.($project->displayedClient() ?? 'Client'), 'created_by' => $this->user, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+                foreach ($lines as $line) {
+                    DB::table('project_recon_lines')->insert($line + ['project_recon_id' => $recon]);
+                }
+                $bill = $closing->invoiceFor($project, DB::table('project_recons')->find($recon));
+                if ($bill['gross'] > 0) {
+                    $issued = $end->addDays(5);
+                    DB::table('project_invoices')->insert([
+                        'project_id' => $project->id, 'project_recon_id' => $recon, 'number' => $closing->nextNumber($project, 'project_invoices', 'INV-'.$project->code),
+                        'billing_model' => ProjectOrders::billingModel($project), 'period_start' => $start->toDateString(), 'period_end' => $end->toDateString(),
+                        'issued_on' => $issued->toDateString(), 'due_on' => $issued->addDays(30)->toDateString(), 'quantity' => $bill['quantity'], 'gross' => $bill['gross'],
+                        'penalty' => $bill['penalty'], 'net' => $bill['net'], 'lines' => json_encode($bill['lines']), 'documents' => json_encode(['invoice', 'recon', 'recap']),
+                        'status' => 'sent', 'sent_on' => $issued->toDateString(), 'created_by' => $this->user, 'created_at' => now(), 'updated_at' => now(),
+                    ]);
+                }
+            }
+        }
     }
 }

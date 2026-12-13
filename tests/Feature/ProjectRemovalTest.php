@@ -43,9 +43,13 @@ class ProjectRemovalTest extends TestCase
         $this->assertSame(0, Project::whereHas('clientRecord', fn ($clients) => $clients->where('code', 'OLD'))->count());
         $ikr = Project::where('code', 'DMY-AAA-IKR')->firstOrFail();
         $this->assertTrue($ikr->is_demo);
-        $this->assertSame(26, DB::table('project_field_orders')->where('project_id', $ikr->id)->whereNotNull('customer')->count());
+        $this->assertSame(29, DB::table('project_field_orders')->where('project_id', $ikr->id)->whereNotNull('customer')->count());
+        $this->assertSame(3, DB::table('project_field_orders')->where('project_id', $ikr->id)->where('status', 'inbox')->count());
+        $this->assertSame(1, DB::table('project_invoices')->where('project_id', $ikr->id)->count());
         $ms = Project::where('code', 'DMY-AAA-MS')->firstOrFail();
-        $this->assertSame(20, DB::table('project_field_orders')->where('project_id', $ms->id)->whereNotNull('due_at')->count());
+        $this->assertSame(23, DB::table('project_field_orders')->where('project_id', $ms->id)->whereNotNull('due_at')->count());
+        $this->assertSame(['flat_active', 'per_ticket'], Project::whereIn('code', ['DMY-AAA-MS', 'DMY-CCC-MS'])->orderBy('code')->pluck('billing_model')->all());
+        $this->assertSame(4, DB::table('project_customer_snapshots')->where('project_id', $ms->id)->count());
         $nro = Project::where('code', 'DMY-DDD-NRO')->firstOrFail();
         $this->assertSame(1, DB::table('project_opnames')->where('project_id', $nro->id)->where('status', 'approved')->count());
 
@@ -53,6 +57,12 @@ class ProjectRemovalTest extends TestCase
         foreach ([$ikr, $ms, $nro] as $project) {
             $this->get(route('project.show', $project))->assertOk();
             $this->get(route('project.show', [$project, 'tab' => 'field']))->assertOk();
+        }
+        foreach (['recon', 'billing', 'fees', 'profit', 'inventory'] as $tab) {
+            $this->get(route('project.show', [$ikr, 'tab' => $tab]))->assertOk();
+        }
+        foreach (['customers', 'sla', 'pm', 'recon', 'billing'] as $tab) {
+            $this->get(route('project.show', [$ms, 'tab' => $tab]))->assertOk();
         }
         $this->get(route('project.edit', $nro))->assertOk()->assertSee('Ketik DMY-DDD-NRO untuk menghapus');
 

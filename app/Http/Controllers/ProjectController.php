@@ -14,6 +14,7 @@ use App\Services\ModuleRegistry;
 use App\Services\ProjectFieldWork;
 use App\Services\ProjectFinance;
 use App\Services\ProjectFtth;
+use App\Services\ProjectOperations;
 use App\Services\ProjectQuality;
 use App\Services\ProjectRemoval;
 use App\Services\ProjectReports;
@@ -113,7 +114,7 @@ class ProjectController extends Controller
         ];
     }
 
-    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance, ProjectReports $reports, ProjectFtth $ftth): View
+    public function show(Request $request, Project $project, ProjectSchedule $schedule, ProjectFieldWork $field, ProjectQuality $quality, ProjectFinance $finance, ProjectReports $reports, ProjectFtth $ftth, ProjectOperations $operations): View
     {
         $project->load(['clientRecord', 'projectType', 'workSite', 'workSites', 'pic:id,full_name,employee_number']);
         $access = $this->sourceAccess($request);
@@ -142,6 +143,7 @@ class ProjectController extends Controller
         if ($request->user()->can('project.reports.view')) {
             $tabs['report'] = 'Laporan';
         }
+        $tabs += $operations->tabs($project, $request->user());
         $workflow = ProjectWorkflow::of($project);
         $stages = collect(ProjectWorkflow::stages($workflow))
             ->map(fn (array $stage) => [$stage[0], collect($stage[1])->filter(fn (string $key) => isset($tabs[$key]))
@@ -235,6 +237,12 @@ class ProjectController extends Controller
         $data += $finance->tabData($request, $project, $tab, $access);
         $data += $reports->tabData($request, $project, $tab, $access);
         $data += $ftth->tabData($project, $tab, $access);
+        if ($tab === 'overview' && $workflow !== 'nro') {
+            $data['opsSummary'] = $operations->overview($project, $request->user());
+        }
+        if (isset(ProjectOperations::TABS[$tab]) || ($tab === 'inventory' && $workflow !== 'nro')) {
+            $data += $operations->tabData($request, $project, $tab);
+        }
         if ($tab === 'overview') {
             $data['stageCards'] = collect(app(ProjectStages::class)->forProject($project, $request->user(), $data['fieldSummary'], $data['approvedProgress'] ?? null, $access['materials']))
                 ->filter(fn (array $card) => $stages->has($card['key']))

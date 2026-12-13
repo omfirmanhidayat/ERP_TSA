@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ProjectClosingController;
 use App\Http\Controllers\ProjectComponentController;
 use App\Http\Controllers\ProjectContractController;
 use App\Http\Controllers\ProjectController;
@@ -175,6 +176,36 @@ Route::middleware(['auth', 'employee.active', 'can:project.view'])->prefix('proj
             Route::put('/{project}/subcontracts/{subcontract}', 'updateSubcontract')->whereNumber(['project', 'subcontract'])->name('subcontracts.update');
             Route::delete('/{project}/subcontracts/{subcontract}', 'destroySubcontract')->whereNumber(['project', 'subcontract'])->name('subcontracts.destroy');
         });
+    });
+    Route::controller(ProjectClosingController::class)->group(function () {
+        Route::middleware('can:project.customers.manage')->group(function () {
+            Route::post('/{project}/customers', 'storeSnapshot')->whereNumber('project')->name('customers.store');
+            Route::delete('/{project}/customers/{snapshot}', 'destroySnapshot')->whereNumber(['project', 'snapshot'])->name('customers.destroy');
+        });
+        Route::get('/{project}/recons/{recon}/print', 'printRecon')->middleware('can:project.reports.view')->whereNumber(['project', 'recon'])->name('recons.print');
+        Route::middleware('can:project.recon.manage')->group(function () {
+            Route::post('/{project}/recons', 'storeRecon')->whereNumber('project')->name('recons.store');
+            Route::put('/{project}/recons/{recon}/lines/{line}', 'updateLine')->whereNumber(['project', 'recon', 'line'])->name('recons.lines.update');
+            Route::put('/{project}/recons/{recon}/agree', 'agreeRecon')->whereNumber(['project', 'recon'])->name('recons.agree');
+            Route::delete('/{project}/recons/{recon}', 'destroyRecon')->whereNumber(['project', 'recon'])->name('recons.destroy');
+        });
+        Route::get('/{project}/invoices/{invoice}/print', 'printInvoice')->middleware(['can:project.documents.view', 'can:project.amounts.view'])->whereNumber(['project', 'invoice'])->name('invoices.print');
+        Route::middleware('can:project.billing.manage')->group(function () {
+            Route::post('/{project}/invoices', 'storeInvoice')->whereNumber('project')->name('invoices.store');
+            Route::put('/{project}/invoices/{invoice}', 'updateInvoice')->whereNumber(['project', 'invoice'])->name('invoices.update');
+            Route::delete('/{project}/invoices/{invoice}', 'destroyInvoice')->whereNumber(['project', 'invoice'])->name('invoices.destroy');
+            Route::post('/{project}/invoices/{invoice}/followups', 'storeFollowup')->whereNumber(['project', 'invoice'])->name('invoices.followups.store');
+        });
+        Route::post('/{project}/pm', 'storePlan')->middleware('can:project.orders.dispatch')->whereNumber('project')->name('pm.store');
+        Route::get('/{project}/handovers/{handover}/print', 'printHandover')->whereNumber(['project', 'handover'])->name('handovers.print');
+        Route::middleware('can:project.materials.manage')->group(function () {
+            Route::post('/{project}/handovers', 'storeHandover')->whereNumber('project')->name('handovers.store');
+            Route::post('/{project}/salvages', 'storeSalvage')->whereNumber('project')->name('salvages.store');
+            Route::delete('/{project}/salvages/{salvage}', 'destroySalvage')->whereNumber(['project', 'salvage'])->name('salvages.destroy');
+            Route::post('/{project}/minimums', 'storeMinimum')->whereNumber('project')->name('minimums.store');
+            Route::delete('/{project}/minimums/{minimum}', 'destroyMinimum')->whereNumber(['project', 'minimum'])->name('minimums.destroy');
+        });
+        Route::post('/{project}/fees/send', 'sendFees')->middleware('can:project.fees.manage')->whereNumber('project')->name('fees.send');
     });
     Route::get('/{project}', 'show')->whereNumber('project')->name('show');
 });

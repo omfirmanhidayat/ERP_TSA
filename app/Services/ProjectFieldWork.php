@@ -107,7 +107,7 @@ class ProjectFieldWork
         };
     }
 
-    /** @return array{physical: ?int, items: int, open_orders: int, done_orders: int, open_issues: int, high_issues: int, today_reports: int, overdue_orders: int, done_this_month: int, sla_met: ?int} */
+    /** @return array{physical: ?int, items: int, open_orders: int, inbox_orders: int, qc_orders: int, rework_orders: int, done_orders: int, open_issues: int, high_issues: int, today_reports: int, overdue_orders: int, done_this_month: int, sla_met: ?int} */
     public function summary(Project $project): array
     {
         $items = $this->workItems($project);
@@ -117,7 +117,7 @@ class ProjectFieldWork
         return [
             'physical' => self::physicalProgress($items), 'items' => $items->count(),
             'open_orders' => (int) collect(self::ACTIVE_STATUSES)->sum(fn (string $status) => (int) ($orders[$status] ?? 0)), 'done_orders' => (int) ($orders['done'] ?? 0),
-            'inbox_orders' => (int) ($orders['inbox'] ?? 0), 'qc_orders' => (int) ($orders['submitted'] ?? 0),
+            'inbox_orders' => (int) ($orders['inbox'] ?? 0), 'qc_orders' => (int) ($orders['submitted'] ?? 0), 'rework_orders' => (int) ($orders['rejected'] ?? 0),
             'open_issues' => (int) $issues->sum(), 'high_issues' => (int) ($issues['high'] ?? 0),
             'today_reports' => DB::table('project_daily_reports')->where('project_id', $project->id)->where('report_date', today()->toDateString())->count(),
             'overdue_orders' => $this->overdue(DB::table('project_field_orders')->where('project_id', $project->id))->count(),

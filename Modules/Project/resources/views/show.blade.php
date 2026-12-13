@@ -61,5 +61,10 @@
         @include('project::ftth')
     @elseif ($tab === 'inventory')
         @include('project::material')
+        @if ($workflow !== 'nro')
+            @include('project::ops.field-materials')
+        @endif
+    @elseif (isset(\App\Services\ProjectOperations::TABS[$tab]))
+        @include('project::ops.'.$tab)
     @endif
 </x-layouts.app>

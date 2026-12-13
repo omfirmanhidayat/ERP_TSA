@@ -97,10 +97,12 @@ class ProjectWorkflowTest extends TestCase
         $this->actingAs(User::factory()->create()->assignRole('Super Admin'));
 
         $this->get(route('project.guide'))->assertOk()->assertSee('NRO / Pembangunan jaringan')->assertSee('Tahapan Project');
-        $this->get(route('project.guide', ['w' => 'ikr', 'p' => 'orders']))->assertOk()->assertSee('Order Pasang Baru')->assertSee('Rekon bulanan');
-        $this->get(route('project.guide', ['w' => 'maintenance', 'p' => 'tickets']))->assertOk()->assertSee('Tiket Gangguan')->assertSee('Tentukan prioritas');
+        $this->get(route('project.guide', ['w' => 'ikr', 'p' => 'orders']))->assertOk()->assertSee('Work Order')->assertSee('Dispatch &amp; jadwal', false)->assertSee('QC evidence');
+        $this->get(route('project.guide', ['w' => 'maintenance', 'p' => 'tickets']))->assertOk()->assertSee('Tiket Gangguan')->assertSee('Reopen');
+        $this->get(route('project.guide', ['w' => 'maintenance', 'p' => 'closing']))->assertOk()->assertSee('Pelanggan aktif')->assertSee('Flat: pelanggan aktif × tarif per pelanggan');
+        $this->get(route('project.guide', ['w' => 'dismantle', 'p' => 'orders']))->assertOk()->assertSee('Kunjungan gagal');
         $this->get(route('project.guide', ['w' => 'dismantle', 'p' => 'recovery']))->assertOk()->assertSee('Retur dari Lapangan');
-        $this->get(route('project.guide', ['w' => 'ikr', 'p' => 'roles']))->assertOk()->assertSee('Team Leader Lapangan')->assertSee('Waspang');
+        $this->get(route('project.guide', ['w' => 'ikr', 'p' => 'roles']))->assertOk()->assertSee('Team Leader Lapangan')->assertSee('Waspang')->assertSee('Teknisi Project');
     }
 
     public function test_project_roles_only_reach_their_part_of_the_work(): void

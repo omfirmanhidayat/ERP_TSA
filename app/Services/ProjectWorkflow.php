@@ -43,7 +43,7 @@ final class ProjectWorkflow
             'plan' => ['Perencanaan', ['milestones', 'timeline', 'gantt', 'calendar', 'work']],
             'execute' => ['Pelaksanaan', ['field', 'employees', 'assets', 'inventory', 'ftth']],
             'quality' => ['Kualitas & Serah Terima', ['quality']],
-            'money' => ['Biaya & Dana', ['funds', 'finance']],
+            'money' => ['Biaya & Dana', ['funds', 'finance', 'billing', 'profit']],
             'report' => ['Laporan', ['report']],
         ],
         'ikr' => [
@@ -52,16 +52,16 @@ final class ProjectWorkflow
             'orders' => ['Order & Jadwal', ['field', 'calendar', 'timeline', 'work']],
             'install' => ['Instalasi & Material', ['employees', 'assets', 'inventory', 'ftth']],
             'quality' => ['QC & Aktivasi', ['quality']],
-            'money' => ['Rekon & Tagihan', ['funds', 'finance']],
+            'money' => ['Rekon & Tagihan', ['recon', 'billing', 'fees', 'funds', 'finance', 'profit']],
             'report' => ['Laporan', ['report']],
         ],
         'maintenance' => [
             'overview' => ['Ringkasan', ['overview']],
-            'contract' => ['Kontrak & SLA', ['contract']],
-            'tickets' => ['Tiket & Penanganan', ['field', 'work', 'calendar', 'timeline']],
+            'contract' => ['Kontrak & SLA', ['contract', 'customers']],
+            'tickets' => ['Tiket & Penanganan', ['field', 'pm', 'sla', 'work', 'calendar', 'timeline']],
             'resources' => ['Tim & Material', ['employees', 'assets', 'inventory', 'ftth']],
             'quality' => ['Verifikasi & BA', ['quality']],
-            'money' => ['Biaya & Tagihan', ['funds', 'finance']],
+            'money' => ['Rekon & Tagihan', ['recon', 'billing', 'fees', 'funds', 'finance', 'profit']],
             'report' => ['Laporan', ['report']],
         ],
         'dismantle' => [
@@ -71,7 +71,7 @@ final class ProjectWorkflow
             'execute' => ['Pembongkaran', ['field', 'employees', 'assets']],
             'recovery' => ['Pengembalian Material', ['inventory']],
             'quality' => ['BA Dismantle', ['quality']],
-            'money' => ['Biaya & Tagihan', ['funds', 'finance']],
+            'money' => ['Rekon & Tagihan', ['recon', 'billing', 'fees', 'funds', 'finance', 'profit']],
             'report' => ['Laporan', ['report']],
         ],
     ];
@@ -81,7 +81,7 @@ final class ProjectWorkflow
         'nro' => ['work' => 'Komponen & BOQ'],
         'ikr' => ['field' => 'Order Pelanggan', 'work' => 'Komponen & Target', 'quality' => 'QC, Rekon & BA'],
         'maintenance' => ['field' => 'Tiket', 'work' => 'Komponen & Target', 'quality' => 'Verifikasi & BA'],
-        'dismantle' => ['work' => 'Daftar Bongkar', 'field' => 'Pembongkaran', 'inventory' => 'Material Kembali', 'quality' => 'BA Dismantle'],
+        'dismantle' => ['work' => 'Daftar Bongkar', 'field' => 'Pembongkaran', 'inventory' => 'Material & Perangkat', 'quality' => 'BA Dismantle'],
     ];
 
     /** What a Work Order is called and which kind a new one starts as. */
