@@ -84,7 +84,7 @@ class ProjectWorkflowDemoSeeder extends Seeder
         $team = array_slice($this->employees, ($seed * 6) % max(1, count($this->employees)), 6);
 
         $project = Project::create([
-            'code' => $code, 'name' => $name, 'client' => $client->name, 'location' => $place, 'project_client_id' => $client->id,
+            'code' => $code, 'name' => $name, 'client' => $client->name, 'location' => $place, 'project_client_id' => $client->id, 'workflow' => $workflow,
             'project_type_id' => $type->id, 'pic_employee_id' => $team[0] ?? null, 'status' => 'active',
             'starts_on' => $starts, 'ends_on' => $starts->addMonths($workflow === 'nro' ? 6 : 12), 'budget' => (int) ($value * 0.72), 'contract_value' => $value,
             'description' => ProjectWorkflow::DESCRIPTIONS[$workflow].' Data contoh untuk simulasi.',

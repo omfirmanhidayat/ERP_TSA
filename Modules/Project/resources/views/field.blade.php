@@ -18,6 +18,7 @@
     ] + $orderSection + [
         'issues' => ['Kendala', $fieldSummary['open_issues'] ?: null],
     ];
+    $sections = array_intersect_key($sections, array_flip($fieldSections ?? array_keys($sections)));
     $statusTone = ['inbox' => 'bg-amber-soft text-amber-ink', 'open' => 'bg-mist text-muted', 'in_progress' => 'bg-fiber-soft text-fiber-ink', 'pending' => 'bg-amber-soft text-amber-ink', 'submitted' => 'bg-fiber-soft text-fiber-ink', 'rejected' => 'bg-danger/10 text-danger', 'done' => 'bg-ok-soft text-ok', 'cancelled' => 'bg-mist text-muted line-through'];
     $canDispatch = auth()->user()->can('project.orders.dispatch') && in_array($project->status, \App\Models\Project::OPEN, true);
     $severityTone = ['low' => 'bg-mist text-muted', 'medium' => 'bg-amber-soft text-amber-ink', 'high' => 'bg-danger/10 text-danger'];

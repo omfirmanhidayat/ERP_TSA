@@ -76,6 +76,30 @@ final class ProjectWorkflow
         ],
     ];
 
+    /**
+     * Default names of the tabs of the project page.
+     *
+     * @var array<string, string>
+     */
+    public const TAB_NAMES = [
+        'overview' => 'Overview', 'contract' => 'Kontrak & SPK', 'customers' => 'Pelanggan Aktif', 'milestones' => 'Milestone', 'timeline' => 'Timeline',
+        'gantt' => 'Gantt Chart', 'calendar' => 'Kalender', 'work' => 'Pekerjaan', 'field' => 'Lapangan', 'pm' => 'Preventive', 'sla' => 'SLA',
+        'employees' => 'Tim', 'assets' => 'Aset', 'inventory' => 'Material', 'ftth' => 'FTTH', 'quality' => 'Kualitas & BAST',
+        'recon' => 'Rekonsiliasi', 'billing' => 'Penagihan', 'fees' => 'Fee Teknisi', 'funds' => 'Dana', 'finance' => 'Keuangan',
+        'profit' => 'Profitabilitas', 'report' => 'Laporan',
+    ];
+
+    /**
+     * Sections inside a tab that a project can switch off, in the order the tab shows them.
+     *
+     * @var array<string, array<string, string>>
+     */
+    public const SECTIONS = [
+        'contract' => ['contracts' => 'Kontrak & addendum', 'po' => 'PO', 'terms' => 'Termin', 'spk' => 'SPK', 'subcontracts' => 'Subkon & mandor', 'documents' => 'Dokumen', 'rates' => 'Model tagih & tarif'],
+        'field' => ['progress' => 'Progres harian', 'orders' => 'Work Order / Tiket', 'issues' => 'Kendala'],
+        'quality' => ['opname' => 'Opname progres', 'minutes' => 'Berita acara', 'qc' => 'QC & rework'],
+    ];
+
     /** @var array<string, array<string, string>> */
     private const TAB_LABELS = [
         'nro' => ['work' => 'Komponen & BOQ'],
@@ -101,9 +125,108 @@ final class ProjectWorkflow
 
     public static function of(?Project $project): string
     {
-        $category = $project?->projectType?->category;
+        $workflow = $project?->workflow ?: $project?->projectType?->category;
 
-        return isset(self::TYPES[$category]) ? $category : self::DEFAULT;
+        return isset(self::TYPES[$workflow]) ? $workflow : self::DEFAULT;
+    }
+
+    /**
+     * Everything a project of this workflow can show, as a tree of stages, tabs, and sections with the key that
+     * hides each: "stage.contract", "tab.calendar", "section.contract.po". The first stage (Ringkasan) always shows.
+     *
+     * @return array<string, array{label: string, key: ?string, tabs: array<string, array{label: string, key: string, sections: array<string, array{label: string, key: string}>}>}>
+     */
+    public static function layout(string $workflow): array
+    {
+        $tree = [];
+        foreach (self::stages($workflow) as $stage => [$label, $tabs]) {
+            $tree[$stage] = ['label' => $label, 'key' => $stage === 'overview' ? null : 'stage.'.$stage, 'tabs' => []];
+            foreach ($tabs as $tab) {
+                if ($tab === 'overview') {
+                    continue;
+                }
+                $sections = collect(self::sectionsOf($workflow, $tab))->map(fn (string $name, string $section) => ['label' => $name, 'key' => 'section.'.$tab.'.'.$section])->all();
+                $tree[$stage]['tabs'][$tab] = ['label' => self::tabLabel($workflow, $tab, self::TAB_NAMES[$tab] ?? $tab), 'key' => 'tab.'.$tab, 'sections' => $sections];
+            }
+        }
+
+        return $tree;
+    }
+
+    /** @return list<string> */
+    public static function partKeys(string $workflow): array
+    {
+        $keys = [];
+        foreach (self::layout($workflow) as $stage) {
+            if ($stage['key']) {
+                $keys[] = $stage['key'];
+            }
+            foreach ($stage['tabs'] as $tab) {
+                $keys[] = $tab['key'];
+                array_push($keys, ...array_column($tab['sections'], 'key'));
+            }
+        }
+
+        return $keys;
+    }
+
+    /** @return array<string, string> */
+    public static function sectionsOf(string $workflow, string $tab): array
+    {
+        $sections = self::SECTIONS[$tab] ?? [];
+        if ($tab === 'contract' && $workflow === 'nro') {
+            unset($sections['rates']);
+        }
+        if ($tab === 'field' && self::ordersFirst($workflow)) {
+            $sections = ['orders' => $sections['orders']] + $sections;
+        }
+
+        return $sections;
+    }
+
+    /** @return list<string> */
+    public static function hiddenParts(Project $project): array
+    {
+        $hidden = $project->hidden_parts;
+
+        return is_array($hidden) ? array_values(array_filter($hidden, 'is_string')) : [];
+    }
+
+    /**
+     * Section keys of a tab this project shows, in order.
+     *
+     * @return list<string>
+     */
+    public static function visibleSections(Project $project, string $tab): array
+    {
+        $hidden = array_flip(self::hiddenParts($project));
+
+        return array_values(array_filter(array_keys(self::sectionsOf(self::of($project), $tab)), fn (string $section) => ! isset($hidden['section.'.$tab.'.'.$section])));
+    }
+
+    /**
+     * Stages and tabs of the workflow this project shows: a hidden stage, a hidden tab, or a tab whose sections are
+     * all hidden is left out, and so is a stage left without tabs.
+     *
+     * @return array<string, array{0: string, 1: list<string>}>
+     */
+    public static function visibleStages(Project $project): array
+    {
+        $workflow = self::of($project);
+        $hidden = array_flip(self::hiddenParts($project));
+        $stages = [];
+        foreach (self::stages($workflow) as $stage => [$label, $tabs]) {
+            if (isset($hidden['stage.'.$stage]) && $stage !== 'overview') {
+                continue;
+            }
+            $tabs = array_values(array_filter($tabs, fn (string $tab) => $tab === 'overview' || (! isset($hidden['tab.'.$tab])
+                && (! isset(self::SECTIONS[$tab]) || self::visibleSections($project, $tab) !== []))));
+            if ($tabs !== []) {
+                $stages[$stage] = [$label, $tabs];
+            }
+        }
+
+        return $stages;
     }
 
     /** @return array<string, array{0: string, 1: list<string>}> */

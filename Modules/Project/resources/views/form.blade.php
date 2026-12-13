@@ -2,6 +2,9 @@
     use App\Models\Project;
     $editing = $project->exists;
     $title = $editing ? 'Ubah Project' : 'Tambah Project';
+    $chosenWorkflow = old('workflow', $workflow);
+    $hiddenParts = $project->hidden_parts ?? [];
+    $shown = fn (string $key) => old('parts_submitted') ? in_array($key, (array) old('parts', []), true) : ! in_array($key, $hiddenParts, true);
 @endphp
 <x-layouts.app :title="$title">
     <x-page-head :title="$title" :back="$editing ? route('project.show', $project) : route('project.projects')" back-label="Daftar Project">
@@ -16,6 +19,13 @@
                 <x-field name="code" label="Kode project"><x-input name="code" :value="$project->code" maxlength="30" placeholder="PRJ-001" required /></x-field>
                 <x-field name="name" label="Nama project"><x-input name="name" :value="$project->name" maxlength="150" required /></x-field>
                 <x-field name="status" label="Status"><x-select name="status" :options="Project::STATUSES" :value="$project->status" required /></x-field>
+                <x-field name="workflow" label="Alur project" :hint="$editing ? 'Mengubah alur mengubah tahapan dan tab; data yang sudah dicatat tetap tersimpan.' : 'Menentukan tahapan, tab, dan cara WO, rekon, serta tagihan bekerja.'">
+                    <select id="workflow" name="workflow" class="input" data-workflow-select required @error('workflow') aria-invalid="true" @enderror>
+                        @foreach (\App\Services\ProjectWorkflow::TYPES as $key => $label)
+                            <option value="{{ $key }}" @selected($chosenWorkflow === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </x-field>
                 <button class="btn btn-primary justify-center">Simpan Project</button>
             </div>
         </section>
@@ -25,8 +35,13 @@
                 <x-field name="project_client_id" label="Client" optional :hint="! $project->project_client_id && $project->client ? 'Client tersimpan: '.$project->client : null">
                     <x-select name="project_client_id" :options="$clients" :value="$project->project_client_id" empty="Pilih Client" />
                 </x-field>
-                <x-field name="project_type_id" label="Jenis Project" optional hint="Jenis menentukan alur project: NRO, IKR, Maintenance, atau Dismantle. Tahapan dan tab mengikuti alurnya.">
-                    <x-select name="project_type_id" :options="$types" :value="$project->project_type_id" empty="Pilih jenis" />
+                <x-field name="project_type_id" label="Jenis Project" optional hint="Hanya jenis dengan alur yang dipilih. Jenis memberi template jadwal, komponen pekerjaan, dan checklist QC.">
+                    <select id="project_type_id" name="project_type_id" class="input" data-workflow-type @error('project_type_id') aria-invalid="true" @enderror>
+                        <option value="">Pilih jenis</option>
+                        @foreach ($types as $id => $label)
+                            <option value="{{ $id }}" data-workflow="{{ $typeWorkflows[$id] }}" @selected((string) old('project_type_id', $project->project_type_id) === (string) $id)>{{ $label }}</option>
+                        @endforeach
+                    </select>
                 </x-field>
                 @if (! $editing && $templateTypes !== [])
                     <label class="flex items-start gap-2.5 rounded-md border border-line-2 bg-mist/40 p-3 text-[13px] sm:col-span-2">
@@ -85,6 +100,58 @@
                     <x-field name="description" label="Ruang lingkup" optional><textarea id="description" name="description" class="input" rows="5" maxlength="3000">{{ old('description', $project->description) }}</textarea></x-field>
                 </div>
             </div>
+        </section>
+        <section class="panel min-w-0 lg:col-span-2" aria-label="Tahapan yang ditampilkan">
+            <div class="panel-head">
+                <div>
+                    <h2 class="panel-title">Tahapan &amp; bagian yang ditampilkan</h2>
+                    <p class="text-xs text-muted">Hilangkan centang untuk menyembunyikan tahapan, tab, atau bagian di dalam tab dari halaman project. Data yang sudah ada tidak terhapus.</p>
+                </div>
+            </div>
+            <input type="hidden" name="parts_submitted" value="1">
+            @foreach ($layouts as $flow => $tree)
+                <fieldset data-workflow-panel="{{ $flow }}" @if ($flow !== $chosenWorkflow) hidden disabled @endif>
+                    <legend class="sr-only">Tahapan {{ \App\Services\ProjectWorkflow::TYPES[$flow] }}</legend>
+                    <div class="grid gap-3 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                        @foreach ($tree as $stage)
+                            <div class="rounded-md border border-line-2 p-3" data-part-group>
+                                <label class="flex items-center gap-2 text-sm font-semibold">
+                                    @if ($stage['key'])
+                                        <input type="checkbox" class="check" name="parts[]" value="{{ $stage['key'] }}" @checked($shown($stage['key'])) data-part-parent>
+                                    @else
+                                        <x-icon name="check" class="size-4 text-ok" />
+                                    @endif
+                                    <span>{{ $loop->iteration }} · {{ $stage['label'] }}</span>
+                                </label>
+                                @if ($stage['tabs'] === [])
+                                    <p class="mt-1 pl-6 text-xs text-muted">Selalu tampil</p>
+                                @else
+                                    <div class="mt-2 grid gap-1.5 pl-6" data-part-children>
+                                        @foreach ($stage['tabs'] as $tab)
+                                            <div data-part-group>
+                                                <label class="flex items-center gap-2 text-[13px]">
+                                                    <input type="checkbox" class="check" name="parts[]" value="{{ $tab['key'] }}" @checked($shown($tab['key'])) @if ($tab['sections']) data-part-parent @endif>
+                                                    <span>{{ $tab['label'] }}</span>
+                                                </label>
+                                                @if ($tab['sections'])
+                                                    <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 pl-6" data-part-children>
+                                                        @foreach ($tab['sections'] as $section)
+                                                            <label class="flex items-center gap-1.5 text-xs text-muted">
+                                                                <input type="checkbox" class="check" name="parts[]" value="{{ $section['key'] }}" @checked($shown($section['key']))>
+                                                                <span>{{ $section['label'] }}</span>
+                                                            </label>
+                                                        @endforeach
+                                                    </div>
+                                                @endif
+                                            </div>
+                                        @endforeach
+                                    </div>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
+                </fieldset>
+            @endforeach
         </section>
     </form>
 

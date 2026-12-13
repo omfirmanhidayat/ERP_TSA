@@ -38,12 +38,13 @@ class ProjectStages
                 }
                 $contracts = $count('project_contracts');
                 $orders = $count('project_work_orders');
+                $purchaseOrders = DB::table('project_work_orders')->where('project_id', $project->id)->where('kind', 'po')->count();
                 $termPercent = (float) DB::table('project_payment_terms')->where('project_id', $project->id)->sum('percent');
                 $todo = ['ikr' => 'Catat kontrak induk, PO, dan harga per SSL', 'maintenance' => 'Catat kontrak, SLA, dan termin bulanan', 'dismantle' => 'Catat kontrak, izin bongkar, dan SPK'][$workflow] ?? 'Catat kontrak, termin, dan SPK';
 
                 return [
                     'state' => $contracts > 0 && round($termPercent, 2) >= 100 ? 'done' : ($contracts + $orders > 0 ? 'active' : 'todo'),
-                    'detail' => $contracts + $orders > 0 ? $contracts.' kontrak · termin '.$percent($termPercent).'% · '.$orders.' SPK' : $todo,
+                    'detail' => $contracts + $orders > 0 ? $contracts.' kontrak · termin '.$percent($termPercent).'% · '.($purchaseOrders ? $purchaseOrders.' PO · ' : '').($orders - $purchaseOrders).' SPK' : $todo,
                 ];
             },
             'plan' => function () use ($count, $field) {
@@ -137,7 +138,7 @@ class ProjectStages
         ];
 
         $stages = [];
-        foreach (ProjectWorkflow::stages($workflow) as $key => [$label, $tabs]) {
+        foreach (ProjectWorkflow::visibleStages($project) as $key => [$label, $tabs]) {
             $card = isset($cards[$key]) ? $cards[$key]() : null;
             if ($card !== null) {
                 $stages[] = ['key' => $key, 'label' => $label, 'tab' => $tabs[0]] + $card;

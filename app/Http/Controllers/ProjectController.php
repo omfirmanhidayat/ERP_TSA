@@ -145,7 +145,7 @@ class ProjectController extends Controller
         }
         $tabs += $operations->tabs($project, $request->user());
         $workflow = ProjectWorkflow::of($project);
-        $stages = collect(ProjectWorkflow::stages($workflow))
+        $stages = collect(ProjectWorkflow::visibleStages($project))
             ->map(fn (array $stage) => [$stage[0], collect($stage[1])->filter(fn (string $key) => isset($tabs[$key]))
                 ->mapWithKeys(fn (string $key) => [$key => ProjectWorkflow::tabLabel($workflow, $key, $tabs[$key])])->all()])
             ->filter(fn (array $stage) => $stage[1] !== []);
@@ -218,8 +218,10 @@ class ProjectController extends Controller
             'gantt' => $schedule->gantt($request, $project),
             'calendar' => $schedule->calendar($request, $project),
             'contract' => [
-                'orders' => DB::table('project_work_orders')->where('project_id', $project->id)
+                'orders' => DB::table('project_work_orders')->where('project_id', $project->id)->where('kind', 'spk')
                     ->orderByDesc('issued_on')->orderByDesc('id')->paginate(20)->withQueryString(),
+                'purchaseOrders' => DB::table('project_work_orders')->where('project_id', $project->id)->where('kind', 'po')
+                    ->orderByDesc('issued_on')->orderByDesc('id')->paginate(20, ['*'], 'po_page')->withQueryString(),
                 'contracts' => DB::table('project_contracts')->where('project_id', $project->id)->orderBy('signed_on')->orderBy('id')->get(),
                 'terms' => DB::table('project_payment_terms')->where('project_id', $project->id)->orderByRaw('planned_on IS NULL')->orderBy('planned_on')->orderBy('id')->get(),
                 'rates' => DB::table('project_rates')->where('project_id', $project->id)->orderByDesc('is_active')->orderBy('code')->get(),
@@ -315,8 +317,12 @@ class ProjectController extends Controller
                 ->mapWithKeys(fn (Employee $employee) => [$employee->id => $employee->full_name.' · '.$employee->employee_number])->all()
             : null;
         $templateTypes = DB::table('project_type_milestones')->distinct()->pluck('project_type_id')->map(fn ($id) => (int) $id)->all();
+        $typeWorkflows = ProjectType::whereIn('id', $types->keys())->pluck('category', 'id')
+            ->map(fn (?string $category) => isset(ProjectWorkflow::TYPES[$category]) ? $category : ProjectWorkflow::DEFAULT)->all();
+        $workflow = ProjectWorkflow::of($project);
+        $layouts = collect(ProjectWorkflow::TYPES)->map(fn (string $label, string $key) => ProjectWorkflow::layout($key))->all();
 
-        return view('project::form', compact('project', 'clients', 'types', 'workSites', 'selectedWorkSites', 'picChoices', 'templateTypes'));
+        return view('project::form', compact('project', 'clients', 'types', 'typeWorkflows', 'workflow', 'layouts', 'workSites', 'selectedWorkSites', 'picChoices', 'templateTypes'));
     }
 
     public function store(Request $request, ProjectTemplates $templates): RedirectResponse
@@ -410,7 +416,23 @@ class ProjectController extends Controller
             'budget' => $request->user()->can('accounting.view') && $request->user()->can('project.amounts.view') ? ['sometimes', 'required', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
             'contract_value' => $request->user()->can('project.documents.view') && $request->user()->can('project.amounts.view') ? ['nullable', 'integer', 'min:0', 'max:999999999999'] : ['prohibited'],
             'pic_employee_id' => $picRules,
-        ], [], ['project_client_id' => 'Client', 'project_type_id' => 'Jenis Project', 'work_site_id' => 'Lokasi Kerja', 'work_site_ids' => 'Lokasi Project', 'work_site_ids.*' => 'Lokasi Project', 'contract_value' => 'Nilai kontrak', 'pic_employee_id' => 'PIC']);
+            'workflow' => ['nullable', Rule::in(array_keys(ProjectWorkflow::TYPES))],
+            'parts' => ['nullable', 'array', 'max:200'],
+            'parts.*' => ['string', 'max:80'],
+        ], [], ['workflow' => 'Alur project', 'project_client_id' => 'Client', 'project_type_id' => 'Jenis Project', 'work_site_id' => 'Lokasi Kerja', 'work_site_ids' => 'Lokasi Project', 'work_site_ids.*' => 'Lokasi Project', 'contract_value' => 'Nilai kontrak', 'pic_employee_id' => 'PIC']);
+
+        $typeId = array_key_exists('project_type_id', $data) ? $data['project_type_id'] : $project?->project_type_id;
+        $typeWorkflow = $typeId ? ProjectType::whereKey($typeId)->value('category') : null;
+        $typeWorkflow = isset(ProjectWorkflow::TYPES[$typeWorkflow]) ? $typeWorkflow : ($typeId ? ProjectWorkflow::DEFAULT : null);
+        $workflow = $data['workflow'] ?? $typeWorkflow ?? ($project ? ProjectWorkflow::of($project) : ProjectWorkflow::DEFAULT);
+        if ($typeWorkflow && $typeWorkflow !== $workflow) {
+            throw ValidationException::withMessages(['project_type_id' => 'Jenis Project ini memakai alur '.ProjectWorkflow::TYPES[$typeWorkflow].'. Pilih jenis dengan alur '.ProjectWorkflow::TYPES[$workflow].' atau kosongkan.']);
+        }
+        $data['workflow'] = $workflow;
+        if ($request->has('parts_submitted')) {
+            $data['hidden_parts'] = array_values(array_diff(ProjectWorkflow::partKeys($workflow), $data['parts'] ?? []));
+        }
+        unset($data['parts']);
 
         if (isset($data['project_client_id'])) {
             $data['client'] = mb_substr(ProjectClient::findOrFail($data['project_client_id'])->name, 0, 120);

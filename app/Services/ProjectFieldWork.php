@@ -166,7 +166,8 @@ class ProjectFieldWork
     /** @return array<string, mixed> */
     private function fieldTab(Request $request, Project $project, bool $hris): array
     {
-        $section = $request->validate(['section' => ['nullable', Rule::in(['progress', 'orders', 'issues'])]])['section'] ?? (ProjectWorkflow::ordersFirst(ProjectWorkflow::of($project)) ? 'orders' : 'progress');
+        $sections = ProjectWorkflow::visibleSections($project, 'field') ?: ['orders'];
+        $section = in_array($request->query('section'), $sections, true) ? $request->query('section') : $sections[0];
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(array_keys(self::ORDER_STATUSES))],
             'type' => ['nullable', Rule::in(array_keys(self::ORDER_TYPES))],
@@ -175,7 +176,7 @@ class ProjectFieldWork
         ]);
         $items = $this->workItems($project);
         $data = [
-            'section' => $section, 'filters' => $filters, 'hrisLinked' => $hris, 'fieldSummary' => $this->summary($project),
+            'section' => $section, 'fieldSections' => $sections, 'filters' => $filters, 'hrisLinked' => $hris, 'fieldSummary' => $this->summary($project),
             'workItemChoices' => $items->mapWithKeys(fn (object $item) => [$item->id => ($item->area_code ? $item->area_code.' · ' : '').$item->name.' ('.$item->unit.')'])->all(),
             'workItemUnits' => $items->pluck('unit', 'id')->all(),
             'areaChoices' => DB::table('project_areas')->where('project_id', $project->id)->orderBy('code')->get(['id', 'code', 'name'])

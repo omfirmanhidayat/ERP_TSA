@@ -60,6 +60,9 @@ class ProjectSettingsController extends Controller
         [$label, $model] = self::SECTIONS[$section];
         $item = $model::findOrFail($record);
         $item->update($this->validated($request, $item));
+        if ($item instanceof ProjectType && $item->wasChanged('category')) {
+            $item->projects()->update(['workflow' => $item->category ?? ProjectWorkflow::DEFAULT, 'hidden_parts' => null]);
+        }
 
         return redirect()->route('project.settings', $section)->with('status', $label.' disimpan.');
     }

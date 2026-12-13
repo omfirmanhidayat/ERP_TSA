@@ -1588,3 +1588,34 @@ document.querySelectorAll('[data-project-areas]').forEach((select) => {
     project?.addEventListener('change', sync);
     sync();
 });
+
+/* Form project: alur yang dipilih menampilkan daftar tahapannya dan hanya Jenis Project dengan alur itu.
+   Centang tahapan atau tab yang dimatikan meredupkan isinya. */
+document.querySelectorAll('[data-workflow-select]').forEach((select) => {
+    const form = select.form;
+    const type = form.querySelector('[data-workflow-type]');
+    const sync = () => {
+        form.querySelectorAll('[data-workflow-panel]').forEach((panel) => {
+            const active = panel.dataset.workflowPanel === select.value;
+            panel.hidden = !active;
+            panel.disabled = !active;
+        });
+        if (type) {
+            type.querySelectorAll('option[data-workflow]').forEach((option) => {
+                option.hidden = option.dataset.workflow !== select.value;
+                option.disabled = option.hidden;
+            });
+            if (type.selectedOptions[0]?.disabled) {
+                type.value = '';
+            }
+        }
+    };
+    select.addEventListener('change', sync);
+    sync();
+});
+document.querySelectorAll('[data-part-parent]').forEach((box) => {
+    const children = box.closest('[data-part-group]')?.querySelector('[data-part-children]');
+    const sync = () => children?.classList.toggle('opacity-40', !box.checked);
+    box.addEventListener('change', sync);
+    sync();
+});

@@ -13,6 +13,7 @@
         'minutes' => ['Berita acara', null],
         'qc' => ['QC & rework', $reworkCount ?: null],
     ];
+    $sections = array_intersect_key($sections, array_flip($qualitySections ?? array_keys($sections)));
     $opnameTone = ['draft' => 'bg-mist text-muted', 'verified' => 'bg-fiber-soft text-fiber-ink', 'approved' => 'bg-ok-soft text-ok'];
     $qcTone = ['passed' => 'bg-ok-soft text-ok', 'rework' => 'bg-danger/10 text-danger', 'reworked' => 'bg-fiber-soft text-fiber-ink'];
 @endphp

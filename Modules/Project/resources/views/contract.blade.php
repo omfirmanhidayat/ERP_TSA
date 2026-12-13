@@ -13,13 +13,16 @@
     $blankTerm = ['_method' => 'POST', 'term_id' => '', 'name' => '', 'percent' => '', 'retention_percent' => '0', 'requirement' => '', 'planned_on' => '', 'heading' => 'Tambah termin'];
     $sections = [
         'contracts' => ['Kontrak & addendum', $contracts->count(), 'Kontrak induk dengan addendum nilai atau waktu, beserta berkasnya.'],
+        'po' => ['PO', $purchaseOrders->total(), 'Purchase order dari client, misalnya PO per paket atau per bulan, beserta berkasnya.'],
         'terms' => ['Termin', $terms->count(), 'Pembagian nilai kontrak untuk penagihan ke client'.($showInvoices ? '; invoice dibuat dan dibaca dari Accounting.' : '.')],
         'spk' => ['SPK', $orders->total(), 'Surat perintah kerja dari pemberi pekerjaan.'],
         'subcontracts' => ['Subkon & mandor', $subcontracts->count(), 'Pekerjaan yang diserahkan ke subkontraktor atau mandor'.($showInvoices ? '; tagihan dan pembayarannya dibaca dari Accounts Payable.' : '.')],
         'documents' => ['Dokumen', $documents->count(), 'As-built drawing, berita acara bertanda tangan, perizinan, dan berkas lain.'],
     ] + ($workflow === 'nro' ? [] : ['rates' => ['Model tagih & tarif', $rates->count(), 'Cara kontrak ditagih (per WO, per tiket, flat per pelanggan aktif, atau termin), cut-off, serta harga, SLA, dan denda per jenis WO.']]);
+    $visible = \App\Services\ProjectWorkflow::visibleSections($project, 'contract');
+    $sections = collect($visible)->filter(fn (string $name) => isset($sections[$name]))->mapWithKeys(fn (string $name) => [$name => $sections[$name]])->all();
     $section = request('tab') === 'spk' ? 'spk' : request()->string('section')->toString();
-    $section = isset($sections[$section]) ? $section : 'contracts';
+    $section = isset($sections[$section]) ? $section : array_key_first($sections);
     $sectionLink = fn (string $name) => route('project.show', [$project, 'tab' => 'contract', 'section' => $name]);
     $blankSubcontract = ['_method' => 'POST', 'subcontract_id' => '', 'number' => '', 'vendor' => '', 'scope' => '', 'signed_on' => today()->toDateString(), 'value' => '', 'retention_percent' => '0', 'status' => 'active', 'heading' => 'Tambah kontrak subkon'];
 @endphp
@@ -44,12 +47,14 @@
                 <summary class="btn btn-primary"><x-icon name="plus" class="size-4" />Tambah<x-icon name="down" class="size-4" /></summary>
                 <div class="absolute right-0 z-20 mt-1 w-72 rounded-lg border border-line bg-surface p-1.5 shadow-lg shadow-navy/10">
                     @foreach ([
-                        ['contract-dialog', null, null, 'Kontrak / addendum', 'Kontrak induk atau perubahan nilai dan waktu'],
-                        ['term-dialog', route('project.terms.store', $project), $blankTerm, 'Termin pembayaran', 'Porsi nilai kontrak yang ditagih'],
-                        ['spk-dialog', null, null, 'SPK', 'Unggah surat perintah kerja'],
-                        ['subcontract-dialog', route('project.subcontracts.store', $project), $blankSubcontract, 'Subkon / mandor', 'Kontrak pekerjaan ke pihak ketiga'],
-                        ['document-dialog', null, null, 'Dokumen project', 'As-built, BA, perizinan, dan lainnya'],
-                    ] as [$dialog, $action, $fill, $label, $hint])
+                        ['contract-dialog', null, null, 'Kontrak / addendum', 'Kontrak induk atau perubahan nilai dan waktu', 'contracts'],
+                        ['term-dialog', route('project.terms.store', $project), $blankTerm, 'Termin pembayaran', 'Porsi nilai kontrak yang ditagih', 'terms'],
+                        ['po-dialog', null, null, 'PO', 'Unggah purchase order dari client', 'po'],
+                        ['spk-dialog', null, null, 'SPK', 'Unggah surat perintah kerja', 'spk'],
+                        ['subcontract-dialog', route('project.subcontracts.store', $project), $blankSubcontract, 'Subkon / mandor', 'Kontrak pekerjaan ke pihak ketiga', 'subcontracts'],
+                        ['document-dialog', null, null, 'Dokumen project', 'As-built, BA, perizinan, dan lainnya', 'documents'],
+                    ] as [$dialog, $action, $fill, $label, $hint, $part])
+                        @continue(! isset($sections[$part]))
                         <button type="button" class="block w-full rounded-md px-3 py-2 text-left hover:bg-mist" data-open="{{ $dialog }}" @if ($action) data-action="{{ $action }}" data-fill="{{ json_encode($fill) }}" @endif>
                             <span class="block text-[13px] font-semibold">{{ $label }}</span><span class="block text-xs text-muted">{{ $hint }}</span>
                         </button>

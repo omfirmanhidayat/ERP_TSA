@@ -29,6 +29,7 @@ class ProjectWorkOrderController extends Controller
         }
 
         $data = $request->validate([
+            'kind' => ['nullable', Rule::in(['spk', 'po'])],
             'number' => ['required', 'string', 'max:100', Rule::unique('project_work_orders')->where('project_id', $project->id)],
             'title' => ['required', 'string', 'max:150'],
             'party' => ['nullable', 'string', 'max:150'],
@@ -36,12 +37,14 @@ class ProjectWorkOrderController extends Controller
             'amount' => ['nullable', 'integer', 'min:0', 'max:999999999999'],
             'spk_file' => ['required', 'file', 'mimes:pdf,docx,xlsx', 'extensions:pdf,docx,xlsx', 'max:'.self::maxKilobytes()],
         ], [
-            'number.unique' => 'Nomor SPK sudah terdaftar pada project ini.',
+            'number.unique' => 'Nomor ini sudah terdaftar sebagai PO atau SPK pada project ini.',
             'spk_file.mimes' => 'Pilih berkas PDF, DOCX, atau XLSX.',
             'spk_file.max' => 'Ukuran berkas melebihi batas unggahan server.',
             'spk_file.uploaded' => 'Berkas gagal diunggah. Periksa batas ukuran berkas.',
         ]);
 
+        $data['kind'] ??= 'spk';
+        $noun = $data['kind'] === 'po' ? 'PO' : 'SPK';
         $file = $data['spk_file'];
         unset($data['spk_file']);
         $disk = Storage::disk('local');
@@ -61,12 +64,12 @@ class ProjectWorkOrderController extends Controller
         } catch (Throwable $error) {
             $disk->delete($path);
             if ($error instanceof UniqueConstraintViolationException) {
-                throw ValidationException::withMessages(['number' => 'Nomor SPK sudah terdaftar pada project ini.']);
+                throw ValidationException::withMessages(['number' => 'Nomor ini sudah terdaftar sebagai PO atau SPK pada project ini.']);
             }
             throw $error;
         }
 
-        return redirect()->route('project.show', [$project, 'tab' => 'contract', 'section' => 'spk'])->with('status', 'SPK disimpan.');
+        return redirect()->route('project.show', [$project, 'tab' => 'contract', 'section' => $data['kind']])->with('status', $noun.' disimpan.');
     }
 
     public function download(Project $project, int $order): StreamedResponse

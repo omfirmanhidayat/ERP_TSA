@@ -33,13 +33,13 @@
                 [
                     'lane' => 'project',
                     'title' => 'Daftarkan project',
-                    'text' => 'Isi kode, Client, jenis, PIC, lokasi, dan tanggal. Template jadwal jenisnya ikut tersalin.',
+                    'text' => 'Pilih alur project (NRO, IKR, Maintenance, atau Dismantle), lalu isi kode, Client, jenis, PIC, lokasi, dan tanggal. Di panel Tahapan & bagian, hilangkan centang tahapan, tab, atau bagian yang tidak dipakai. Template jadwal jenisnya ikut tersalin.',
                     'link' => $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')],
                 ],
                 [
                     'lane' => 'project',
                     'title' => '1 · Kontrak',
-                    'text' => 'Catat kontrak, addendum, termin, SPK, subkon, dan dokumen lewat tombol Tambah di tahap Kontrak.',
+                    'text' => 'Catat kontrak, addendum, PO, termin, SPK, subkon, dan dokumen lewat tombol Tambah di tahap Kontrak.',
                     'link' => ['Alur kontrak', route('project.guide', ['p' => 'contract'])],
                 ],
                 [
@@ -75,12 +75,13 @@
             ],
             'notes' => [
                 'Overview Project menampilkan hal yang perlu tindakan: opname menunggu client, dana menunggu persetujuan atau pencairan, kendala tingkat tinggi, WO lewat jadwal, dan project tanpa kontrak.',
+                'Tahapan, tab, dan bagian di dalam tab (misalnya PO, Termin, atau Subkon di Kontrak; Progres harian atau Kendala di Lapangan) bisa disembunyikan per project lewat Ubah Project. Data yang sudah tercatat tidak terhapus dan muncul lagi saat dicentang kembali.',
                 'Nominal uang hanya tampil untuk role yang diberi izin "Lihat nominal Project" di Role & Akses; role lain melihat Rp •••.',
             ],
         ],
         'contract' => [
             'title' => 'Kontrak & SPK',
-            'summary' => 'Semua yang mengikat project secara tertulis: kontrak dan addendum, termin pembayaran, SPK, subkon atau mandor, dan dokumen.',
+            'summary' => 'Semua yang mengikat project secara tertulis: kontrak dan addendum, PO, termin pembayaran, SPK, subkon atau mandor, dan dokumen. Bagian yang tidak dipakai bisa disembunyikan per project.',
             'lanes' => ['project' => 'Project', 'finance' => 'Accounting'],
             'steps' => [
                 [
@@ -96,8 +97,8 @@
                 ],
                 [
                     'lane' => 'project',
-                    'title' => 'Unggah SPK',
-                    'text' => 'Simpan nomor, tanggal, pemberi kerja, nilai, dan berkas SPK.',
+                    'title' => 'Unggah PO & SPK',
+                    'text' => 'Simpan nomor, tanggal, pemberi kerja, nilai, dan berkas PO atau SPK. PO dan SPK tercatat di bagian masing-masing; nomornya tidak boleh sama.',
                 ],
                 [
                     'lane' => 'project',
@@ -376,7 +377,7 @@
             ],
         ];
     };
-    $register = fn (string $text) => $step('project', 'Daftarkan project', $text, $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')]);
+    $register = fn (string $text) => $step('project', 'Daftarkan project', $text.' Pilih alurnya di form project, lalu centang tahapan, tab, dan bagian yang dipakai.', $link($user->can('project.manage'), 'Tambah Project', 'project.create') ?? ['Daftar Project', route('project.projects')]);
     $roles = [
         'title' => 'Role & Akses',
         'summary' => 'Role bawaan Modul Project dan bagian pekerjaan masing-masing. Super Admin bisa mengubah centangnya di Role & Akses.',

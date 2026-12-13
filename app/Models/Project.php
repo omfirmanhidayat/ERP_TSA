@@ -22,11 +22,11 @@ class Project extends Model
 
     public const OPEN = ['planning', 'active', 'on_hold'];
 
-    protected $fillable = ['code', 'name', 'client', 'location', 'project_client_id', 'project_type_id', 'work_site_id', 'pic_employee_id', 'description', 'status', 'starts_on', 'ends_on', 'budget', 'contract_value'];
+    protected $fillable = ['code', 'name', 'client', 'location', 'project_client_id', 'project_type_id', 'workflow', 'hidden_parts', 'work_site_id', 'pic_employee_id', 'description', 'status', 'starts_on', 'ends_on', 'budget', 'contract_value'];
 
     protected function casts(): array
     {
-        return ['starts_on' => 'date', 'ends_on' => 'date', 'is_demo' => 'boolean', 'budget' => 'integer', 'contract_value' => 'integer'];
+        return ['starts_on' => 'date', 'ends_on' => 'date', 'is_demo' => 'boolean', 'budget' => 'integer', 'contract_value' => 'integer', 'hidden_parts' => 'array'];
     }
 
     public function employees(): BelongsToMany

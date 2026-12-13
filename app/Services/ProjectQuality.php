@@ -6,7 +6,6 @@ use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 /**
  * Quality and hand-over of a project: progress opname checked internally and then by the client, the minutes
@@ -93,11 +92,12 @@ class ProjectQuality
             return [];
         }
 
-        $section = $request->validate(['section' => ['nullable', Rule::in(['opname', 'minutes', 'qc'])]])['section'] ?? 'opname';
+        $sections = ProjectWorkflow::visibleSections($project, 'quality') ?: ['opname'];
+        $section = in_array($request->query('section'), $sections, true) ? $request->query('section') : $sections[0];
         $opnames = DB::table('project_opnames')->where('project_id', $project->id)->orderByDesc('period_end')->orderByDesc('id')->get();
         $opnames->each(fn (object $opname) => $opname->percent = self::percent($this->lines($opname->id)));
         $data = [
-            'qualitySection' => $section, 'opnames' => $opnames, 'workItemCount' => DB::table('project_work_items')->where('project_id', $project->id)->count(),
+            'qualitySection' => $section, 'qualitySections' => $sections, 'opnames' => $opnames, 'workItemCount' => DB::table('project_work_items')->where('project_id', $project->id)->count(),
             'reworkCount' => DB::table('project_qc_checks')->where('project_id', $project->id)->where('status', 'rework')->count(),
             'acceptanceCount' => DB::table('project_acceptances')->where('project_id', $project->id)->count(),
             'approvedProgress' => $this->approvedProgress($project),
