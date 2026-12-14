@@ -28,6 +28,13 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'openwa' => [
+        'url' => env('OPENWA_URL'),
+        'key' => env('OPENWA_API_KEY'),
+        'session' => env('OPENWA_SESSION'),
+        'webhook_secret' => env('OPENWA_WEBHOOK_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

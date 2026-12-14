@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\MobileHrisController;
 use App\Http\Controllers\Api\MobileInventoryController;
 use App\Http\Controllers\Api\MobileTeamController;
 use App\Http\Controllers\Api\RecruitmentCandidateController;
+use App\Http\Controllers\Api\RecruitmentInterviewController;
+use App\Http\Controllers\Api\WhatsAppWebhookController;
 use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\MobileWebController;
 use App\Http\Controllers\PersonalProfileController;
@@ -14,6 +16,9 @@ use App\Http\Controllers\SuperuserSystemController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/recruitment/candidates', [RecruitmentCandidateController::class, 'store'])->middleware('throttle:60,1,recruitment')->name('api.recruitment.candidates');
+Route::get('/recruitment/interviews', [RecruitmentInterviewController::class, 'index'])->middleware('throttle:120,1,recruitment-interviews')->name('api.recruitment.interviews.index');
+Route::post('/recruitment/interviews', [RecruitmentInterviewController::class, 'store'])->middleware('throttle:30,1,recruitment-interviews-send')->name('api.recruitment.interviews.store');
+Route::post('/webhooks/whatsapp', WhatsAppWebhookController::class)->middleware('throttle:240,1,whatsapp-webhook')->name('api.webhooks.whatsapp');
 
 Route::prefix('mobile')->group(function () {
     Route::get('/branding', [SuperuserSystemController::class, 'mobileBranding'])->middleware('throttle:60,1,mobile-branding');
