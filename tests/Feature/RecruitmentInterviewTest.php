@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\RecruitmentInterview;
 use App\Models\User;
+use App\Models\WhatsAppMessage;
 use App\Services\Branding;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -89,11 +90,12 @@ class RecruitmentInterviewTest extends TestCase
         $this->call('POST', '/api/webhooks/whatsapp', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_X_OPENWA_SIGNATURE' => 'sha256=bad'], $body)->assertUnauthorized();
         $this->call('POST', '/api/webhooks/whatsapp', [], [], [], ['CONTENT_TYPE' => 'application/json'], $body)->assertUnauthorized();
 
-        $this->webhook(['from' => '6289999999999@c.us', 'body' => 'ya'])->assertJson(['handled' => false]);
-        $this->webhook(['from' => '6281234567891@c.us', 'body' => 'ya', 'fromMe' => true])->assertJson(['handled' => false]);
-        $this->webhook(['from' => '6281234567891@c.us', 'body' => 'ya', 'isGroup' => true])->assertJson(['handled' => false]);
+        $this->webhook(['from' => '6289999999999@c.us', 'body' => 'ya'])->assertJson(['handled' => true])->assertJsonMissingPath('status');
+        $this->webhook(['from' => '6281234567891@c.us', 'to' => '6281234567891@c.us', 'body' => 'ya', 'fromMe' => true])->assertJsonMissingPath('status');
+        $this->webhook(['from' => '120363000000@g.us', 'body' => 'ya', 'isGroup' => true])->assertJson(['handled' => false]);
         $this->webhook(['from' => '6281234567891@c.us', 'body' => 'ya'], null, 'session.status')->assertJson(['handled' => false]);
         $this->assertSame('sent', RecruitmentInterview::sole()->status);
+        $this->assertSame(['out', 'in', 'out'], WhatsAppMessage::orderBy('id')->pluck('direction')->all());
     }
 
     public function test_sending_needs_the_key_a_usable_number_and_a_working_gateway(): void

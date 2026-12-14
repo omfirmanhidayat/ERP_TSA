@@ -2,13 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ChecksRecruitmentKey;
 use App\Http\Controllers\Controller;
 use App\Models\RecruitmentInterview;
 use App\Services\Branding;
 use App\Services\WhatsAppGateway;
+use App\Services\WhatsAppInbox;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use RuntimeException;
 
 /**
  * Interview invitations the recruitment web app sends to applicants over WhatsApp. The app sends the same key as
@@ -16,6 +17,8 @@ use RuntimeException;
  */
 class RecruitmentInterviewController extends Controller
 {
+    use ChecksRecruitmentKey;
+
     /** Invitations sent to one applicant, newest first. */
     public function index(Request $request, Branding $brand): JsonResponse
     {
@@ -31,7 +34,7 @@ class RecruitmentInterviewController extends Controller
         ]);
     }
 
-    public function store(Request $request, Branding $brand, WhatsAppGateway $whatsApp): JsonResponse
+    public function store(Request $request, Branding $brand, WhatsAppGateway $whatsApp, WhatsAppInbox $inbox): JsonResponse
     {
         if ($refused = $this->refuse($request, $brand)) {
             return $refused;
@@ -62,13 +65,10 @@ class RecruitmentInterviewController extends Controller
         $invitation->message = $invitation->invitationText($brand->company());
         $invitation->save();
 
-        try {
-            $invitation->wa_message_id = $whatsApp->sendText($number, $invitation->message);
-            $invitation->status = 'sent';
-        } catch (RuntimeException $exception) {
-            $invitation->status = 'failed';
-            $invitation->error = $exception->getMessage();
-        }
+        $sent = $inbox->send($number, $invitation->message, $data['invited_by'] ?? null, 'invitation');
+        $invitation->wa_message_id = $sent->wa_message_id;
+        $invitation->status = $sent->status === 'failed' ? 'failed' : 'sent';
+        $invitation->error = $sent->error;
         $invitation->save();
 
         if ($invitation->status === 'failed') {
@@ -79,15 +79,5 @@ class RecruitmentInterviewController extends Controller
             ->whereIn('status', RecruitmentInterview::ANSWERABLE)->update(['status' => 'superseded']);
 
         return response()->json(['ok' => true, 'message' => 'Undangan terkirim lewat WhatsApp.', 'invitation' => $invitation->toApi()], 201);
-    }
-
-    private function refuse(Request $request, Branding $brand): ?JsonResponse
-    {
-        $hash = $brand->get('recruitment_token_hash');
-        $token = (string) $request->bearerToken();
-
-        return $hash && $token !== '' && hash_equals($hash, hash('sha256', $token))
-            ? null
-            : response()->json(['ok' => false, 'message' => 'Kunci integrasi rekrutmen salah atau belum dibuat di HRIS.'], 401);
     }
 }
