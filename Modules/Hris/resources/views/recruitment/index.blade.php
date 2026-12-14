@@ -1,7 +1,7 @@
 @php use App\Models\RecruitmentCandidate; use Illuminate\Support\Str; @endphp
 <x-layouts.app title="Calon karyawan">
     <x-page-head title="Calon karyawan" meta="Pelamar berstatus Diterima di aplikasi Rekrutmen, lengkap dengan pas foto, KTP, dan CV. Lengkapi jabatan, unit, shift, dan lokasi kerjanya untuk menjadikannya karyawan.">
-        <details data-menu class="relative">
+        <details data-menu class="relative" @if ($errors->has('pin')) open @endif>
             <summary @class([
                 'flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1',
                 'bg-ok-soft text-ok ring-ok/20' => $connected,
@@ -26,6 +26,19 @@
                 @else
                     <p class="text-xs text-muted">Kunci integrasi dibuat oleh pengelola pengaturan HRIS.</p>
                 @endif
+                <div class="border-t border-line pt-2.5">
+                    <p class="font-medium text-ink">PIN dashboard HRD Rekrutmen</p>
+                    <p class="mt-0.5 text-xs text-muted">{{ $hasPin ? 'Sudah dibuat. Dashboard meminta PIN ini sebelum dibuka.' : 'Belum dibuat. Dashboard HRD tidak bisa dibuka sampai PIN dibuat.' }}</p>
+                    @if ($canManageKey)
+                        <form method="POST" action="{{ route('hris.recruitment.pin') }}" class="mt-2 grid gap-2" @if ($hasPin) data-confirm="Ganti PIN dashboard? Beri tahu PIN baru ke tim HRD." @endif>
+                            @csrf
+                            <input name="pin" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="\d{6,12}" required placeholder="PIN baru, 6–12 angka" class="input" aria-label="PIN baru">
+                            <input name="pin_confirmation" type="password" inputmode="numeric" autocomplete="new-password" minlength="6" maxlength="12" pattern="\d{6,12}" required placeholder="Ulangi PIN" class="input" aria-label="Ulangi PIN">
+                            @error('pin')<p class="text-xs text-danger">{{ $message }}</p>@enderror
+                            <button class="btn w-full justify-center"><x-icon name="key" class="size-4" />{{ $hasPin ? 'Ganti PIN' : 'Buat PIN' }}</button>
+                        </form>
+                    @endif
+                </div>
             </div>
         </details>
     </x-page-head>

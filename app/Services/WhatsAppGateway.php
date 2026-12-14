@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -14,9 +15,17 @@ use RuntimeException;
  */
 class WhatsAppGateway
 {
+    public function __construct(private Branding $brand) {}
+
     public function isConfigured(): bool
     {
-        return filled(config('services.openwa.url')) && filled(config('services.openwa.key')) && filled(config('services.openwa.session'));
+        return filled(config('services.openwa.url')) && filled(config('services.openwa.key')) && $this->sessionId() !== '';
+    }
+
+    /** The gateway session that sends and receives: the number HR made active, else OPENWA_SESSION. */
+    public function sessionId(): string
+    {
+        return (string) ($this->brand->get('openwa_session') ?: config('services.openwa.session'));
     }
 
     /**
@@ -45,7 +54,7 @@ class WhatsAppGateway
             throw new RuntimeException('WhatsApp belum diatur di server ERP.');
         }
 
-        $session = rawurlencode((string) config('services.openwa.session'));
+        $session = rawurlencode($this->sessionId());
         try {
             $response = $this->client()->timeout(20)
                 ->post("/api/sessions/{$session}/messages/send-text", ['chatId' => str_contains($to, '@') ? $to : $to.'@c.us', 'text' => $text]);
@@ -77,8 +86,8 @@ class WhatsAppGateway
             return ['configured' => false, 'ready' => false, 'status' => 'not_configured', 'name' => null, 'phone' => null];
         }
 
-        return Cache::remember('openwa-session-state', 20, function (): array {
-            $session = rawurlencode((string) config('services.openwa.session'));
+        return Cache::remember('openwa-session-state:'.$this->sessionId(), 20, function (): array {
+            $session = rawurlencode($this->sessionId());
             try {
                 $response = $this->client()->timeout(5)->get("/api/sessions/{$session}");
             } catch (ConnectionException) {
@@ -94,6 +103,99 @@ class WhatsAppGateway
                 'phone' => is_scalar($response->json('phone')) ? (string) $response->json('phone') : null,
             ];
         });
+    }
+
+    /**
+     * Every session (WhatsApp number) the gateway holds.
+     *
+     * @return list<array<string, mixed>>
+     *
+     * @throws RuntimeException
+     */
+    public function sessions(): array
+    {
+        $list = $this->request('get', '/api/sessions')->json();
+        $list = is_array($list['data'] ?? null) ? $list['data'] : $list;
+
+        return array_values(array_filter(is_array($list) ? $list : [], 'is_array'));
+    }
+
+    /**
+     * @return array<string, mixed> the new session
+     *
+     * @throws RuntimeException
+     */
+    public function createSession(string $name): array
+    {
+        return (array) $this->request('post', '/api/sessions', ['name' => $name])->json();
+    }
+
+    /** @throws RuntimeException */
+    public function startSession(string $id): void
+    {
+        $this->request('post', '/api/sessions/'.rawurlencode($id).'/start');
+        Cache::forget('openwa-session-state:'.$id);
+    }
+
+    /** @throws RuntimeException */
+    public function stopSession(string $id): void
+    {
+        $this->request('post', '/api/sessions/'.rawurlencode($id).'/stop');
+        Cache::forget('openwa-session-state:'.$id);
+    }
+
+    /** Removes a session and its stored WhatsApp login. @throws RuntimeException */
+    public function deleteSession(string $id): void
+    {
+        $this->request('delete', '/api/sessions/'.rawurlencode($id));
+    }
+
+    /** The QR code to scan while a session waits to be linked, as a data: URL, or null when there is none. */
+    public function qrCode(string $id): ?string
+    {
+        try {
+            $qr = $this->request('get', '/api/sessions/'.rawurlencode($id).'/qr')->json('qrCode');
+        } catch (RuntimeException) {
+            return null;
+        }
+
+        return is_string($qr) && str_starts_with($qr, 'data:image/') ? $qr : null;
+    }
+
+    /** Has the session post its messages and receipts to this app, signed with OPENWA_WEBHOOK_SECRET. @throws RuntimeException */
+    public function addWebhook(string $id, string $url): void
+    {
+        $this->request('post', '/api/sessions/'.rawurlencode($id).'/webhooks', [
+            'url' => $url,
+            'events' => ['message.received', 'message.sent', 'message.ack', 'message.failed'],
+            'secret' => (string) config('services.openwa.webhook_secret'),
+            'retryCount' => 5,
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     *
+     * @throws RuntimeException when the gateway cannot be reached or refuses
+     */
+    private function request(string $method, string $path, array $data = []): Response
+    {
+        if (blank(config('services.openwa.url')) || blank(config('services.openwa.key'))) {
+            throw new RuntimeException('WhatsApp belum diatur di server ERP.');
+        }
+        try {
+            $response = $this->client()->timeout(30)->send(strtoupper($method), $path, $data === [] ? [] : ['json' => $data]);
+        } catch (ConnectionException) {
+            throw new RuntimeException('Server WhatsApp tidak bisa dihubungi.');
+        }
+        if ($response->failed()) {
+            $message = $response->json('message');
+            $message = is_array($message) ? implode(', ', $message) : (string) $message;
+
+            throw new RuntimeException(mb_substr('Server WhatsApp menolak permintaan (kode '.$response->status().')'.($message !== '' ? ': '.$message : '.'), 0, 250));
+        }
+
+        return $response;
     }
 
     private function client(): PendingRequest

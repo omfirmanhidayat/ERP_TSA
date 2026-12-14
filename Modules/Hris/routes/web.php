@@ -42,6 +42,7 @@ Route::middleware(['auth', 'employee.active'])->prefix('hris')->name('hris.')->g
     Route::prefix('recruitment')->name('recruitment.')->group(function () {
         Route::get('/', [HrisRecruitmentController::class, 'index'])->name('index');
         Route::post('/key', [HrisRecruitmentController::class, 'generateKey'])->name('key');
+        Route::post('/pin', [HrisRecruitmentController::class, 'savePin'])->name('pin');
         Route::get('/{candidate}', [HrisRecruitmentController::class, 'show'])->whereNumber('candidate')->name('show');
         Route::post('/{candidate}/dismiss', [HrisRecruitmentController::class, 'dismiss'])->whereNumber('candidate')->name('dismiss');
         Route::post('/{candidate}/restore', [HrisRecruitmentController::class, 'restore'])->whereNumber('candidate')->name('restore');

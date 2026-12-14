@@ -8,7 +8,9 @@ use App\Http\Controllers\Api\MobileInventoryController;
 use App\Http\Controllers\Api\MobileTeamController;
 use App\Http\Controllers\Api\RecruitmentCandidateController;
 use App\Http\Controllers\Api\RecruitmentInterviewController;
+use App\Http\Controllers\Api\RecruitmentPinController;
 use App\Http\Controllers\Api\RecruitmentWhatsAppController;
+use App\Http\Controllers\Api\RecruitmentWhatsAppNumberController;
 use App\Http\Controllers\Api\WhatsAppWebhookController;
 use App\Http\Controllers\ChatBackgroundController;
 use App\Http\Controllers\MobileWebController;
@@ -21,6 +23,11 @@ Route::get('/recruitment/interviews', [RecruitmentInterviewController::class, 'i
 Route::post('/recruitment/interviews', [RecruitmentInterviewController::class, 'store'])->middleware('throttle:30,1,recruitment-interviews-send')->name('api.recruitment.interviews.store');
 Route::get('/recruitment/whatsapp', [RecruitmentWhatsAppController::class, 'index'])->middleware('throttle:240,1,recruitment-whatsapp')->name('api.recruitment.whatsapp.index');
 Route::post('/recruitment/whatsapp', [RecruitmentWhatsAppController::class, 'store'])->middleware('throttle:60,1,recruitment-whatsapp-send')->name('api.recruitment.whatsapp.store');
+Route::post('/recruitment/pin', RecruitmentPinController::class)->middleware('throttle:30,1,recruitment-pin')->name('api.recruitment.pin');
+Route::get('/recruitment/whatsapp/numbers', [RecruitmentWhatsAppNumberController::class, 'index'])->middleware('throttle:120,1,recruitment-wa-numbers')->name('api.recruitment.whatsapp.numbers.index');
+Route::post('/recruitment/whatsapp/numbers', [RecruitmentWhatsAppNumberController::class, 'store'])->middleware('throttle:10,1,recruitment-wa-numbers-change')->name('api.recruitment.whatsapp.numbers.store');
+Route::post('/recruitment/whatsapp/numbers/{session}/activate', [RecruitmentWhatsAppNumberController::class, 'activate'])->middleware('throttle:10,1,recruitment-wa-numbers-change')->where('session', '[A-Za-z0-9-]{1,64}')->name('api.recruitment.whatsapp.numbers.activate');
+Route::delete('/recruitment/whatsapp/numbers/{session}', [RecruitmentWhatsAppNumberController::class, 'destroy'])->middleware('throttle:10,1,recruitment-wa-numbers-change')->where('session', '[A-Za-z0-9-]{1,64}')->name('api.recruitment.whatsapp.numbers.destroy');
 Route::post('/webhooks/whatsapp', WhatsAppWebhookController::class)->middleware('throttle:600,1,whatsapp-webhook')->name('api.webhooks.whatsapp');
 
 Route::prefix('mobile')->group(function () {

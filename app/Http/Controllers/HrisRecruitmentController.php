@@ -7,6 +7,7 @@ use App\Services\Branding;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -28,6 +29,7 @@ class HrisRecruitmentController extends Controller
             'connected' => filled($brand->get('recruitment_token_hash')),
             'endpoint' => route('api.recruitment.candidates'),
             'canManageKey' => $request->user()->can('hris.settings.manage'),
+            'hasPin' => filled($brand->get('recruitment_pin_hash')),
         ]);
     }
 
@@ -78,6 +80,21 @@ class HrisRecruitmentController extends Controller
         $candidate->delete();
 
         return redirect()->route('hris.recruitment.index', ['status' => $status])->with('status', "{$candidate->full_name} dihapus dari daftar calon karyawan.");
+    }
+
+    /** The PIN the recruitment HRD dashboard asks for before it opens. Dashboards already open keep working until their 6-hour session ends. */
+    public function savePin(Request $request, Branding $brand): RedirectResponse
+    {
+        Gate::authorize('hris.settings.manage');
+        $data = $request->validate([
+            'pin' => ['required', 'digits_between:6,12', 'confirmed'],
+        ], [
+            'pin.digits_between' => 'PIN harus 6 sampai 12 angka.',
+            'pin.confirmed' => 'Ulangi PIN tidak sama.',
+        ]);
+        $brand->save(['recruitment_pin_hash' => Hash::make($data['pin'])]);
+
+        return redirect()->route('hris.recruitment.index')->with('status', 'PIN dashboard rekrutmen disimpan.');
     }
 
     /** A new key replaces the old one at once; it is shown only this one time. */

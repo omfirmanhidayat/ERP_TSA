@@ -47,6 +47,8 @@ class Branding
         'modules_standalone' => null,
         'module_links_off' => null,
         'recruitment_token_hash' => null,
+        'recruitment_pin_hash' => null,
+        'openwa_session' => null,
         'attendance_photo_days' => null,
         'attendance_photo_last_run' => null,
         'mobile_app_name' => null,
