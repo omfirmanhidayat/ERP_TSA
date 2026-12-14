@@ -96,6 +96,14 @@ class SwipeAction(context: Context, private var title: String, private val done:
     private val reach: Float
         get() = (width - thumb.width - context.dp(10)).toFloat().coerceAtLeast(1f)
 
+    /**
+     * Always one 60dp pill. The progress glow fills the height, and outside a scrolling page
+     * (floating above the navbar) it would otherwise stretch the slider to the whole screen.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(context.dp(60), MeasureSpec.EXACTLY))
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || completing) {
             return false
