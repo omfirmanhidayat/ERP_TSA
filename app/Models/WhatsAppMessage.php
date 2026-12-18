@@ -15,6 +15,8 @@ class WhatsAppMessage extends Model
     /** Outgoing delivery states, in the order they advance. A failure can replace any of them. */
     public const STATUS_RANK = ['pending' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3];
 
+    public const PHOTO_EXTENSIONS = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/gif' => 'gif'];
+
     /** Labels for messages that carry something other than text. */
     private const MEDIA_LABELS = [
         'image' => 'Foto', 'video' => 'Video', 'audio' => 'Audio', 'ptt' => 'Pesan suara', 'voice' => 'Pesan suara',
@@ -49,6 +51,18 @@ class WhatsAppMessage extends Model
         return $file !== '' ? mb_substr("{$label}: {$file}", 0, 255) : $label;
     }
 
+    public function hasDownloadableMedia(): bool
+    {
+        return filled($this->wa_message_id) && in_array($this->type, ['image', 'document'], true);
+    }
+
+    public static function attachmentName(string $name): string
+    {
+        $name = preg_replace('~[\x00-\x1f\x7f]~', '', str_replace('\\', '/', $name));
+
+        return trim(basename($name ?? ''), " .\t");
+    }
+
     /** @return array<string, mixed> */
     public function toApi(): array
     {
@@ -58,6 +72,7 @@ class WhatsAppMessage extends Model
             'body' => $this->body,
             'type' => $this->type,
             'media' => $this->media_label,
+            'attachment' => $this->hasDownloadableMedia(),
             'source' => $this->source,
             'sent_by' => $this->sent_by,
             'status' => $this->status,

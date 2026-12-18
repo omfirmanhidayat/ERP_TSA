@@ -60,13 +60,41 @@ class WhatsAppInbox
         return $message;
     }
 
+    /** @param array{base64: string, mimetype: string, filename: string} $media */
+    public function sendMedia(string $contact, string $caption, ?string $sentBy, string $type, array $media, string $key): WhatsAppMessage
+    {
+        $number = str_contains($contact, '@') ? $this->numberForChat($contact) : WhatsAppGateway::number($contact);
+        $chatId = $number ? $number.'@c.us' : $contact;
+        $session = $this->whatsApp->sessionId();
+        $id = $this->whatsApp->sendMedia($session, $chatId, $type, $media, $caption, $key);
+
+        // Merge with an early message.sent echo by ID, even when several attachments have no caption.
+        $details = ['source' => 'dashboard', 'sent_by' => $sentBy, 'media_label' => WhatsAppMessage::mediaLabel($type, $media)];
+        $message = WhatsAppMessage::createOrFirst(['wa_message_id' => $id], $details + [
+            'contact' => $number ?? $contact,
+            'chat_id' => $chatId,
+            'wa_number' => $number,
+            'openwa_session_id' => $session,
+            'direction' => 'out',
+            'body' => $caption !== '' ? $caption : null,
+            'type' => $type,
+            'status' => 'sent',
+            'sent_at' => now(),
+        ]);
+        if (! $message->wasRecentlyCreated) {
+            $message->update($details + ['openwa_session_id' => $session, 'body' => $caption !== '' ? $caption : null, 'type' => $type]);
+        }
+
+        return $message;
+    }
+
     /**
      * Keeps a message the gateway reported (message.received, or message.sent for one typed on the phone or sent
      * through the API). Groups, channels and status posts are left out.
      *
      * @param  array<string, mixed>  $data
      */
-    public function record(array $data, bool $outgoing): ?WhatsAppMessage
+    public function record(array $data, bool $outgoing, ?string $sessionId): ?WhatsAppMessage
     {
         $chatId = (string) ($data['chatId'] ?? ($outgoing ? ($data['to'] ?? '') : ($data['from'] ?? '')));
         $kind = (string) ($data['kind'] ?? 'individual');
@@ -88,14 +116,14 @@ class WhatsAppInbox
         }
 
         $type = (string) ($data['type'] ?? 'text');
-        $body = trim((string) ($data['body'] ?? $data['caption'] ?? ''));
+        $body = trim((string) ($data['caption'] ?? $data['body'] ?? $data['text'] ?? ''));
         $media = is_array($data['media'] ?? null) ? $data['media'] : null;
         $label = WhatsAppMessage::mediaLabel($type, $media);
         if ($label && $type === 'location') {
             $body = '';
         }
 
-        if ($outgoing && ($ours = $this->unconfirmedSend($contact, $body))) {
+        if ($outgoing && in_array($type, ['text', 'chat'], true) && ($ours = $this->unconfirmedSend($contact, $body))) {
             $ours->update(['wa_message_id' => $ours->wa_message_id ?? $waId, 'status' => $this->advance($ours->status, 'sent')]);
 
             return $ours;
@@ -103,20 +131,26 @@ class WhatsAppInbox
 
         $name = $data['contact']['pushName'] ?? $data['contact']['name'] ?? $data['chatName'] ?? null;
 
-        return WhatsAppMessage::create([
+        $attributes = [
             'contact' => $contact,
             'chat_id' => $chatId,
             'wa_number' => $number,
+            'openwa_session_id' => $sessionId,
             'direction' => $outgoing ? 'out' : 'in',
             'body' => $body !== '' ? mb_substr($body, 0, 10000) : null,
             'type' => mb_substr($type, 0, 20),
             'media_label' => $label,
             'contact_name' => ! $outgoing && is_string($name) && trim($name) !== '' ? mb_substr(trim($name), 0, 255) : null,
             'source' => $outgoing ? 'phone' : 'whatsapp',
-            'wa_message_id' => $waId,
             'status' => $outgoing ? 'sent' : null,
             'sent_at' => is_numeric($data['timestamp'] ?? null) ? Carbon::createFromTimestamp((int) $data['timestamp'], config('app.timezone')) : now(),
-        ]);
+        ];
+        if (! $waId) {
+            return WhatsAppMessage::create($attributes);
+        }
+        $message = WhatsAppMessage::createOrFirst(['wa_message_id' => $waId], $attributes);
+
+        return $message->wasRecentlyCreated ? $message : null;
     }
 
     /**
@@ -164,6 +198,7 @@ class WhatsAppInbox
     private function unconfirmedSend(string $contact, string $body): ?WhatsAppMessage
     {
         return WhatsAppMessage::where('contact', $contact)->where('direction', 'out')->where('source', '!=', 'phone')
+            ->where('type', 'text')
             ->whereNull('wa_message_id')->where('body', $body)->where('created_at', '>=', now()->subMinutes(2))
             ->latest('id')->first();
     }

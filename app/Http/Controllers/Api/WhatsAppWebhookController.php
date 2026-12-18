@@ -44,10 +44,12 @@ class WhatsAppWebhookController extends Controller
         if ($event === 'message.ack' || $event === 'message.failed') {
             return response()->json(['ok' => true, 'handled' => $inbox->acknowledge($message)]);
         }
+        $sessionId = $request->input('sessionId');
+        $sessionId = is_string($sessionId) && preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $sessionId) ? $sessionId : null;
         if ($event === 'message.sent' || ! empty($message['fromMe'])) {
-            return response()->json(['ok' => true, 'handled' => (bool) $inbox->record($message, true)]);
+            return response()->json(['ok' => true, 'handled' => (bool) $inbox->record($message, true, $sessionId)]);
         }
-        $kept = $inbox->record($message, false);
+        $kept = $inbox->record($message, false, $sessionId);
         if (! $kept) {
             return response()->json(['ok' => true, 'handled' => false]);
         }

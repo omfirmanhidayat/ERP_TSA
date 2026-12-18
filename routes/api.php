@@ -23,6 +23,7 @@ Route::get('/recruitment/interviews', [RecruitmentInterviewController::class, 'i
 Route::post('/recruitment/interviews', [RecruitmentInterviewController::class, 'store'])->middleware('throttle:30,1,recruitment-interviews-send')->name('api.recruitment.interviews.store');
 Route::get('/recruitment/whatsapp', [RecruitmentWhatsAppController::class, 'index'])->middleware('throttle:240,1,recruitment-whatsapp')->name('api.recruitment.whatsapp.index');
 Route::post('/recruitment/whatsapp', [RecruitmentWhatsAppController::class, 'store'])->middleware('throttle:60,1,recruitment-whatsapp-send')->name('api.recruitment.whatsapp.store');
+Route::get('/recruitment/whatsapp/attachments/{id}', [RecruitmentWhatsAppController::class, 'attachment'])->whereNumber('id')->middleware('throttle:30,1,recruitment-whatsapp-attachments')->name('api.recruitment.whatsapp.attachment');
 Route::post('/recruitment/pin', RecruitmentPinController::class)->middleware('throttle:30,1,recruitment-pin')->name('api.recruitment.pin');
 Route::get('/recruitment/whatsapp/numbers', [RecruitmentWhatsAppNumberController::class, 'index'])->middleware('throttle:120,1,recruitment-wa-numbers')->name('api.recruitment.whatsapp.numbers.index');
 Route::post('/recruitment/whatsapp/numbers', [RecruitmentWhatsAppNumberController::class, 'store'])->middleware('throttle:10,1,recruitment-wa-numbers-change')->name('api.recruitment.whatsapp.numbers.store');

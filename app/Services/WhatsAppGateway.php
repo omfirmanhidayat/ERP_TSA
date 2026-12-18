@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -72,6 +73,64 @@ class WhatsAppGateway
         $id = $response->json('messageId') ?? $response->json('id');
 
         return is_scalar($id) ? (string) $id : null;
+    }
+
+    /** @param array{base64: string, mimetype: string, filename: string} $media */
+    public function sendMedia(string $sessionId, string $to, string $type, array $media, string $caption, string $key): string
+    {
+        $session = rawurlencode($sessionId);
+        $route = $type === 'image' ? 'send-image' : 'send-document';
+        $data = $media + ['chatId' => $to];
+        if ($caption !== '') {
+            $data['caption'] = $caption;
+        }
+        $response = $this->request('post', "/api/sessions/{$session}/messages/{$route}", $data, ['Idempotency-Key' => $key]);
+        $id = $response->json('messageId') ?? $response->json('id');
+        if (! is_string($id) || $id === '') {
+            throw new RuntimeException('WhatsApp belum mengonfirmasi pengiriman. Periksa percakapan sebelum mencoba lagi.');
+        }
+
+        return $id;
+    }
+
+    public function downloadMedia(?string $sessionId, string $chatId, string $messageId, int $limit): ?string
+    {
+        $sessions = $sessionId ? [$sessionId] : array_unique([$this->sessionId(), (string) config('services.openwa.session')]);
+        foreach (array_filter($sessions) as $session) {
+            $path = '/api/sessions/'.rawurlencode($session).'/messages/'.rawurlencode($chatId).'/'.rawurlencode($messageId).'/media';
+            try {
+                $response = $this->client()->withHeaders(['Accept-Encoding' => 'identity'])->accept('*/*')
+                    ->withoutRedirecting()->timeout(20)->withOptions(['stream' => true, 'read_timeout' => 20])->get($path);
+                $stream = $response->toPsrResponse()->getBody();
+                try {
+                    if ($response->notFound()) {
+                        continue;
+                    }
+                    if (! $response->ok()) {
+                        throw new RuntimeException('Server WhatsApp gagal menyiapkan lampiran. Coba lagi.');
+                    }
+                    $size = (int) $response->header('Content-Length');
+                    if ($size > $limit) {
+                        throw new RuntimeException('Ukuran lampiran melebihi batas unduhan dashboard.', 413);
+                    }
+                    $bytes = Utils::copyToString($stream, $limit + 1);
+                    if (strlen($bytes) > $limit) {
+                        throw new RuntimeException('Ukuran lampiran melebihi batas unduhan dashboard.', 413);
+                    }
+                    if ($size > 0 && strlen($bytes) !== $size) {
+                        throw new RuntimeException('Unduhan lampiran terputus. Coba lagi.');
+                    }
+
+                    return $bytes !== '' ? $bytes : null;
+                } finally {
+                    $stream->close();
+                }
+            } catch (ConnectionException) {
+                throw new RuntimeException('Server WhatsApp tidak bisa dihubungi.');
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -178,13 +237,13 @@ class WhatsAppGateway
      *
      * @throws RuntimeException when the gateway cannot be reached or refuses
      */
-    private function request(string $method, string $path, array $data = []): Response
+    private function request(string $method, string $path, array $data = [], array $headers = []): Response
     {
         if (blank(config('services.openwa.url')) || blank(config('services.openwa.key'))) {
             throw new RuntimeException('WhatsApp belum diatur di server ERP.');
         }
         try {
-            $response = $this->client()->timeout(30)->send(strtoupper($method), $path, $data === [] ? [] : ['json' => $data]);
+            $response = $this->client()->withHeaders($headers)->timeout(30)->send(strtoupper($method), $path, $data === [] ? [] : ['json' => $data]);
         } catch (ConnectionException) {
             throw new RuntimeException('Server WhatsApp tidak bisa dihubungi.');
         }
